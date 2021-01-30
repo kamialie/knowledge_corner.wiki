@@ -86,6 +86,8 @@ Press while in normal mode:
 + `[s]` - delete character and insert
 + `[S]` - delete line and insert
 
+---
+
 ### Motion
 
 Press while in normal mode:
@@ -123,6 +125,13 @@ Press while in normal mode:
 + `[Ctrl][i]` - go to the next jump
 + `[K]` - find a reference to the function under cursor
 
+Jump history
++ `[:jumps]` - view history
++ `[Ctrl][i]` - go to next jump
++ `[Ctrl][o]` - go to previous jump
+
+---
+
 ### Editing
 
 + `[r] <letter>` - replace letter under cursor
@@ -141,31 +150,36 @@ Press while in normal mode:
 		- `[t]` - tags
 		- `["]` - quotes
 
+---
+
 ### Copy/paste/cut
 
 + `[[yy] | [Y]]` - copy current line
 + `[[dd] | [D]]` - cut current line
 + `[[y] | [d]]` - copy or cut
-	* `[[j] | [arrow down]]` - current and line below
-	* `[[k] | [arrow up]]` - current and line above
-+ `[:]<start>[,]<end>[[y] | [d]]` - copy or cut line between lines start and end (included); you can also copy/cut till label - just create a label somewhere, then use `[y][`]<label>`
+	+ `[[j] | [arrow down]]` - current and line below
+	+ `[[k] | [arrow up]]` - current and line above
++ `[:]<start>[,]<end>[[y] | [d]]` - copy or cut line between lines start and
+end (included); you can also copy/cut till label - just create a label
+somewhere, then use `[y][']<label>`
 + `[p]` - paste line under cursor
 + `[Shift][p]` - paste line before cursor (`[g][Shift][p]` - paste before
 cursor and move to the next line)
 + `[x]` - cut character under cursor
 + `[“]<letter>[command]` - specify the buffer for the command
-	* `[\_]` - underscore, empty buffer
+	+ `[\_]` - underscore, empty buffer
 + `<number>[operation]` - do operation number of times
 + `[.]` - repeat last operation in a whole
 + `[:read] <filename>` - yank and paste everything from specified file into current buffer
 + While in insert mode:
-	* `[Ctrl][r]<register>` - insert text from specified register (register is any lowercase letter)
-	* `[Ctrl][r][a]` - insert text from dot register (dot register holds last modification you made in insert mode
+	+ `[Ctrl][r]<register>` - insert text from specified register (register is any lowercase letter)
+	+ `[Ctrl][r][a]` - insert text from dot register (dot register holds last modification you made in insert mode
 + `[J]` - append line below to the current (physically move it)
 
 Use of registers - `["][any lower or upper case letter][command]` will copy to
 or paste from that register
 
+---
 
 ### Search and substitution
 
@@ -183,6 +197,8 @@ or paste from that register
 + `[:]<number>[,]<number>` - apply next operation in between lines specified
 + `[:noh]` - turn off highlighting
 
+---
+
 
 ### Back to the future
 
@@ -190,8 +206,9 @@ or paste from that register
 + `[U]` - return current line to its original form
 + `[Ctrl][r]` - undo undos
 
+---
 
-### Labels and folders
+### Marks and folders
 
 Highlight region in vim, then `[[:][fold] | [zf]]` - fold lines
 
@@ -204,11 +221,15 @@ Highlight region in vim, then `[[:][fold] | [zf]]` - fold lines
 + `[zo]` - open folding
 + `[zc]` - close folding
 + `[zd]` - delete folding
-+ `[m][any_lowercase_character]` - create local label
-+ `[m][any_uppercase_letter]` - create global label
-+ ``[`][label]`` - go to the label created before
-	* ``[`][`]`` - go to last jump
++ `[m][any_lowercase_character]` - create local mark
++ `[m][any_uppercase_letter]` - create global mark
++ `['][label]` - go to the mark created before (single quote or backtick);
+  `.` (dot) is an automatic mark, which is last place where a change was made
+	* `['][']` - go to last jump
 
+[docs on marks](https://vim.fandom.com/wiki/Using_marks)
+
+---
 
 ### Macros:
 
@@ -218,6 +239,8 @@ Highlight region in vim, then `[[:][fold] | [zf]]` - fold lines
 + `[[Ctrl][N] | [Ctrl][P]]` - autocomplete
 + `[Ctrl][X] [Ctrl][N]` - autocomplete only in current file
 + `[Ctrl][X] [Ctrl][F]` - autocomplete for filenames
+
+---
 
 
 ### Fun stuff:
