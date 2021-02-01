@@ -5,15 +5,16 @@
 # Contents
 
 + [Hot keys](#hot-keys)
-	- [File/buffer manipulaton:](#File/buffer-manipulaton:)
-	- [Insert mode enter](#insert-mode-enter)
-	- [Motion](#motion)
-	- [Editing](#editing)
-	- [Search and substitution](#search-and-substitution)
-	- [Back to the future](#back-to-the-future)
-	- [Labels and folders](#labels-and-folders)
-	- [Macros](#macros)
-	- [Fun stuff](#fun-stuff)
+	+ [File/buffer manipulaton:](#File/buffer-manipulaton:)
+	+ [Insert mode enter](#insert-mode-enter)
+	+ [Motion](#motion)
+	+ [Editing](#editing)
+	+ [Search and substitution](#search-and-substitution)
+	+ [Back to the future](#back-to-the-future)
+	+ [Labels and folders](#labels-and-folders)
+	+ [Macros](#macros)
+	+ [Fun stuff](#fun-stuff)
++ [Configuration](#configuration)
 + [Debugging](#debugging)
 + [Plugins](#plugins)
 + [Links](#links)
@@ -33,8 +34,12 @@ Abbreviation:
 + `[:q!]` - quit without saving changes
 + `[:w] <file_name>` - save current buffer as file_name
 + `[:e]` - edit specified buffer (can not switch to those with `:n` and `:N`)
++ `[:b] <file_name>` - opens specified buffer, auto-completion works as well
+(can use buffer number instead of file name as well)
 + `[:bn]` - go to next buffer
 + `[:bp]` - go to previous buffer
++ `[:bd] <file_name>` - delete buffer
++ `[:ls]` - list buffers
 + `[:vs]` - open new buffer vertically
 + `[:sp]` - open new buffer horizontally
 + `[Ctrl][w] [arrows | [hjkl] | w]` - move to another buffer
@@ -72,6 +77,7 @@ Open file at particular line (plust actually executes any vim command):
 $ vim file +<i>
 ```
 
+---
 
 ### Insert mode enter
 
@@ -170,7 +176,9 @@ cursor and move to the next line)
 	+ `[\_]` - underscore, empty buffer
 + `<number>[operation]` - do operation number of times
 + `[.]` - repeat last operation in a whole
-+ `[:read] <filename>` - yank and paste everything from specified file into current buffer
++ `[:read] <filename>` - yank and paste everything from specified file into
+current buffer; can prefix command with line number (including `-1`, previous
+line) to specify where to paste the content
 + While in insert mode:
 	+ `[Ctrl][r]<register>` - insert text from specified register (register is any lowercase letter)
 	+ `[Ctrl][r][a]` - insert text from dot register (dot register holds last modification you made in insert mode
@@ -197,8 +205,15 @@ or paste from that register
 + `[:]<number>[,]<number>` - apply next operation in between lines specified
 + `[:noh]` - turn off highlighting
 
----
+Abbreviation
 
++ `[:abb] <abbreviation> <exp>` - create an `abbreviation` which will be
+expanded to `exp`
+
+Type abbreviation, press space and it will be automatically expanded. Press
+`Ctrl-v` and then space to avoid expansion.
+
+---
 
 ### Back to the future
 
@@ -242,13 +257,34 @@ Highlight region in vim, then `[[:][fold] | [zf]]` - fold lines
 
 ---
 
-
 ### Fun stuff:
 
 + `[[Operation]<count>[motion]]` - for example, [d2w] - deletes next two words
 + `[:!][shell_command]` - run shell command within vim
 + `[:make]` - trigger make within your vim!
 + `[Ctrl][R][=][expression]` - calculator in vim!!! Use it in insert mode - result will be printed in file
++ anything preceded with `+` in command line will be interpeted as a vim command; example
+removing first two lines in a file:
+
+	```shell
+	$ vim +1,2d +wq file.txt
+	```
++ `vim -d file1 file2` - open two files with vim in diff mode; `do` - diff
+obtain, `dp` - diff put; from within vim `[:diffsplit] <filename>` or
+`[:vert] [diffsplit] <filename>`; `[:set] [diffopt]` - check diff options;
+`[:set] dip+=vertical` - make vertical split the default
++ `[g][f]` - open file while on the filename in vim; can even do on URLs! (if
+you have wget or curl installed)
++ `[g][Shift][f]` - open file on the specified column and row (if it is in the
+following format - `hello.txt:10:22`, fe, complier error)
++ `[r] [!][ls]` - insert output of command into current buffer
++ `[%][!] [jq][.]` - run `jq` on current file (THIS IS CRAZY)
+
+#### Help
+
++ `[:help] [user]` - open endless manual
++ `[Ctrl][]]` - jump into topic
++ `[Ctrl][o]` - go back
 
 #### Spell checking
 
@@ -257,7 +293,15 @@ Highlight region in vim, then `[[:][fold] | [zf]]` - fold lines
 + `zg` - add word to vim's dictionary
 + `zw` - mark word as incorrect
 
-----------
+---
+
+## Configuration
+
++ `[:set]` - view all current settings
++ `[:help] option-summary` - all available options
++ `[:set] [clipboard=unnamedplus]` - connect system and vim clipboards
+
+---
 
 ## Debugging
 
@@ -323,3 +367,5 @@ map ,w :call TermDebugSendCommand('where')<CR>
 + ftp://ftp.vim.org/pub/vim/doc/book/vimbook-OPL.pdf. (vim book)
 + [wiki article on vi creator](http://en.wikipedia.org/wiki/Bill_Joy)
 + [wiki article in vim author](http://en.wikipedia.org/wiki/Bram_Moolenaar)
++ [vim adventures](https://vim-adventures.com/)
++ [vim ninjas!](https://www.vimgolf.com/)
