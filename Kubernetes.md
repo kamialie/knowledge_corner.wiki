@@ -1,7 +1,3 @@
-# Kubernetes
-
-[Tutorials](https://kubernetes.io/docs/tutorials/)
-
 # Contents
 
 + [General](#general)
@@ -65,6 +61,8 @@ Self-install options:
 ## Architecture
 
 [Networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
+
+[Kuberneter networking model](https://sookocheff.com/post/kubernetes/understanding-kubernetes-networking-model/)
 
 ### Master node
 
@@ -649,3 +647,5 @@ pod; use `-c` flag to specify container
 # Certification
 
 # Links
+
++ [Tutorials](https://kubernetes.io/docs/tutorials/)

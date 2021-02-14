@@ -1,5 +1,3 @@
-# Docker :whale: :package:
-
 Go further:
 * [follow up on learning on Docker official website](https://docs.docker.com/get-started/part6) (links at the ends)
 * [Awesome docker](https://github.com/veggiemonk/awesome-docker)
