@@ -1,6 +1,24 @@
++ [Overview of AWS](https://d1.awsstatic.com/whitepapers/aws-overview.pdf)
++ [Infrastructure map](https://aws.amazon.com/about-aws/global-infrastructure/regions_az/)
++ [Tools to build on AWS](https://aws.amazon.com/tools/)
+
+5 pillars of well-architected framework:
++ operational excellence - bringing business value, continuously improving
+processes and procedures (f.e. automating deployment, operations as code, small
+frequent reversible changes)
++ security - data integrity check, encryption (in transit, at rest), automating
+best practices
++ reliability - recovery planning (EC2 failure, DynamoDB disruption), dynamic
+scaling
++ performance efficiency - using compute resources efficiently to meet system
+requirements and maintain efficiency as demand and technology evolve (f.e. using
+right EC2 type, using serverless)
++ cost optimization - adopting consumption models, using managed services
+
+`Well-Architected Tool` - framework to evaluate 5 pillars.
+
 # Contents
 
-+ [General](#general)
 + [Compute](#compute)
 	+ [EC2](#ec2)
 	+ [Elastic Beanstalk](#elastic-beanstalk)
@@ -41,29 +59,6 @@
 + [CLI](#cli)
 + [Learning and certification](#learning-and-certification)
 
-# General
-
-[Overview of AWS](https://d1.awsstatic.com/whitepapers/aws-overview.pdf)
-
-[Infrastructure map](https://aws.amazon.com/about-aws/global-infrastructure/regions_az/)
-
-[Tools to build on AWS](https://aws.amazon.com/tools/)
-
-5 pillars of well-architected framework:
-+ operational excellence - bringing business value, continuously improving
-processes and procedures (f.e. automating deployment, operations as code, small
-frequent reversible changes)
-+ security - data integrity check, encryption (in transit, at rest), automating
-best practices
-+ reliability - recovery planning (EC2 failure, DynamoDB disruption), dynamic
-scaling
-+ performance efficiency - using compute resources efficiently to meet system
-requirements and maintain efficiency as demand and technology evolve (f.e. using
-right EC2 type, using serverless)
-+ cost optimization - adopting consumption models, using managed services
-
-`Well-Architected Tool` - framework to evaluate 5 pillars.
-
 # Compute
 
 [Compute services](https://docs.aws.amazon.com/whitepapers/latest/aws-overview/compute-services.html)
@@ -73,8 +68,7 @@ choices are Wordpress, Windows OS, Ubuntu, Node.js.
 
 ## EC2
 
-`EC2` (Elastic Compute Cloud) - virtual machine manager (same as Google Cloud
-Engine), `EBS` (Block Store) - persistent storage volumes.
+`EC2` (Elastic Compute Cloud) - virtual machine manager.
 
 `AMI` (Amazon Machine Image) - basically OS image that serves as a base to vm instance.
 The basic and free of charge is Amazon Linux AMI(outdated).
@@ -91,9 +85,9 @@ The basic and free of charge is Amazon Linux AMI(outdated).
 2. `EBS` - network drive
 
 `EC2` pricing models:
-+ on demand - pay as you go (not payment for stopped or terminated
++ on demand - pay as you go (no payment for stopped or terminated
 instances)
-+ saving plan - reduced costs by committing to a consistent amount of compute
++ savings plan - reduced costs by committing to a consistent amount of compute
 usage of 1 or 3 year term; applied automatically, regardless of instance
 family, type, size, tenancy, AWS region; also applies to `Fargate` and ` Lambda`
 + reserved instances - standard, convertible (1 or 3 year term) or scheduled (1
@@ -103,7 +97,7 @@ require a consistent amount of compute usage)
 notice
 + dedicated host - physical servers for clients use
 
-reserved instances vs savings plan:
+Reserved instances vs savings plan comparison:
 + [cloudhealthtech](https://www.cloudhealthtech.com/blog/reserved-instances-vs-aws-saving-plans)
 + [gorillastack](https://www.gorillastack.com/blog/cost-optimization/aws-savings-plans-reserved-instances/)
 
@@ -114,55 +108,43 @@ EC2 tenancy:
 	+ dedicated host - you get physical host
 + multi-tenant
 
-EC2 Auto Scaling:
-+ dynamic - respond to changing demand
-+ predictive - scheduled spin up of the right number of instances
-
-Auto scaling group properties:
-+ minimum
-+ desired (defaults to minimum)
-+ maximum
-
-`Elastic IP` - that is static IP that can be attached to any vm (don't pay if
-attached to a running instance??)
+`Elastic IP` - static IP that can be attached to any vm (don't pay if attached
+to a running instance??)
 
 Termination protection - toggle in `Actions->Instance settings->Change
  Termination Protection` that disables the confirmation button on termination
 command (extra layer, bla-bla).
 
-Metadata is accessible from inside in the following url(can also append
+Metadata is accessible inside an instance in the following url(can also append
 individual tag to access the value):
 ```shell
 $ curl http://169.254.169.254/latest/meta-data/
 ```
 
-`User data section` of `3. Configure instance` can be used to run command on
-start-up
-
 To enable access to other aws resources attach roles with corresponding
 permissions (`Actions->Instance settings->Attach/Replace IAM Role`)
 
-## Auto scaling group
+### Auto scaling group
 
 Defines min, max, and desired number of instances. Performs health checks on
 each instance. Exists within one or more AZs in a single region. Works with
-on-demand and spot instances.
+on-demand and spot instances. Launch template defines instance configuration.
 
-Launch template defines instance configuration.
+Auto scaling types:
++ dynamic - respond to changing demand
++ predictive - scheduled spin up of the right number of instances
 
 ### CloudWatch agent
 
 `CloudWatch` provides some default metrics for monitoring `EC2`, but setting up
 an agent on an instance adds more metrics.
 
-[quick start](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/QuickStartEC2Instance.html)
++ [quick start](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/QuickStartEC2Instance.html)
++ [installation](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/install-CloudWatch-Agent-on-EC2-Instance.html)
++ [configuration](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/create-cloudwatch-agent-configuration-file-wizard.html)
 
-[install](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/install-CloudWatch-Agent-on-EC2-Instance.html)
-
-[configure](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/create-cloudwatch-agent-configuration-file-wizard.html)
-
-start the agent:
 ```shell
+# Start the agent
 $ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file:/opt/aws/amazon-cloudwatch-agent/bin/config.json -s
 ```
 
@@ -171,7 +153,7 @@ $ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch
 Platform for scaling and deploying web apps and services; given code and
 configuration settings the service deploys the resources necessary to perform:
 capacity adjustment, load balancing, automatic scaling, app health monitoring
-(free); `EC2` customization is available
+(free); `EC2` customization is available.
 
 # Networking
 
@@ -228,43 +210,36 @@ Integrates with `EC2`, `ECS` and `Lambda`.
 
 [Virtual Private Cloud](https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html)
 
-AWS default VPCs have /16 (65536 hosts) subnet mask. Default subnets have /20 (4096 hosts) mask.
-
-`VPC` can span multiple availability zones, but subnet is always mapped to a single one.
-
-`VPC peering` is enabling resources from one VPC to communicate with another VPC.
-Possible between account too. Must not have overlapping IP ranges and must be
-located in the same region.
+AWS default `VPC`s has /16 (65536 hosts) subnet mask. Default subnets have /20
+(4096 hosts) mask. `VPC` can span multiple availability zones, but subnet is
+always mapped to a single one. Subnets are required to launch resources on the
+VPC. One `VPC` can have multiple and different type gateways.
 
 Classless Inter-Domain Routing (CIDR) is simply an IP range.
 
-Subnets are required to launch resources on the VPC.
-
-For public networking Internet Gateway must be present in the VPC. IGW
-requirements:
+For public networking Internet Gateway must be present in the VPC. Custom `VPC`
+doesn't come with internet gateway, thus, needs to be created by the user. Route
+table should point to the internet gateway. IGW requirements:
 + internet gateway must be attached to VPC
 + instances must have either public or elastic IP
 + subnet route table must point to the internet gateway
 + network access control and security groups rules must be configured to allow
 in/out traffic
 
+Every subnet must be associated with a route table (only one); route table can
+have multiple subnets associated with it. Every subnet must be associated with
+an `ACL` (only one), if not, it is associated with default `ACL`. `ACL` can have
+multiple subnets associated with it.
+
 `Virtual private gateway` - is used to establish VPN connecting with resources
 inside VPC.
 
+`VPC peering` is enabling resources from one VPC to communicate with another VPC.
+Possible between accounts too. Must not have overlapping IP ranges and must be
+located in the same region.
+
 `Direct Connect` - private dedicated fiber connection from customer data
 center to AWS (physical connection).
-
-One `VPC` can have multiple and different type gateways.
-
-Every subnet must be associated with a route table (only one); route table can
-have multiple subnets associated with it.
-
-Every subnet must be associated with an `ACL`, if not, it is associated with
-default `ACL`. Again, subnet can be associated with only one `ACL`, while one
-ACL can have multiple subnets associated with it.
-
-Custom `VPC` doesn't come with internet gateway, thus, needs to be created by the
-user. Route table should point to the internet gateway.
 
 `VPN` - creates an encrypted tunnel into `VPC`. Can be used to connect data
 center or individual machines.
@@ -289,15 +264,14 @@ private subnet to direct traffic to NAT gateway.
 ### Security group and ACL
 
 [Security groups](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_SecurityGroups.html)
-allows all outbound and denies all inbound traffic by default. Work at the
-instance level; one instance can belong to multiple security groups.Rules are only
-permissive. `SG` are stateful (response traffic for outbound request is always
-allowed, regardless of inbound rules). Good practice to maintain separate
+allow all outbound and denies all inbound traffic by default. Work at the
+instance level; one instance can belong to multiple security groups. Rules are
+only permissive. `SG` are stateful (response traffic for outbound request is
+always allowed, regardless of inbound rules). Good practice to maintain separate
 security group for SSH access. `time out` response most likely means it is a
-security group issue, while `connection refused` means it is an application
-issue. Other `security groups` can be referenced as a source when setting a
-security group - that means instances that have that `security group` attached
-are authorized to access newly created `security group`.
+`SG` issue, while `connection refused` means it is an application issue. Other
+`SG`s can be referenced as a source when setting a `SG` - that means instances
+that have that `SG` attached are authorized to access newly created `SG`.
 
 [Network ACL](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html)
 (Access Control List) - optional security for VPC that acts like
@@ -312,16 +286,15 @@ rule is matching, it is immediately applied, regardless of higher numbered
 rules. `ACL` is stateless - responses for outbound traffic are subject to
 inbound rules.
 
-It is recommended to use security groups for white-listing traffic and ACLs
-for blacklisting traffic.
+It is recommended to use `SG`s for white-listing traffic and `ACL`s for
+blacklisting traffic.
 
-Elastic IP has associated costs if it is not attached to a resource.
+`Elastic IP` has associated costs, if it is not attached to a resource.
 
 ## CloudFront
 
-Amazon CloudFront is Content Delivery Network (CDN) service. Caches data closer
-to customers(in `Edge location` facilities). Edge locations also run `Amazon
-Route 53` (DNS service).
+Content Delivery Network (CDN) service. Caches data closer to customers (in
+`Edge location` facilities). Edge locations also run `Route 53` (DNS service).
 
 ## Route 53
 
@@ -345,34 +318,32 @@ to provide authentication of credentials sent over the network.
 `Storage gateway` - connects on-premises storage with AWS storage solutions
 (on premises VM that acts as a gate between AWS and corporate users)
 + file based - files are stored as objects in `S3` (one-to-one representation),
-asynchronously updated; local latency local cache
-+ volume based - operates with blocks of files, acting as virtual hard disk (EBS
-snapshots)
+asynchronously updated; local latency, local cache
++ volume based - operates with blocks of files, acting as virtual hard disk
+(`EBS` snapshots)
 	+ stored volume - complete copy on premises, sending incremental backups to
 	  AWS
 	+ cached volume - recently accessed data on-premises, complete copy on AWS
 + tape based - Glacier family; enable tape backup processes to store to cloud
 on virtual tapes
 
-`DataSync` - uses `DataSync` agent deployed as a VM in local network.
-Integrated with `S3`, `EFS`, `FSx for Windows File Server`. Uses AWS custom
-protocol and optimizations. Charges per GB transferred.
+`DataSync` uses agent deployed as a VM in local network. Integrates with `S3`,
+`EFS`, `FSx for Windows File Server`. Uses AWS custom protocol and
+optimizations. Charges per GB transferred.
 
 ## Elastic Block Store
 
 [EBS](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ebs-volumes.html)
 are virtual hard drives (block-level storage volumes) that can be attached
 to `EC2`. Objects are stored in small blocks, thus, changes are applied only to
-a changed block, and no full reupload is needed, as in object storage. Multiple
-`EBS`s can be attached to one instance.
+a changed block, and no full re-upload is needed, as in object storage. Multiple
+`EBS`s can be attached to one instance. `EBS` volume is an AZ level resource,
+thus, `EC2` must be in the same AZ to be able to attach to it. Does not
+automatically scale. Automatically replicated within its AZ.
 
 AWS allows to take incremental
 [snapshots](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EBSSnapshots.html)
 of the `EBS` volumes that serve as a backup, if `EBS` gets corrupted.
-
-`EBS` volume is an AZ level resource, thus, `EC2` must be in the same AZ to be
-able to attach to it. Does not automatically scale. Automatically replicated
-within its AZ.
 
 Volume types:
 + general purpose SSD
@@ -406,20 +377,20 @@ Bucket (`S3`) policy can be used to fine grand access to objects inside.
 
 Usage cases:
 + infrastructure hosting video, photo, music
-+ data backup and storage for other services (EBS snapshots, AMI templates);
-EBS snapshots are saved to S3 by default
++ data backup and storage for other services (`EBS` snapshots, `AMI` templates);
+`EBS` snapshots are saved to `S3` by default
 + host web site static content
 + app installers that clients can download
 
-S3 only offers eventual consistency for overwrite PUTS (updated) and DELETES.
+`S3` only offers eventual consistency for overwrite PUTS (updated) and DELETES.
 
 S3 bucket is available in a single region, chosen at the time of creation. The
 name must be unique throughout Amazon.
 
 `S3 Transfer Acceleration` enables fast, easy and secure file transfers over
-long distances. Uses `CloudFront` - data first arrives to edge location, then
-uses optimized network path to reach S3. Additional charges apply. Only bucket
-owner can enable transfer acceleration on the bucker; the name of the bucket
+long distances. Uses `CloudFront` - first, data arrives to edge location, then
+uses optimized network path to reach `S3`. Additional charges apply. Only bucket
+owner can enable transfer acceleration on the bucket; the name of the bucket
 must be DNS compliant and do not contain periods. As soon as it is enabled,
 clients can use accelerate endpoint - `<bucker_name>.s3-accelerate.amazonaws.com`.
 
@@ -466,7 +437,7 @@ tiers)
 Vault can be created in AWS Console and need name and region to be specified
 (name must be unique within a region). However, files can not be uploaded or
 downloaded through Console, and must be done programmatically (CLI, SDK...) or
-by life-cycle rules. To upload data first archive is created in a vault, then
+by life-cycle rules. To upload data, first, archive is created in a vault, then
 data is uploaded to this archive (last step is to complete the upload). One
 `Glacier` bucket can have multiple vaults, each vault can have multiple
 archives. Archive gets an auto-generated ID and can also get optional description
@@ -516,12 +487,12 @@ usage is provided only by intelligent-tiering)
 
 ### Buckets management
 
-Tagging can be used to categorize S3 objects for fine-grained permission
+Tagging can be used to categorize `S3` objects for fine-grained permission
 control (f.e. grant a user "read-only" permissions on objects with specific
 tags), to mark objects for other AWS services (f.e. tag `EBS` volume to create
 automated snapshots using `DLM`), to specify objects that life-cycle rules are
-applied to; objects inside bucket do not inherit bucket tags
-+ can be added to new or existing objects
+applied to; objects inside bucket do not inherit bucket tags.
++ tags can be added to new or existing objects
 + up to 10 tags for object
 + up to 128 unicode characters for key
 + up to 256 unique characters for value
@@ -534,7 +505,7 @@ applied to; objects inside bucket do not inherit bucket tags
 `CloudWatch` collected metrics:
 + daily storage metrics for buckets - BucketSizeBytes, NumberOfObjects (free,
 once per day)
-+ request metrics - f.r. GetRequests, PostRequests, AllRequests, etc (not free)
++ request metrics - f.e. GetRequests, PostRequests, AllRequests, etc (not free)
 
 ---
 
@@ -542,7 +513,7 @@ once per day)
 
 + storage cost - charged hourly (per GB); `Glacier Deep Archive` is the cheapest
 option
-+ api cost for operation of files - charged per request (read & write); write
++ api cost for operation on files - charged per request (read & write); write
 is 10 times more expensive
 + data transfer outside AWS region - charged per GB
 
@@ -567,10 +538,10 @@ Database acceleration
 AWS supports MySQL, PostgreSQL, MariaDB, Oracle Database, Miscrosoft SQL Server,
 and Aurora.
 
-`RDS` is a managed database service that offers automated patching, backups,
-redundancy, failover, and disaster recover. Launches into VPC and supports
-deployments across multiple AZs. Provides general purpose SSD and IOPS SSD
-options for volume.
+`RDS` - database service that offers automated patching, backups, redundancy,
+failover, and disaster recovery. Launches into VPC and supports deployments
+across multiple AZs. Provides general purpose SSD and IOPS SSD options for
+volume.
 
 `Aurora` - most managed relational database option (compatible with MySQL and
 PostgreSQL); offers data replication (6 locations), up to 15 read replicas,
@@ -646,7 +617,7 @@ using facial analysis
 identification, works both in batch and real-time
 
 `DeepRacer` - autonomous 1/18 scale race car that you can use to test
-reinforcement learning models
+reinforcement learning models.
 
 # Security
 
@@ -662,9 +633,9 @@ requirements. Policies can be attached to OU.
 
 `Artifact` - service that provides on-demand access to AWS security and
 compliance reports.
-	+ `Agreements` - review, accept and manage agreements for an individual or
-	  all accounts in AWS Organizations
-	+ `Reports` - provides compliance reports from third-party auditors
++ `Agreements` - review, accept and manage agreements for an individual or
+  all accounts in AWS Organizations
++ `Reports` - provides compliance reports from third-party auditors
 
 `Shield` - service against DDoS attacks.
 + standard - automatically enabled, protects resources from the most common,
@@ -687,7 +658,7 @@ cryptographic keys.
 and has similar functionality to ACLs; protects against common web exploits
 
 `Inspector` - provides advices on best practices by running automated security
-assessments (uses agents on resources); use AWS standards or define custom one
+assessments (uses agents on resources); use AWS standards or define custom ones
 to be followed.
 + network reachability assessment
 + host assessment - up to date patch, common configuration errors
@@ -708,39 +679,28 @@ credentials. Possible fine-grained access control to secrets.
 
 [Docs](https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html)
 
-Components:
-+ Users - users or services with unique name or identifier; can belong to
-multiple groups
-+ Federated users - existing enterprise users; identity management solution
-must support SAML 2.0 or one of the AWS's federation samples
-+ Groups - collection of users; one or more policies can be attached to a group 
-+ Roles - set of permissions for making AWS service requests; are not
-associated with users or groups, but rather assumed by trusted entities like
-users, applications or AWS services (for example, EC2); one or more policies
-can be attached to a role; external users can access an AWS account using
-federated identities from corporate directories (Active Directory) or websites
-(facebook); all previous permissions are abandoned; best practice to use is for
-granting temporary access
-+ Policies - documents that explicitly lists permissions; can be assigned to
-user, group, role, or resource; in case of conflicting policies the least
-access is preferred
+| Object	| Description	|
+|:---------:|---------------|
+| Users		| users or services with unique name or identifier; can belong to multiple groups	|
+| Federated users	| existing enterprise users; identity management solution must support SAML 2.0 or one of the AWS's federation samples	|
+| Group		| collection of users; one or more policies can be attached to a group	|
+| Role		| set of permissions for making AWS service requests; are not associated with users or groups, but rather assumed by trusted entities like users, applications or AWS services (for example, EC2); one or more policies can be attached to a role; external users can access an AWS account using federated identities from corporate directories (Active Directory) or websites (facebook); all previous permissions are abandoned; best practice to use is for granting temporary access	|
+| Policy	| documents that explicitly lists permissions; can be assigned to user, group, role, or resource; in case of conflicting policies the least access is preferred	|
 
 ### Policy
 
 Structure:
 + `Effect` - allow or deny the following action
-+ `Action` - list of service-level action in the `noun:verb` (service:action) form
-s3:ListBucket
-+ `Resource` - list of resources within services
++ `Action` - list of service-level action in the `noun:verb` (service:action)
+form s3:ListBucket; `NotAction` explicitly matches any actions except specified
+ones
++ `Resource` - list of resources within services; `NotResource` parameter works
+as an opposite - allow effect will work on all resources, except listed once,
+while deny will all services not listed
 + `Condition` (optional)
 
 `Amazon Resource Name` (ARN) - unique name that every resource has; missing
 parameters are assumed to be defaults (f.e. arn:aws:ec2:::instance/instance-id)
-
-`NotResource` parameter works as an opposite - allow effect will work on all
-resources, except listed once, while deny will all services not listed.
-
-`NotAction` explicitly matches any actions except specified ones.
 
 Policy types:
 + identity-based
@@ -805,30 +765,26 @@ created in `SNS`.
 ## CloudTrail
 
 Comprehensive API auditing and monitoring (event tracker and security analysis
-tool).
-
-Used for logging actions taken by users on resources. Records what resources
-were modified and who or what took which action. Automatically enabled when
-account is created. Logs are saved as gzip JSON files in S3 or into
+tool). Used for logging actions taken by users on resources. Records what
+resources were modified and who or what took which action. Automatically enabled
+when account is created. Logs are saved as gzip JSON files in S3 or into
 `CloudWatch` logs.
 
-Typically takes about 15 minutes to update after an API call.
-
-Review, filter, and downloading of account activity for past 90 days is free.
-
-It is possible to set up delivery of management event in each region to S3.
+Typically takes about 15 minutes to update after an API call. Review, filter,
+and downloading of account activity for past 90 days is free. It is possible to
+set up delivery of management event in each region to `S3`.
 
 Trail enables specific logging on a chosen resource (organizes logs together).
 Management (Read/Write events) or Data (insights, extra charge) events can be
 logged. Log files are available in the bucket, which was chosen when creating
 trail.
 
-`Athena` is an interactive query service that can be used to analyze data in S3
-using SQL.
+`Athena` is an interactive query service that can be used to analyze data in
+`S3` using SQL.
 
 [Table schema for queering CloubTrail
 logs](https://docs.aws.amazon.com/athena/latest/ug/cloudtrail-logs.html) - last
-line contains the full path to S3 bucket where log file are saved.
+line contains the full path to `S3` bucket where log file are saved.
 
 
 [CloudTrail Insights](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html)
@@ -896,7 +852,7 @@ create new accounts, integrates Guardrails (specific protections are on, f.e.
 
 `Simple Queue Service` - sends, stores, receives messages between software
 components. Up to 256 KB of data and up to 14 storage.
-+ standard - not order guarantee
++ standard - no order guarantee
 + FIFO queue
 
 `Simple Notification Service` - publisher/subscriber model, where topic (channels)
@@ -961,8 +917,8 @@ Dedicated instances or total volume used by S3). Feature is free.
 savings on moving from on-premises IT to AWS cloud.
 
 `Budgets` can be used to create budget plan of service usage, costs and
-instance reservations. Can track cost per service, reserved instance, Savings
-Plan utilizations and coverage. Also provides fully customizable alert system
+instance reservations. Can track cost per service, reserved instances, `Savings
+Plan` utilizations and coverage. Also provides fully customizable alert system
 (f.e. if budget has reached certain percentage). Updates 3 times a day.
 
 `Cost Explorer` provides cost analytics over specified period of time, forecast,
@@ -1028,8 +984,9 @@ providors.
 
 ## Migration
 
-`Cloud Adoption Framework` ([AWS CAF](https://d1.awsstatic.com/whitepapers/aws_cloud_adoption_framework.pdf))
-- organizes guidance in 6 areas (perspectives) to focus on for the migration:
+[Cloud Adoption Framework](https://d1.awsstatic.com/whitepapers/aws_cloud_adoption_framework.pdf) (AWS CAF)
+
+Organizes guidance in 6 areas (perspectives) to focus on for the migration:
 + business
 + people
 + governance
@@ -1138,18 +1095,11 @@ $ curl 169.254.169.254/latest/meta-data/iam/security-credentials/{output from pr
 
 # Learning and certification
 
-[Knowledge center](https://aws.amazon.com/premiumsupport/knowledge-center/)
-
-[Glossary](https://docs.aws.amazon.com/general/latest/gr/glos-chap.html)
-
-[Hands on](https://aws.amazon.com/getting-started/hands-on/)
-
-[Hands on databases](https://aws.amazon.com/getting-started/hands-on/?awsf.getting-started-category=category%23storage&awsf.getting-started-content-type=content-type%23hands-on)
-
-[Deep dive databases](https://aws.amazon.com/getting-started/deep-dive-databases/)
-
-[AWS learning portal](https://www.aws.training/)
-
-[Cloud Practitioner Essentials](https://www.aws.training/Details/eLearning?id=60697)
-
-[Fundamental Core concepts](https://aws.amazon.com/getting-started/fundamentals-core-concepts/)
++ [Knowledge center](https://aws.amazon.com/premiumsupport/knowledge-center/)
++ [Glossary](https://docs.aws.amazon.com/general/latest/gr/glos-chap.html)
++ [Hands on](https://aws.amazon.com/getting-started/hands-on/)
++ [Hands on databases](https://aws.amazon.com/getting-started/hands-on/?awsf.getting-started-category=category%23storage&awsf.getting-started-content-type=content-type%23hands-on)
++ [Deep dive databases](https://aws.amazon.com/getting-started/deep-dive-databases/)
++ [AWS learning portal](https://www.aws.training/)
++ [Cloud Practitioner Essentials](https://www.aws.training/Details/eLearning?id=60697)
++ [Fundamental Core concepts](https://aws.amazon.com/getting-started/fundamentals-core-concepts/)
