@@ -84,24 +84,20 @@ The basic and free of charge is Amazon Linux AMI(outdated).
 1. Instance store - hard disk on host (lost if vm is shut down)
 2. `EBS` - network drive
 
-`EC2` pricing models:
-+ on demand - pay as you go (no payment for stopped or terminated
-instances)
-+ savings plan - reduced costs by committing to a consistent amount of compute
-usage of 1 or 3 year term; applied automatically, regardless of instance
-family, type, size, tenancy, AWS region; also applies to `Fargate` and ` Lambda`
-+ reserved instances - standard, convertible (1 or 3 year term) or scheduled (1
-year term); requires management and is applied to specific instance (do not
-require a consistent amount of compute usage)
-+ spot instance - bid if available (spare servers), may terminate with 2 minute
-notice
-+ dedicated host - physical servers for clients use
+`EC2` pricing models
+| Option		| Description	|
+|:--------------|---------------|
+| on demand		| pay as you go, no payment for stopped or terminated instances	|
+| savings plan	| reduced costs by committing to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, AWS region; also applies to `Fargate` and ` Lambda`	|
+| reserved instances	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and is applied to specific instance (do not require a consistent amount of compute usage); include 3 options - all upfront, partial upfront and no upfront	|
+| spot instance	| bid if available (spare servers), may terminate with 2 minute notice	|
+| dedicated host| physical servers for clients to use	|
 
 Reserved instances vs savings plan comparison:
 + [cloudhealthtech](https://www.cloudhealthtech.com/blog/reserved-instances-vs-aws-saving-plans)
 + [gorillastack](https://www.gorillastack.com/blog/cost-optimization/aws-savings-plans-reserved-instances/)
 
-EC2 tenancy:
+`EC2` tenancy:
 + dedicated
 	+ dedicated instance - your EC2 stay on host that is only used by you
 	(physical host may change)
@@ -165,7 +161,7 @@ metrics on API calls; supports both `VPC` and on-premise private applications.
 
 `Global Accelerator` - networking service that sends your user's traffic
 through AWS's global network infrastructure, improving network performance by
-60%. Utilizes `Edge localtions` and uses IP based resolution instead of DNS.
+60%. Utilizes `Edge locations` and uses IP based resolution instead of DNS.
 Overall similar to `CLoudFront`, thus, uses cases are:
 + non-HTTP protocol
 + static IP is required
@@ -327,9 +323,9 @@ asynchronously updated; local latency, local cache
 + tape based - Glacier family; enable tape backup processes to store to cloud
 on virtual tapes
 
-`DataSync` uses agent deployed as a VM in local network. Integrates with `S3`,
-`EFS`, `FSx for Windows File Server`. Uses AWS custom protocol and
-optimizations. Charges per GB transferred.
+`DataSync` - automated data transfer service; uses agent deployed as a VM in
+local network. Integrates with `S3`, `EFS`, `FSx for Windows File Server`. Uses
+AWS custom protocol and optimizations. Charges per GB transferred.
 
 ## Elastic Block Store
 
@@ -339,7 +335,8 @@ to `EC2`. Objects are stored in small blocks, thus, changes are applied only to
 a changed block, and no full re-upload is needed, as in object storage. Multiple
 `EBS`s can be attached to one instance. `EBS` volume is an AZ level resource,
 thus, `EC2` must be in the same AZ to be able to attach to it. Does not
-automatically scale. Automatically replicated within its AZ.
+automatically scale. Automatically replicated within its AZ. Can scale to
+support petabytes of data.
 
 AWS allows to take incremental
 [snapshots](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EBSSnapshots.html)
@@ -375,7 +372,7 @@ that identifies it within a bucket. By default all `S3` are private.
 
 Bucket (`S3`) policy can be used to fine grand access to objects inside.
 
-Usage cases:
+Use cases:
 + infrastructure hosting video, photo, music
 + data backup and storage for other services (`EBS` snapshots, `AMI` templates);
 `EBS` snapshots are saved to `S3` by default
@@ -669,7 +666,8 @@ to be followed.
 `Cognito` - managed service that handles authentication and aspects of
 authorization for custom web and mobile apps through AWS (`IAM` for
 applications). Provides UI components for many platforms. Also enables
-controlled access to AWS resources. Has support for identity federation.
+controlled access to AWS resources. Has support for identity federation
+(Google, Amazon, Facebook, Microsoft Active Directory, SALM 2.0).
 
 `Secrets Manager` - secure way to integrate credentials, API keys, tokens, etc.
 Integrates natively with `RDS`, `DocumendDB`, and `Redshift`. Can auto-rotate
@@ -822,7 +820,8 @@ Continually evaluates infrastructure against set of rules, automates the
 evaluation of recorded configurations against desired configuration.
 
 Provides configuration history for resource. Can work with `Organizations` for
-cross-region and cross-account setup. Provides remediation steps.
+cross-region and cross-account setup. Provides remediation steps. Also provides
+Conformance packs with rules for specific compliance standards.
 
 ## Systems manager
 
@@ -926,35 +925,22 @@ and recommendations (all accessible via API as well). Among many grouping
 options (f.e. resource, region) can also leverages tags.
 
 [Support plans](https://aws.amazon.com/premiumsupport/plans/):
-+ Basic
-	+ 24/7 customer service (no tech, limited to account and billing info)
-	+ documentation
-	+ whitepapers
-	+ support forums
-	+ `Trusted Advisor` - limited (7 Core)
-	+ `Personal Health Dashboard` - alert and remediation guidance when AWS is
-	  experiencing events that may affect you
-+ Developer
-	+ Basic
-	+ email access to customer support
-	+ $29/mo or 3% of AWS cost, whichever is larger
-	+ one person is specified as a primary contact (also can ask technical
-	  questions, SLA, Service-level Agreement, specifies response time)
-+ Business
-	+ Basic, Developer
-	+ $100/mo or 3-10% of AWS cost, whichever is larger
-	+ all users can open any number of support cases
-	+ `Trusted Advisor` provides full aspect of best practices
-	+ direct phone, chat access to customer support
-	+ Infrastructure event management (extra fee)
-+ Enterprise
-	+ Basic, Developer, Business
-	+ $15000/mo or 3-10% of AWS cost, whichever is larger
-	+ 15-minute SLA for business critical workloads
-	+ dedicated Technical Account Manager (TAM)
-	+ concierge support team
 
-Paid support plans (all except Basic) are on month-to-month basis.
+| Plan		| Cost	| Support	| Trusted Advisor	| Other	|
+|:---------:|:-----:|-----------|-------------------|-------|
+| Basic		| free	| 24/7 customer service limited to account and billing info, documentation, support forums | 7 core	checks	| `Personal Health Dashboard` - alert and remediation guidance when AWS is experiencing events that may affect you	|
+| Developer	| $29/month or 3% of AWS costs		| Basic, plus email access to customer service, one person is specified as a primary contact (also can ask technical questions)	| 7 core checks	| Basic	|
+| Business	| $100/month or 3-10% of AWS costs	| Developer, plus direct phone, chat access to customer support	| full aspect of best practices	| Infrastructure event management (extra fee)	|
+| Enterprise| $15000/month or 3-10% of AWS costs| Business, plus 15-minute SLA for business critical workloads	| full aspect of best practices	| dedicated Technical Account Manager (TAM), concierge support team	|
+
+`SLA` (Service-level Agreement) specifies response time. Paid support plans (all
+except Basic) are on month-to-month basis.
+
+Expenses types running own data center:
++ capitalized expenditure (CapEx) - upfront costs for the building, servers,
+and supporting equipments
++ operational expenditure (OpEx) - regular day to day expeses on ongoing
+connectivity, utility and maintenance
 
 # Development
 
