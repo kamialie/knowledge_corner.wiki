@@ -102,18 +102,18 @@ Chart.yaml
 dependancies:
   - name: backend
     version: ~1.2.2
-	repository: http://127.0.0.1:8879/charts
-	condition: backend.enabled
-	tags:
-	  - api
+    repository: http://127.0.0.1:8879/charts
+    condition: backend.enabled
+    tags:
+      - api
   - name: frontend
     version: ^1.2.2
-	repository: http://127.0.0.1:8879/charts
+    repository: http://127.0.0.1:8879/charts
   - name: database
     version: 7.8.x
-	repository: http://127.0.0.1:8879/charts
-	tags:
-	  - api
+    repository: http://127.0.0.1:8879/charts
+    tags:
+      - api
 ```
 
 `values.yaml`
@@ -312,10 +312,10 @@ ingress:
   hosts:
   - hostname: frontend.local
     paths:
-	- path: "/public"
-	  service: "frontend"
-	- path: "/admin"
-	  service: "admin"
+      - path: "/public"
+        service: "frontend"
+      - path: "/admin"
+        service: "admin"
   - hostname: backend.local
     paths: []
 ```
@@ -324,14 +324,14 @@ Template:
 ```yaml
 {{ range .Values.ingress.hosts }}
     - host {{ .hostname | quote }}
-	  http:
-	   paths:
-	   {{ range .paths }}
-	   - path: {{ .path }}
-	     backend:
-		   serviceName: {{ .service }}
-		   servicePort: http
-       {{ end }}
+      http:
+        paths:
+        {{ range .paths }}
+          - path: {{ .path }}
+            backend:
+              serviceName: {{ .service }}
+              servicePort: http
+        {{ end }}
 {{ end }}
 ```
 
@@ -350,7 +350,7 @@ spec:
   ports:
   - port: {{ .port }}
     targetPort: 80
-	name: {{ $defaultPortName }}
+    name: {{ $defaultPortName }}
   {{ end }}
 ```
 
