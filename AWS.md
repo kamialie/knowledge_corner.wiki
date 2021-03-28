@@ -17,6 +17,8 @@ right EC2 type, using serverless)
 
 `Well-Architected Tool` - framework to evaluate 5 pillars.
 
+[Six advantages of cloud computing](https://docs.aws.amazon.com/whitepapers/latest/aws-overview/six-advantages-of-cloud-computing.html)
+
 # Contents
 
 + [Compute](#compute)
@@ -70,7 +72,7 @@ choices are Wordpress, Windows OS, Ubuntu, Node.js.
 
 `EC2` (Elastic Compute Cloud) - virtual machine manager.
 
-`AMI` (Amazon Machine Image) - basically OS image that serves as a base to vm instance.
+`AMI` (Amazon Machine Image) - OS image that serves as a base to vm instance.
 The basic and free of charge is Amazon Linux AMI(outdated).
 
 [Instance types](https://aws.amazon.com/ec2/instance-types/):
@@ -88,8 +90,8 @@ The basic and free of charge is Amazon Linux AMI(outdated).
 | Option		| Description	|
 |:--------------|---------------|
 | on demand		| pay as you go, no payment for stopped or terminated instances	|
-| savings plan	| reduced costs by committing to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, AWS region; also applies to `Fargate` and ` Lambda`	|
-| reserved instances	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and is applied to specific instance (do not require a consistent amount of compute usage); include 3 options - all upfront, partial upfront and no upfront	|
+| savings plan	| reduced costs by committing to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, region; also applies to `Fargate` and ` Lambda`	|
+| reserved instances	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and applies to specific instance (do not require a consistent amount of compute usage); include 3 options - all upfront, partial upfront and no upfront	|
 | spot instance	| bid if available (spare servers), may terminate with 2 minute notice	|
 | dedicated host| physical servers for clients to use	|
 
@@ -162,7 +164,7 @@ metrics on API calls; supports both `VPC` and on-premise private applications.
 `Global Accelerator` - networking service that sends your user's traffic
 through AWS's global network infrastructure, improving network performance by
 60%. Utilizes `Edge locations` and uses IP based resolution instead of DNS.
-Overall similar to `CLoudFront`, thus, uses cases are:
+Overall similar to `CloudFront`, thus, uses cases are:
 + non-HTTP protocol
 + static IP is required
 + instance failover (best fail-tolerance)
@@ -189,7 +191,7 @@ machines (target groups) or multiple applications on the same  machine
 (containers). Load balancing can be done based on route or hostname in URL.
 Great for micro-services and container-based application. ALB supports HTTP/S and
 websocket protocols. Applications don't see real IP of the client, it is rather
-inserted as a X-Forwarded-For header.
+inserted as a `X-Forwarded-For` header.
 
 Network LB (layer 4) forwards TCP traffic, support for elastic IP, highest
 performance.
@@ -209,9 +211,9 @@ Integrates with `EC2`, `ECS` and `Lambda`.
 AWS default `VPC`s has /16 (65536 hosts) subnet mask. Default subnets have /20
 (4096 hosts) mask. `VPC` can span multiple availability zones, but subnet is
 always mapped to a single one. Subnets are required to launch resources on the
-VPC. One `VPC` can have multiple and different type gateways.
+VPC. One `VPC` can have multiple and different type of gateways.
 
-Classless Inter-Domain Routing (CIDR) is simply an IP range.
+Classless Inter-Domain Routing (CIDR) is simply an IP range based on masks.
 
 For public networking Internet Gateway must be present in the VPC. Custom `VPC`
 doesn't come with internet gateway, thus, needs to be created by the user. Route
@@ -227,7 +229,7 @@ have multiple subnets associated with it. Every subnet must be associated with
 an `ACL` (only one), if not, it is associated with default `ACL`. `ACL` can have
 multiple subnets associated with it.
 
-`Virtual private gateway` - is used to establish VPN connecting with resources
+`Virtual private gateway` - is used to establish VPN connection with resources
 inside VPC.
 
 `VPC peering` is enabling resources from one VPC to communicate with another VPC.
@@ -251,7 +253,7 @@ NAT device is used to provide internet access to resources in private subnet
 + NAT gateway (recommended)
 + NAT instance (runs as an instance in your subnet)
 
-NAT gateway must be launch in public subnet (to have internet access) and have
+NAT gateway must be launched in public subnet (to have internet access) and have
 an elastic IP (can be selected at launch time). Then update route table of
 private subnet to direct traffic to NAT gateway.
 
@@ -259,8 +261,8 @@ private subnet to direct traffic to NAT gateway.
 
 ### Security group and ACL
 
-[Security groups](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_SecurityGroups.html)
-allow all outbound and denies all inbound traffic by default. Work at the
+[Security group](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_SecurityGroups.html)
+allows all outbound and denies all inbound traffic by default. Works at the
 instance level; one instance can belong to multiple security groups. Rules are
 only permissive. `SG` are stateful (response traffic for outbound request is
 always allowed, regardless of inbound rules). Good practice to maintain separate
@@ -270,9 +272,9 @@ security group for SSH access. `time out` response most likely means it is a
 that have that `SG` attached are authorized to access newly created `SG`.
 
 [Network ACL](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html)
-(Access Control List) - optional security for VPC that acts like
+(Access Control List) - optional security for VPC that acts as a
 firewall for one or more subnets. Sits between subnet and route table. Default
-`ACL` allow both inbound and outbound traffic, while custom `ACL` by default
+`ACL` allows both inbound and outbound traffic, while custom `ACL` by default
 denies both inbound and outbound traffic. Non-matching traffic is denied by
 explicit deny rule. `Star` (asterisk) rule means if traffic doesn't match any
 other rule, it is denied; this rule can not be removed. `ACL` is a list of
@@ -304,9 +306,9 @@ Functions:
 
 # Storage
 
-`EC2` instance with `instance store volumes` mapped loses all data when it is
-stopped or terminated (as `instance store volumes` are physically attached to
-the host of the VM).
+`EC2` instance with `instance store volumes` loses all data when it is stopped
+or terminated (as `instance store volumes` are physically attached to the host
+of the VM).
 
 Kerberos is a network authentication protocol that uses secret-key cryptography
 to provide authentication of credentials sent over the network.
@@ -320,7 +322,7 @@ asynchronously updated; local latency, local cache
 	+ stored volume - complete copy on premises, sending incremental backups to
 	  AWS
 	+ cached volume - recently accessed data on-premises, complete copy on AWS
-+ tape based - Glacier family; enable tape backup processes to store to cloud
++ tape based - Glacier family; enables tape backup processes to store to cloud
 on virtual tapes
 
 `DataSync` - automated data transfer service; uses agent deployed as a VM in
@@ -523,6 +525,10 @@ content management, catalogs, or user profiles
 + `Quantum Ledger database` (QLDB) - immutable ledger; supply chain, banking,
 financial records
 + `Managed Blockchain`
++ `SimpleDB` - NoSQL database with some limitations compared to `DynamoDB`
+(storage up to 10 GB, limited request capacity,	managing partitioning for
+additional space is on customer); good use case for smaller workloads and
+provides flexible queries, as it automatically indexes all item attributes
 
 Database acceleration
 + `ElastiCache` - caching layer for databases; Memcached or Redis flavor
@@ -584,11 +590,11 @@ managed ETL, supports `S3`, `EMR`, `Redshift`, `DynamoDB`, and `RDS`. Can
 integrate on-prem data stores.
 
 `Athena` - service for querying data that is in `S3`. Queries can be written in
-SQL. Charged for the amount of data scanned.
+SQL. Charges for the amount of data scanned.
 
 `Quicksight` - business intelligent	service enabling dynamic data dashboards.
 
-`CloudSearch` - managed search service for custom apps. Charged per hour and
+`CloudSearch` - managed search service for custom apps. Charges per hour and
 instance type for underlying infrastructure.
 
 Artificial intelligence
@@ -650,6 +656,10 @@ is detected.
 `Key Management Service` (KMS) - service for creating, managing and using
 cryptographic keys.
 
+`Cloud Hardware Security Module` (HSM) - is a cloud-based hardware security
+module that enables you to easily generate and use your own encryption keys on
+the AWS Cloud.
+
 [Web Application Firewall](https://docs.aws.amazon.com/waf/latest/developerguide/waf-chapter.html)
 (WAF) - monitors network requests; works together with `CloudFront` and `EBS`
 and has similar functionality to ACLs; protects against common web exploits
@@ -693,7 +703,7 @@ Structure:
 form s3:ListBucket; `NotAction` explicitly matches any actions except specified
 ones
 + `Resource` - list of resources within services; `NotResource` parameter works
-as an opposite - allow effect will work on all resources, except listed once,
+as an opposite - allow effect will work on all resources, except listed ones,
 while deny will all services not listed
 + `Condition` (optional)
 
@@ -777,12 +787,9 @@ Management (Read/Write events) or Data (insights, extra charge) events can be
 logged. Log files are available in the bucket, which was chosen when creating
 trail.
 
-`Athena` is an interactive query service that can be used to analyze data in
-`S3` using SQL.
-
 [Table schema for queering CloubTrail
 logs](https://docs.aws.amazon.com/athena/latest/ug/cloudtrail-logs.html) - last
-line contains the full path to `S3` bucket where log file are saved.
+line contains the full path to `S3` bucket where log files are saved.
 
 
 [CloudTrail Insights](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html)
@@ -995,8 +1002,8 @@ can be postponed)
 
 `Snowcone` - small and secure edge computing and storage device; edge computing
 is `EC2` and `IoT Greengrass`; features 2 CPUs, 4 GB of memory, and 8 TB of
-usable storage. Order in Management console, gets shipped to customer and
-finally data transferred to (usually) `S3` bucket
+usable storage. Onced ordered in Management console, gets shipped to customer and
+finally data transferred to (usually) `S3` bucket.
 
 `Snowball` - secure data transport solution to transfer large amounts of data
 in or out of AWS Cloud. Can be attached to existing network and run `Lambda`
@@ -1016,7 +1023,7 @@ tracked via `SNS`, text messages or in the Console.
 Types(increasing cost, complexity and decreasing recovery time further down):
 + backup and restore - all data backed up to `S3` (could even add `EBS`
 snapshots); completely new environment is launch upon disaster recovery event
-+ pilot light - key infrastructure are kept running in the cloud, AMI's are
++ pilot light - key infrastructure are kept running in the cloud, AMIs are
 prepared to run additional systems
 + warn standby - scaled-down version of full environment; ramp up for disaster
 recovery event
