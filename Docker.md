@@ -82,7 +82,6 @@ https://runnable.com/docker/basic-docker-networking
 [History note] Docker Inc. acquired SocketPlane from Docker 1.12, which completely rearchitectured their networking model.
 
 Three pillars:
-
 1. Container network model (CNM) - design
 2. Libnetwork - docker's implementation (logic, API, UX...)
 3. drivers - actual implementations of networks; each network type has its own driver; docker has a notion of *local* (native, build-in) and *remote* (3rd party) drivers; *local* include bridge, overlay, MACVLAN, IPVLAN, host, none.
@@ -92,7 +91,6 @@ Three pillars:
 Competing CNI (Container Network Interface) is used by Kubernetes (CoreOS Inc.)
 
 Major parts of CNM:
-
 + Sandbox (aka namespace in Linux world) - isolated area of OS, contains full network stack (IP confgigs, DNS, routing table, etc)
 + Endpoint (aka network interface, eth0)
 + Network - from docker's perspective, multiple endpoint talking to each other
@@ -102,6 +100,11 @@ Major parts of CNM:
 Docker's networking subsystem is pluggable, using drivers.
 
 Good example of creating couple user-defined networks for an application: couple containers running the application, one running the database. All containers are connected to the backend network, while application containers are also connected to front-end, where load-balancer will also be connected (its single port, which is exposed to the host will map requests to one of the application containers)
+
+[Service Discovery] Every container has a small DNS resolver, listens on
+`127.0.0.11:53`, which intercepts all DNS requests from container and forwards
+them to DNS service on locak docker host (local DNS service will forward
+traffic to web, if it can't resolve the name).
 
 ### bridge
 
@@ -133,19 +136,42 @@ docker run --rm -d --network host --name my_nginx nginx
 [to be continued]
 The overlay network creates a distributed network among multiple Docker daemon hosts.
 
-When swarm is initialized or join Docker hosts to an existing swarm, two networks are created on the host:
-1. overlay network called *ingres*, which handles control and data traffic related to swarm services; swarm service connects to it by default if not user-defined is specified
-2. bridge network called *docker_gwbridge*, which connects the individual Docker daemon to the other daemons participating in the swarm; it is a virtual bridge that connects the overlay networks(including ingress) to an individual Docker daemon's physical network, so that traffic can flow to and from swarm managers and workers; exists in the kernel of a Docker host.
+When swarm is initialized or Docker hosts joins an existing swarm, two networks
+are created on the host:
+1. overlay network called _ingres_, which handles control and data traffic
+related to swarm services; swarm service connects to it by default if no
+user-defined is specified
+2. bridge network called _docker_gwbridge_, which connects the individual Docker
+daemon to the other daemons participating in the swarm; it is a virtual bridge
+that connects the overlay networks(including ingress) to an individual Docker
+daemon's physical network, so that traffic can flow to and from swarm managers
+and workers; exists in the kernel of a Docker host
 
-When creating a overlay network for services on manager, docker automatically adds them on worker node when creating a service and removes them when removing a service (that is it initially gets created on manager and is scoped to swarm, but actually appears on workers upon need).
+When creating an overlay network for services on manager, docker automatically
+adds them on worker node when creating a service and removes them when removing
+a service, that is initially gets created on manager and is scoped to swarm, but
+actually appears on workers upon need.
 
-User-defined overlay network also provides DNS translation in contrast to default ingress network.
+User-defined overlay network also provides DNS translation in contrast to
+default ingress network.
 
-Standalone containers can also join overlay network, if it was created with *attachable* flag:
+Standalone containers can also join overlay network, if it was created with
+_attachable_ flag:
 ```bash
-docker network create -d overlay --attachable test-net
-docker run -dti --network test-net alpine
+$ docker network create -d overlay --attachable test-net
+$ docker run -dti --network test-net alpine
 ```
+
+Routing mesh handles requests reaching containers of the service, since all
+hosts expose the service port and can receive requests. Docker automatically
+adds containers to the default _ingress_ network for routing and load balancing
+purposes. Also every node gets a _ingress-endpoint_ container, which handles
+requests on the nodes that do not run tasks of the service.
+
+HTTP Routing Mesh (HRM) is build on top of port-based/L4 routing mesh and
+handles the problem of running multiple services on the same port. Enabling HRM
+creates a _ucp-hrm_ overlay network and _ucp-hrm_ service. Services must attach
+to this network and have unique label (serves as dns).
 
 #### behind the scenes
 
@@ -168,25 +194,6 @@ For strict isolation Linux kernel filters and drops all packets between containe
 ### ipvlan
 
 Almost same as `macvlan`, but more cloud friendly (doesn't require special mode) and does not assign each participant its own MAC address (actually assignes parents MAC address). All other rules apply here as well.
-
-### docker network command
-
-* **create**
-    + [--attachable] - enable manual container attachment
-    + [--driver], [-d] [*bridge*, *overlay*] - driver to manage the network, default are bridge or overlay, can specify third party pluggins
-    + [--ingress] - create swarm routing-mesh network
-    + [--subnet] - subnet in CIDR format that represents a network segment (bridge network can only have one)
-    + [--gateway] - specify gateway address, if omitted Engine selects it automatically
-    + [--ip-range] - allocate container ip from a sub-range
-    + [--aux-address]
-    + [--opt], [-o] *\<arguments\>* - set driver specific options
-	encrypted=true - option for overlay driver
-* **ls** - list networks in the docker host
-* **connect** - connect container to a software-defined network
-* **disconnect** - disconnect container to a software-defined network
-* **inspect** *\<network_name\>* - display detailed info about one or more networks
-    + `--format`, `-f` - format output
-    + `--verbose`, `-v` - verbose output
 
 ## Storage in docker
 
