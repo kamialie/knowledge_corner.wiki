@@ -5,19 +5,26 @@ Terraform files can be in terraform or in json format (including var files).
 + [Installation](#installation)
 + [First run](#first-run)
 + [State](#state)
+	+ [Backend](#backend)
 + [Output](#output)
 + [Variables](#variables)
++ [Data sources](#data-sources)
 + [Meta arguments](#meta-arguments)
 	+ [lifecycle](#lifecycle)
 + [Expressions](#blocks)
 	+ [dynamic](#dynamic)
++ [Functions](#functions)
++ [Provisioner](#provisioner)
++ [Provider](#provider)
 + [Modules](#modules)
++ [Workspace](#workspace)
 + [Remote](#remote)
 + [Tricks](#tricks)
 + [AWS](#aws)
 	+ [aws resources](#aws-resources)
++ [Certification](#certification)
 
-## Installation
+# Installation
 
 + mac via Homebrew
 
@@ -26,15 +33,13 @@ Terraform files can be in terraform or in json format (including var files).
 	$ brew install brew install hashicorp/tap/terraform
 	```
 
-Autocomplete for bash or zsh (run, then open new session):
+Auto complete for bash or zsh (run, then open new session):
 
 ```shell
 $ terraform -install-autocomplete
 ```
 
----
-
-## First run
+# First run
 
 ```terraform
 terraform {
@@ -71,10 +76,11 @@ Then initialize the directory (that is download defined plugins for providers)
 with `terraform init`.
 
 `terraform fmt` (fix formatting) and `terraform validate` (syntax, attributes,
-value types, etc) ensure config file is easy to read and is valid.
+value types, etc) ensure config file is easy to read and is valid. `validate`
+also checks provider specific errors, but doesn't look into state file.
 
 `terraform apply` to create defined resources, upon creation `terraform.tfstate`
-file is created to reflect all properies of the resources to be able to further
+file is created to reflect all properties of the resources to be able to further
 manage or destroy them (this file is shared for collaborative purposes).
 Inspect current state with `terraform show`. `terraform state` command (along
 with subcommands) is used for advanced state management,
@@ -85,25 +91,75 @@ terraform will display what changes are going to be performed.
 
 `terraform destroy` to remove all resources defined in the configuration file.
 
----
-
-## State
+# State
 
 State can be inspected with `terraform state` command, which outputs the list
 of names of the resources, which could further be inspected with
-`terraform show {name_of_resource}` command. `show` command has a `-json`
+`terraform show NAME_OF_RESOURCE` command. `show` command has a `-json`
 option, which outputs in corresponding format that can be used by other
 wrappers, like `jq`, for example, to run queries.
 
-Visual representation can be achived by using `terraform graph` command, which
+`terraform state` subcommands:
+```shell
+# List object in state data
+$ terraform state list
+
+# Output state to stdout
+$ terraform pull
+```
+
+Visual representation can be achieved by using `terraform graph` command, which
 outputs infrastructure in DOT syntax, which can be pasted inserted info
 [webgraphviz](http://webgraphviz.com/) to output visual graph representation.
 
 [add about saving state to remote repo for team collaboration]
+`terraform.tfstate` file is a json file that represents the current state of
+the infrastructure (managed by terraform). Can be saved in remote (AWS, Azure,
+Terraform Cloud, NFS) using backend block for team collaboration.
+`terraform.tfstate.backup` is created on subsequent run in case new one got
+corrupted.
 
----
+`.terraform.tfstate.lock.info` - is a lock info file that prevents concurrent
+runs on the configuration (if operating locally, it is deleted right after
+terraform is done performing changes).
 
-## Output
+## Backend
+
+Remote state store (`terraform.tfstate` and `.terraform.tfstate.lock.info` is
+called backend. For AWS storage option terraform uses S3 (for state) and
+DynamoDB (for locking data).
+
+Backend options:
++ Console
++ AWS S3
++ Azure Storage
++ Google Cloud Storage
+
+Setting up remote configuration. Data can be specified inside configuration or
+passed as command line argument on `terraform init` run.
+```terraform
+terraform {
+  backend "s3" {
+	region=us-east-2
+  }
+}
+```
+
+```shell
+$ terraform init \
+	-backend-config="bucket=bucket_name" \
+	-backend-config="key=path/to/file" \
+	-backend-config="dynamodb_table=table_name" \
+	-backend-config="access_key=value" \
+	-backend-config="secret_key=value" \
+```
+
+When migrating existing local state file, just add backend configuration and
+run `terraform init`, and terraform will prompt to migrate existing state to
+backend.
+
+
+# Output
 
 To show specific information upon `apply` or for later inspection via
 `terraform output {var}` use `output` block, which can be specified in any file
@@ -123,15 +179,14 @@ output "dns" {
 }
 ```
 
----
-
-## Variables
+# Variables
 
 Significance order from least:
 + default
 + environment value (with `TF_VAR` prefix)
 + `terraform.tfvars`, `terraform.tfvars.json` or `*.auto.tfvars`
-+ command line
++ command line `-var` or `-var-file` options
++ command line prompt, if not specified by other means
 
 Variable types:
 + string
@@ -194,24 +249,21 @@ resource "aws_instance" "example" {
 }
 ```
 
-Another way is to have `some_name.tfvars` file with just list of var = value
-and start main configuration file with contents of `variables.tf` file above
-without `default` section.
+To provide values (other than default or if there is no default) to variables
+use `name.tfvars` file. Terraform automatically loads `terraform.tfvars` and
+`*.auto.tfvars` files, anything else must be provided with `-var-file` flag).
+Example of `terraform.tfvars`:
+```terraform
+region = "us-east-2"
+```
 
 Provide variables from command line, to override default values:
 ```shell
 $ terraform apply -var 'region=us-east-1'
 ```
 
-To persist variables create a `terraform.tfvars` (terraform automatically loads
-`terraform.tfvars` and `*.auto.tfvars` files, anything else must be provided
-with `-var-file` flag); `terraform.tfvars`:
-```terraform
-region = "us-east-2"
-```
-
 Variables can also be loaded from environment variables (must be prefixed with
-`TF_VAR`, only string type varialbles):
+`TF_VAR`, only string type variables):
 ```shell
 $ export TF_VAR_region=us-east-2
 ```
@@ -222,7 +274,7 @@ ask to input those when you run it (UI).
 On other types of variables refer to
 [examples and docs](https://learn.hashicorp.com/tutorials/terraform/aws-variables?in=terraform/aws-get-started)
 
-Added in 0.13 version - variable validation
+Variable validation:
 ```terraform
 variable "var" {
   type    = string
@@ -235,11 +287,20 @@ variable "var" {
 }
 ```
 
----
+String interpolation uses `${var}` syntax. Conditional directive uses `%{ }`
+syntax. `if else endif` for conditionals, `for endfor` for loops.
+```terraform
+"${var-prefix}-app
+"%{ if var.prefix != ""}${var.prefix}-app%{ else }generic-app%{ endif }"
+```
 
-### Data sources
+## locals
 
-Snippet below will query amazon for ami owned by current user
+[to be continued]
+
+# Data sources
+
+Snippet below will query amazon for AMI owned by current user
 ```terraform
 data "aws_ami" "webserver_ami" {
   most_recent = true
@@ -256,13 +317,30 @@ resource "aws_instance" "web" {
 }
 ```
 
-## Meta arguments
+---
 
-Meta arguments add logic to code intepretation by Terraform
+### http
+
+`data.http.my_ip.body` contains the IP of the caller.
+```terraform
+data "http" "my_ip" {
+  url = "http://ifconfig.me"
+}
+```
+
+---
+
+### consul
+
+[to be continued]
+
+# Meta arguments
+
+Meta arguments add logic to code interpretation by Terraform
 
 + single meta argument, for example, `count = 2` would create 2 instances
-+ block meta argumenst, should go at the end of block definition (following
-example implements behaviour of first creating a resource, before destroying
++ block meta arguments, should go at the end of block definition (following
+example implements behavior of first creating a resource, before destroying
 old one):
 
 	```terraform
@@ -279,7 +357,10 @@ separated by empty line)
 
 ### lifecycle
 
-+ `create_before_destroy` - change the order of resource update
++ `create_before_destroy` - change the order of resource update; some resources
+can not be created, if previous one still exists (f.e. with the same name) and
+resource has an implicit `create_before_destroy` set to true, and it makes
+sense to explicitly set it to false
 + `prevent_destroy` - absolutely prevent destroying the resource
 + `ignore_changes` - accepts list of properties that will be ignored to qualify
 for resource recreation
@@ -299,6 +380,7 @@ resouce "aws_instance" "some" {
 
 Accepts a list of resources that should be created before the current one.
 Should be considered last thing and contain good explained of why it was used.
+Added in 0.13.
 
 ```terraform
 resouce "aws_instance" "some" {
@@ -306,7 +388,80 @@ resouce "aws_instance" "some" {
 }
 ```
 
-## Expressions
+---
+
+### count
+
+Create multiple resource (can specify for modules as well). Provides
+`count.index` variable that can be used inside the block to reference the
+current iteration (starts from zero).
+
+Example:
+```terraform
+resource "aws_instance" "example" {
+  count         = 3
+
+  ami           = "ami-830c94e3"
+  instance_type = "t2.micro"
+
+  tags {
+    Name = "example-${count.index}"
+  }
+}
+```
+
+---
+
+### for_each
+
+Accepts a map and iterates over it's contents. Provides `each.key` and
+`each.value` variable to access contents on each iteration.
+
+```terraform
+variable "vpc_settings" {
+  default {
+    prod = "10.10.0.0/16"
+    dev = "10.20.0.0/16"
+  }
+}
+
+# default aws value for vpc_cidr will be used
+module "some" {
+  count  = 2
+
+  source = "./path/to/module"
+  env      = "demo-${count.index + 1}"
+}
+
+module "other" {
+  for_each = var.vpc_settings
+
+  source   = "./path/to/module"
+  env      = each.key
+  vpc_cidr = each.value
+}
+```
+
+---
+
+### provider
+
+Terraform can specify multiple providers. Add alias to provider to be able to
+specify it, when creating resources.
+
+```terraform
+provider "aws" {
+	# configs
+	alias = "aws-1"
+}
+
+resource "aws_instance" "example" {
+	# configs
+	provider = aws.aws-1
+}
+```
+
+# Expressions
 
 Blocks used inside terraform resources.
 
@@ -330,17 +485,108 @@ resource "aws_security_group" "prod" {
 }
 ```
 
-## Modules
+# Functions
 
-Provide a way to couple logical stuff together. By default everything is
-working in `root` module. It is possible to set up remote modules, provide
-versioning and set up separate provider block. `registry.terraform.io` - module
-registry.
+[Docs](https://www.terraform.io/docs/language/functions/index.html)
 
-By conventions it is preferred to call terraform resources `this`, since they
-don't have identity until they are deployed.
+Common categories:
++ numeric
++ string
++ collection
++ filesystem
++ IP network
++ date and time
 
-Have to call `terraform init`, if added a module.
+Functions can be chained, that is a function call can be an argument for
+another function.
+
+### examples
+
++ `merge` function is used to merge objects of the same type into one (for
+example, two maps - common tags from `variables.tf` and individual tag of the
+resource):
+
+	```terraform
+	resource "aws_instance" "webserver" {
+	  ami                    = "ami-830c94e3"
+	  instance_type          = "t2.micro"
+
+	  vpc_security_group_ids = [aws.security_group.wb_sg.id] # dependency
+
+	  tags = merge(var.common_tags, { Name = "my instance" })
+	}
+	```
++ `cirdsubnet` function helps to break a range into multiple subnets; second
+argument adds that number of bits to the mask, third specifies which range to
+take; `cirdhost` returns the numbered host IP in the given range (second
+argument specifies the order), first is taken as network address:
+
+	```terraform
+	variable "network_info" {
+		default = "10.1.0.0/16"
+	}
+
+	# Returns 10.1.0.0/24
+	cird_block = cirdsubnet(var.network_info, 8, 0)
+
+	# Returns 10.1.0.5/16
+	host_ip = cirdhost(var.network_info, 5)
+	```
++ `lookup` function is used to get the value from a map, passing a default
+value as well (3rd argument), if key doesn't exist:
+
+	```terraform
+	variable "amis" {
+		type = "map"
+		default = {
+			"us-east-1" = "ami-1234"
+			"us-west-1" = "ami-5678"
+		}
+	}
+
+	ami = lookup(var.amis, "us-east-1", "default-value")
+	```
+
+
+# Provisioner
+
+Provisioners are used to do post-deployment configuration. Can be local
+(executes on local machine) or remote (executes on remote machine that is has
+been configured for). Also can run on creation and/or destruction of an object.
+Can include multiple provisioners, which will execute in the same order they
+appear in configuration file. If provisioner fails, terraform does not destroy
+the object, but just informs the user of the error.
+
+Provisioner needs the connection block that defines how provisioner will
+connect to resource; can reside inside object or inside provisioner.
+
+Common provisioners:
++ `file` - copy single file or contents of a directory
++ `local-exec` - run commands on local machine
++ `remote-exec` - run commands on remote resource
+
+```terraform
+resource "aws_instance" "server" {
+	# bla-bla
+
+	connection {
+		type        = "ssh"
+		host        = self.public_ip # self is reserved variable for current resource
+		user        = "ubuntu" # AMI specific
+		private_key = file("path/to/private_key.pem")
+	}
+
+	provisioner "remote-exec" {
+		inline = [
+			"sudo apt update",
+			"sudo apt install nginx -y",
+			"sudo service nginx restart"
+		]
+	}
+}
+```
+
+# Modules
 
 Consists of:
 + `main.tf`
@@ -348,7 +594,20 @@ Consists of:
 + `output.tf` - example above
 + README.md (autogenerated?)
 
-Call for module:
+Provides a way to couple logical stuff together. By default everything is
+working in `root` module. It is possible to set up remote modules, provide
+versioning and set up separate provider block. `registry.terraform.io` - module
+registry.
+
+By conventions it is preferred to call terraform resources `this`, since they
+don't have identity until they are deployed.
+
+Have to call `terraform init`, if module is added. Remote modules are placed in
+`.terraform` directory alongside plugins. Local modules are accessed directly.
+
+To access module's output, refer to it's label and the name of output variable.
+
+Call module:
 ```terraform
 module "web_server" {
   source = "./modules/servers" # local
@@ -357,78 +616,161 @@ module "web_server" {
   web_ami     = "ami-something"
   server_name = "prod-web"
 }
-```
 
-Added in 0.13 - `depends_on` clause for modules and module cycles:
-```terraform
-variable "vpc_settings" {
-  default {
-    prod = "10.10.0.0/16"
-    dev = "10.20.0.0/16"
-  }
-}
-
-# default aws value for vpc_cidr will be used
-module "some" {
-  count  = 2
-  source = "./path/to/module"
-  env      = "demo-${count.index + 1}"
-}
-
-module "other" {
-  for_each = var.vpc_settings
-  source   = "./path/to/module"
-  env      = each.key
-  vpc_cidr = each.value
+resource "aws_s3_bucket_object" {
+	key = module.web_server.id
 }
 ```
 
----
-
-## Remote
-
-`terraform apply` creates two files:
-+ `terraform.tfstate.lock.info` - used to prevent 2 instances to execute and
-apply operation simulteneously
-+ `terraform.tfstate` - mapping between resources in configuration and actual
-resources
-
-Remote state store (these two files) is called backend. For AWS storage option
-terraform uses S3 (for state) and DynamoDB (for locking data).
-
-Setting up remote configuration (all the data is sensitive, so best to pass
-through command line):
-```terraform
-terraform {
-  backend "s3" {
-  }
-}
-```
+# Workspace
 
 ```shell
-$ terraform init \
-	-backend-config="bucket=bucket_name" \
-	-backend-config="key=path/to/file" \
-	-backend-config="region=us-east-2" \
-	-backend-config="dynamodb_table=table_name" \
-	-backend-config="access_key=value" \
-	-backend-config="secret_key=value" \
+# Create a workspace
+$ terraform workspace new NAME
+
+# List workspaces
+$ terraform workspace list
+```
+
+Workspace isolates separate state files and organizes them in
+`terraform.tfstate.d` directory.
+
+The name of current workspace is stored in `terraform.workspace` variable.
+
+State can also be used as data source. The requested information should be
+exposed as output and can be accessed like
+`data.terraform_remote_state.name.outputs.property`.
+```terraform
+data "terraform_remote_state" "name" {
+  # specify backend type
+  backend = "consul"
+
+  # specify connection details
+  config = {
+    path    = var.path
+	address = var.consul_address
+	scheme  = var.scheme
+  }
+}
+```
+
+# Tricks
+
+### Import
+
+Importing existing resources into terraform. Add appropriate resources and run
+`terraform plan` to acquire configuration identifier.
+
+```shell
+# ADDR - configuration resource identifier
+# f.e. module.vpc.aws_subnet.public[2]
+# ID - provider specific resource identifier
+# f.e. subbet-adj594df
+$ terraform import [options] ADDR ID
 ```
 
 ---
 
-## Tricks
+### Templates
 
-+ create multiple servers:
+Template data source (in-line syntax requires double `$` to indicate nested
+variable). To get the value of the template reference its `rendered` attribute -
+`data.template.example.rendered`. Template argument value can also be a path to
+external template file.
+```terraform
+data "template_file" "example" {
+  count    = 2
+  template = "$${var1}-$${current_count}"
+
+  var = {
+    var1 = var.some_string
+	current_count = count.index
+  }
+}
+```
+
+`templatefile` function works as a shortcut of template data source with
+external file. Takes path to template and map of variables to pass as
+parameters.
+```terraform
+resource "aws_instance" "webserver" {
+  ami                    = "ami-830c94e3"
+  instance_type          = "t2.micro"
+
+  vpc_security_group_ids = [aws.security_group.wb_sg.id] # dependency
+
+  # tpl is common convention for this type of files
+  # second argument is used for providing variables of various types
+  user_data              = templatefile("init.sh.tpl", {
+	name = "learner"
+	chapters = ["terraform", "aws", "that's it really"]
+  }))
+```
+
+External file:
+```shell
+#!/bin/bash
+yum -y update
+yum -y install httpd
+myip =`curl http://169.254.169.254/latest/meta-data/local-ipv4`
+echo "<h2>My webserver at $myip<h2>" > /var/www/html/index.html
+cat <<EOF > /var/www/html/index.html
+<h2>My name is ${name}</h2>
+Here is list of chapters already covered:<br>
+{% for chapter in chapters ~}
+- ${chapter}
+{% endfor ~}
+EOF
+sudo service httpd start
+chkconfig httpd on
+```
+
+---
+
+### Taint
+
+```shell
+$ terraform taint [options] address
+
+# Example, also specify list of resources or even a module
+# Use list command to find exact address
+$ terraform taint aws_instance.example
+
+$ terraform untaint [options] address
+```
+
+Mark a resource for recreation. Depended resources are not automatically
+tainted.
+
+---
+
+### Environment variables
+
++ __TF_IN_AUTOMATION__ - let's terraform know it runs in automation framework,
+so don't produce output that can mess it up; set to any value (better to
+__TRUE__)
++ __TF_LOG__ - sets the verbosity level; one of __TRACE__, __DEBUG__, __INFO__,
+__WARN__ or __ERROR__; __TRACE__ is the default (if something else was
+specified) and the most verbose option; start with __INFO__ or __WARN__
++ __TF_LOG_PATH__ - set to path of file, where to write logs instead of stdout 
++ __TF_INPUT__ - terraform errors out if encounters a situation requiring user
+input; set to __FALSE__
++ __TF_VAR_name__ = "value"
++ __TF_CLI_ARGS__ = "-input=false"
+
+---
+
++ `random_integer` resource (it's inside a separate plugin)
++ retrieve a list of resources (if f.e. `count` was used) and return it to a
+parameter that expects a list of items
 
 	```terraform
-	resource "aws_instance" "example" {
-	  count         = 3
-	  ami           = "ami-830c94e3"
-	  instance_type = "t2.micro"
+	resource "aws_elb" "main" {
+		# configs
+
+		instances = aws_instance.web[*].id
 	}
 	```
-
 + refer to resource that has more than one instances
 
 	```terraform
@@ -537,50 +879,10 @@ independent of instance:
 	  }
 	```
 
-+ using external dymanic files:
-
-	```terraform
-	resource "aws_instance" "webserver" {
-	  ami                    = "ami-830c94e3"
-	  instance_type          = "t2.micro"
-
-	  vpc_security_group_ids = [aws.security_group.wb_sg.id] # dependency
-
-	  # tpl is common convention for this type of files
-	  # second argument is used for providing variables of various types
-	  user_data              = templatefile("init.sh.tpl", {
-		name = "learner"
-		chapters = ["terraform", "aws", "that's it really"]
-	  }))
-	```
-
-external file:
-
-	```shell
-	#!/bin/bash
-	yum -y update
-	yum -y install httpd
-	myip =`curl http://169.254.169.254/latest/meta-data/local-ipv4`
-	echo "<h2>My webserver at $myip<h2>" > /var/www/html/index.html
-	cat <<EOF > /var/www/html/index.html
-	<h2>My name is ${name}</h2>
-	Here is list of chapters already covered:<br>
-	{% for chapter in chapters ~}
-	- ${chapter}
-	{% endfor ~}
-	EOF
-	sudo service httpd start
-	chkconfig httpd on
-	```
-
-+ to check contents of generated dynamic file (before actually applying to
-infrastructure) use `terraform console` command, simply run `templatefile` with
-the same arguments to see the result; exit console with `exit`
-
 + best practice - add tag `Terraform` - `true` to any resource to easily
 distinguish terraform managed resource while in AWS UI
 
-+ to get information from provider about various resource (not neccesary
++ to get information from provider about various resource (not necessary
 created by you) use [data sources](https://www.terraform.io/docs/language/data-sources/index.html).
 
 	```terraform
@@ -610,32 +912,29 @@ created by you) use [data sources](https://www.terraform.io/docs/language/data-s
 		  }
 		}
 		```
-+ `merge` functions is used to merge objects of the same type into one (for
-example, two maps - common tags from `variables.tf` and individual tag of the
-resource):
 
-	```terraform
-	resource "aws_instance" "webserver" {
-	  ami                    = "ami-830c94e3"
-	  instance_type          = "t2.micro"
+### console
 
-	  vpc_security_group_ids = [aws.security_group.wb_sg.id] # dependency
+```shell
+$ terraform console
 
-	  tags = merge(var.common_tags, { Name = "my instance" })
-	}
-	```
+# Exit console with `exit`
+```
 
----
+Great way to test functions and other stuff. Must run `terraform init` first.
+F.e. to check contents of generated dynamic file (before actually applying to
+infrastructure) simply run `templatefile` with the same arguments to see the
+result.
 
-## AWS
+# AWS
 
 ### aws resources
 
 + `aws_s3_bucket` - storage
-+ `aws_default_vpc` - special `default` vpc configuration, also possible to
-create custrom vpc
++ `aws_default_vpc` - special `default` VPC configuration, also possible to
+create custom vpc
 + `aws_security_group` - firewall configuration
-+ `aws_instance` - ec2, virtual machine
++ `aws_instance` - EC2, virtual machine
 + `aws_eip` (elastic ip) - static ip address
 + `aws_elb` - load balancer
 + `aws_autoscaling_group`
@@ -671,3 +970,6 @@ create custrom vpc
 	}
 	```
 
+# Certification
+
++ [study guide from Terraform](https://learn.hashicorp.com/tutorials/terraform/associate-study?in=terraform/certification)
