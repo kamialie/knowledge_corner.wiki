@@ -9,6 +9,8 @@
 	+ [Handler](#handler)
 	+ [Templating](#templating)
 	+ [Role](#role)
+	+ [Debugger](#debugger)
+	+ [Lint](#lint)
 + [Inventory](#inventory)
 + [Secret](#secret)
 + [Console](#console)
@@ -70,6 +72,30 @@ Command:
 + __shell__ - runs commands in shell
 + __raw__ - bypasses module subsystem (does not require Python installation on
 remote); use case - no Python, network devices
+
+Debug module is useful for debugging variables and expressions. `msg` argument
+print cutomized message (can contain variables). `var` argument is used to
+print variable (no need to enclose in __{{__ __}}__). Mutually exclusive with
+`msg`. `verbosity` argument is used to set on which verbocity level to run this
+module. F.e. if set to 3, then will run, if playbook was executed with `-vvv`
+parameter.
+
+Assert module checks that given expressions are true with an optional custom
+message. `that` is a list of string conditions (same as `when` argument for the
+task). `quite` boolean argument to avoid verbose output. `success_msg` and
+`fail_msg` set custom message to output depending on result.
+
+```yaml
+- assert:
+    that:
+      - my_param <= 10
+      - my_param > 1
+    fail_msg: "should be between 1 and 10"
+    success_msg: "my_param is valid"
+```
+
+Fail module forces playbook to fail. Used for testing conditionals. `msg`
+argument is used to output message.
 
 # Config
 
@@ -134,7 +160,7 @@ $ ansible-playbook playbook.yml
 $ ansible-playbook --syntax-check playbook.yml
 
 # Dry run
-$ ansible-playbook -C playbook.yml
+$ ansible-playbook --check playbook.yml
 ```
 
 Add more verbose output with `--verbose, -v` flag, repeat for more info.
@@ -149,8 +175,11 @@ behavior.
 It is also possible to specify which task to start from with `--start-at-task`
 option, which takes entire task name (including white spaces) as a parameter.
 
-Some modules support dry run; pass `--check` option to see what Ansible would
-do on normal run.
+Some modules support dry run; pass `--check` or `-C` option to see what Ansible
+would do on normal run. Modules that do not support dry runs, may produce
+unexpected results on dry tun. Set `check_mode` to `no` on those tasks to
+disable check mode. Setting `check_mode` to `yes` would run task in dry-run
+mode in normal run of playbook.
 
 `set_fact` module is used to create dynamic variables.
 
@@ -180,14 +209,14 @@ Loop over list of items using __item__, __loop__ keywords.
   hosts: all
   vars:
     new_users:
-	  - one
-	  - two
-	  - three
+      - one
+      - two
+      - three
   tasks:
     - name: create users
-	  user:
-	    name: "{{ item }}"
-		state: present
+      user:
+        name: "{{ item }}"
+        state: present
       loop: "{{ new_users }}"
 ```
 
@@ -253,14 +282,14 @@ Blocks are clauses that logically group tasks as a unit.
   hosts: all
   tasks:
     - name: some block
-	  block:
-	    - name: first task
-		  module:
-		    arg: value
-	    - name: second task
-		  module:
-		    arg: value
-	  when: var is defined
+      block:
+        - name: first task
+          module:
+            arg: value
+        - name: second task
+          module:
+            arg: value
+      when: var is defined
 ```
 
 A block can have a set of tasks grouped in a __rescue__ statement. Those tasks
@@ -271,20 +300,20 @@ always run (but are subject to conditional on the block).
 tasks:
 - name: some block
   block:
-	- name: first task
-	  module:
-		arg: value
-	- name: second task
-	  module:
-		arg: value
+    - name: first task
+      module:
+        arg: value
+    - name: second task
+      module:
+        arg: value
   rescue:
-	- name: third task
-	  module:
-		arg: value
+    - name: third task
+      module:
+        arg: value
   always:
-	- name: fourth task
-	  module:
-		arg: value
+    - name: fourth task
+      module:
+        arg: value
 ```
 
 ## Variables
@@ -322,13 +351,13 @@ To access child values of a dictionary use square brackets and single quotes.
   become: true
   vars:
     username:
-	  test:
-	    uname: test
+      test:
+        uname: test
   tasks:
     - name: user task
-	  user:
-	    name: "{{ username['test']['uname'] }}"
-		state: present
+      user:
+        name: "{{ username['test']['uname'] }}"
+        state: present
 ```
 
 __register__ captures the output of a task and stores it in a variable for later use in the
@@ -349,16 +378,16 @@ order they are defined in the file.
 tasks:
   - name: copy config file
     template:
-	  src: /some/path/file.template
-	  dest: /other/path/file
-	notify:
-	  - restart apache
+      src: /some/path/file.template
+      dest: /other/path/file
+    notify:
+      - restart apache
 
 handlers:
   - name: restart apache
     service:
-	  name: httpd
-	  state: restarted
+      name: httpd
+      state: restarted
 ```
 
 ## Templating
@@ -408,13 +437,13 @@ Lookup call:
     mxvar: "{{ query('dig', 'gmail.com', 'gtype=MX') }}"
   tasks:
     - name: List entries
-	  debug:
-	    msg: MX record is: {{ item }}
-	  loop: "{{ mxvar }}"
-	- name: Print the names of each account in /etc/passwd
-	  dbg:
-	    msg: A user is {{ item | regex_replace(':.*$') }}
-	  loop: "{{ query('lines', 'cat /etc/passwd') }}"
+      dbg:
+        msg: MX record is: {{ item }}
+      loop: "{{ mxvar }}"
+    - name: Print the names of each account in /etc/passwd
+      dbg:
+        msg: A user is {{ item | regex_replace(':.*$') }}
+      loop: "{{ query('lines', 'cat /etc/passwd') }}"
 ```
 
 ## Role
@@ -501,7 +530,93 @@ roles_path=/etc/ansible/roles
 Now can put full directory name, `[USER].[REPO_NAME]` in playbook to reference
 global roles directory contents.
 
-# Ansible inventory
+## Debugger
+
+Enables used to check and set values of variables, update module arguments, and
+re-run tasks.
+
+Enable debugging with one of the following ways:
++ ansible.cfg
+
+	```ini
+	[defaults]
+	enable_task_debugger = True
+	```
++ environment variable
+
+	```shell
+	ANSIBLE_ENABLE_TASK_DEBUGGER=True
+	```
+
+Any failed of unreachable task will trigger the debugger interaction by
+default. `debugger` keyward can alter that behaviour and be used in any block
+that utilises `name` keyward, suck as play, role, task, or block. More specific
+(task vs play level) setting takes precedence, f.e. if debugger is set to
+__never__ on play level and to __on_failed__ on task level, it will trigger, if
+that task fails.
++ always
++ never
++ on_failed
++ on_unreachable
++ on_skipped
+
+Debugger commands.
+| Command				| Description	|
+|:----------------------|---------------|
+| p(rint) task/task_vars/host/result	| print values used to execute module |
+| task.args[key] = value	| update module's variable	|
+| task_vars[key] = value	| update vars used in task	|
+| u(date_task)	| recreate the task from original structure with updated task_vars	|
+| r(edo)	| re-run the task	|
+| c(ontinue)	| continue the playbook execution	|
+| q(uit)		| quit debugger, playbook execution is aborted	|
+
+## Lint
+
+```shell
+$ pip install ansible-lint
+```
+
+`.ansible-lint` is the local configuration file. Can be located elsewhere and
+passed with `-c path/to/file` parameter. Accepts either list of  playbook files or
+role directories.
+
+| Configuration section	| Description	|
+|:----------------------|---------------|
+| exclude_paths			| path to dirs and files to skip	|
+| parseable				| output in the pip8 format			|
+| quite					| less output						|
+| rulesdir				| specify one or more rules dirs; overrides default rules, unless __use_default_rules__	is also set	|
+| skip_list				| only check rules whose id/tags do not match these values	|
+| tags					| only check rules whose id/tags match these values			|
+| use_default_rules		| use default rules at `/path/to/ansible-lint/lib/ansiblelint/rules/` in addition to any extra rules dirs set by __rulesdirs__	|
+| verbosity				| set verbosity level				|
+
+Custom rule dir can also be passed in command line with `-r path/to/rule/dir`
+parameter. `-R` parameter enables the __use_default_rules__ section. `-x
+tag_one, tag_two` parameter works as __skip_list__ section. `ansible-lint -T` -
+view all available tags and ids. To skip the particular default check, pass the
+id (number in brackets) of the rule to `-x` or __skip_list__ in the
+configuration.
+
+```yaml
+exclude_paths:
+  - ./path/one/
+  - ./path/two/
+parseable: true
+quite: true
+rulesdir:
+  - ./rule/dir/
+skip_list:
+  - skip_this_tag
+  - skip_this_id
+tags:
+  - run_this_tag
+use_default_rules: true
+verbose: 1
+```
+
+# Inventory
 
 Ansible configuration file may contain the path to inventory (default is
 `etc/anisble/hosts` - contains examples):
