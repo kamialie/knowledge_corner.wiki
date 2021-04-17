@@ -20,6 +20,7 @@ $ terraform -install-autocomplete
 + [Variables](#variables)
 	+ [Sources of variables in root module](#sources-of-variables-in-root-module)
 	+ [Named values](#named-values)
+	+ [locals](#locals)
 + [Meta arguments](#meta-arguments)
 	+ [lifecycle](#lifecycle)
 	+ [depends_on](#depends_on)
@@ -29,7 +30,9 @@ $ terraform -install-autocomplete
 + [Data sources](#data-sources)
 + [Output](#output)
 + [Expressions](#blocks)
+	+ [splat](#splat)
 	+ [dynamic block](#dynamic-block)
+	+ [version constraint](#version-constraint)
 + [Functions](#functions)
 + [Tricks](#tricks)
 + [Cloud and Enterprise](#cloud-and-enterprise)
@@ -138,8 +141,8 @@ following information (only constant values can be used):
 + [metadata to be passed to provider](https://www.terraform.io/docs/internals/provider-meta.html)
 
 `required_version` of Terraform, accepts a
-[version constraint string](https://www.terraform.io/docs/language/expressions/version-constraints.html).
-Each child module can specify it's own version requirement.
+[version constraint string](#version-constraint). Each child module can specify
+it's own version requirement.
 
 ```terraform
 terraform {
@@ -147,8 +150,6 @@ terraform {
   experiments = [example]
 }
 ```
-+ `~>` (pessimistic constraint operator) allows only patch number to be incremented.
-Other operators are `=`, `!=`, `>`, `>=`, `<`, `<=`.
 + enabled `example` feature
 
 # State
@@ -411,8 +412,8 @@ Modules inherit provider block from enclosing configuration, thus, it is
 recommended not to specify provider in modules.
 
 Terraform modules accept
-[version constraint string](https://www.terraform.io/docs/language/expressions/version-constraints.html).
-Local modules do not support versioning.
+[version constraint string](#version-constraint). Local modules do not support
+versioning.
 
 To access module itself or particular instance of a module use
 `module.module_name[module index]` addressing form. Multiple `module` keywords
@@ -663,7 +664,30 @@ Block-local values
 
 ## locals
 
-[to be continued]
+Assign name to expressions to be reused inside module, where it was declared.
+Can reference variables, resource attributes, and even other locals. Access
+value of a local using `local.<NAME` expression.
+
+```terraform
+locals {
+  # Ids for multiple sets of EC2 instances, merged together
+  instance_ids = concat(aws_instance.blue.*.id, aws_instance.green.*.id)
+}
+
+locals {
+  # Common tags to be assigned to all resources
+  common_tags = {
+    Service = local.service_name
+    Owner   = local.owner
+  }
+}
+
+resource "aws_instance" "example" {
+  # ...
+
+  tags = local.common_tags
+}
+```
 
 # Meta arguments
 
@@ -883,6 +907,15 @@ $ ssh terraform@$(terraform output -raw public_ip)
 
 Expressions are used to refer to or compute values within configuration.
 
+### splat
+
+Replacement for `for` expression. F.e. `[for item in var.list : item.id]` can be
+written as `var.list[*].id`. Works only with lists, sets, and tuples.
+`for_each` expects map value, thus, splat can't be used with those. When
+applied to not compatible types, splat returns either empty (if value is null)
+or single (all other cases) element tuple value.
+
+
 ### dynamic block
 
 Generates repeating nested blocks inside resource, data sources, provider
@@ -907,6 +940,25 @@ resource "aws_security_group" "prod" {
 	}
   }
 }
+```
+
+### version constraint
+
+[version constraint string](https://www.terraform.io/docs/language/expressions/version-constraints.html).
++ modules
++ provider requirements
++ `required_version` setting in `terraform` block
+
+Version constraint is a string literal with one or more conditions, separated
+by commas. Each conditions consists of operator and version number. `~>`
+(pessimistic constraint operator) allows only patch (rightmost) number to be
+incremented. Other operators are `=`, `!=`, `>`, `>=`, `<`, `<=`. Version number
+is series of numbers, separated by periods, optionally with a suffix. A
+prerelease version is the one with suffix - can only be matched directly, `=`
+or no operator).
+
+```terraform
+version = ">= 1.2.0, < 2.0.0"
 ```
 
 # Functions
