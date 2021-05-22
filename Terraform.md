@@ -361,22 +361,22 @@ Common provisioners:
 
 ```terraform
 resource "aws_instance" "server" {
-	# bla-bla
+  # bla-bla
 
-	connection {
-		type        = "ssh"
-		host        = self.public_ip # self is reserved variable for current resource
-		user        = "ubuntu" # AMI specific
-		private_key = file("path/to/private_key.pem")
-	}
+  connection {
+    type        = "ssh"
+    host        = self.public_ip # self is reserved variable for current resource
+    user        = "ubuntu" # AMI specific
+    private_key = file("path/to/private_key.pem")
+  }
 
-	provisioner "remote-exec" {
-		inline = [
-			"sudo apt update",
-			"sudo apt install nginx -y",
-			"sudo service nginx restart"
-		]
-	}
+  provisioner "remote-exec" {
+    inline = [
+      "sudo apt update",
+      "sudo apt install nginx -y",
+      "sudo service nginx restart"
+    ]
+  }
 }
 ```
 
@@ -430,7 +430,7 @@ module "web_server" {
 }
 
 resource "aws_s3_bucket_object" {
-	key = module.web_server.id
+  key = module.web_server.id
 }
 ```
 
@@ -488,15 +488,16 @@ Complex example:
 ```terraform
 variable "ec2_setting" {
   type = map(object({instance_type=string, monitoring=bool}))
+
   default = {
     "DEV" = {
-	  instance_type = "t2.micro",
-	  monitoring = false
-	},
+      instance_type = "t2.micro",
+      monitoring = false
+    },
     "QA" = {
-	  instance_type = "t2.micro",
-	  monitoring = true
-	}
+      instance_type = "t2.micro",
+      monitoring = true
+    }
   }
 }
 ```
@@ -932,19 +933,20 @@ resource "aws_security_group" "prod" {
 
   dynamic "ingress" {
     for_each = ["80", "443", "8080"]
-	content {
-	  from_port   = ingress.value
-	  to_port     = ingress.value
-	  protocol    = "tcp"
-	  cidr_blocks = ["0.0.0.0/0"]
-	}
+
+    content {
+      from_port   = ingress.value
+      to_port     = ingress.value
+      protocol    = "tcp"
+      cidr_blocks = ["0.0.0.0/0"]
+    }
   }
 }
 ```
 
 ### version constraint
 
-[version constraint string](https://www.terraform.io/docs/language/expressions/version-constraints.html).
+[version constraint string](https://www.terraform.io/docs/language/expressions/version-constraints.html)
 + modules
 + provider requirements
 + `required_version` setting in `terraform` block
@@ -984,8 +986,8 @@ resource):
 
 	```terraform
 	resource "aws_instance" "webserver" {
-	  ami                    = "ami-830c94e3"
-	  instance_type          = "t2.micro"
+	  ami           = "ami-830c94e3"
+	  instance_type = "t2.micro"
 
 	  vpc_security_group_ids = [aws.security_group.wb_sg.id] # dependency
 
@@ -1014,6 +1016,7 @@ value as well (3rd argument), if key doesn't exist:
 	```terraform
 	variable "amis" {
 	  type = "map"
+
 	  default = {
 	    "us-east-1" = "ami-1234"
 	    "us-west-1" = "ami-5678"
@@ -1211,24 +1214,24 @@ a range, so if single port is appointed, both variables have the same value:
 	  name          = "WebServer Security Group"
 
 	  ingress {
-		from_port   = 80
-		to_port     = 80
-		protocol    = "tcp"
-		cidr_blocks = ["0.0.0.0/0"]
+	    from_port   = 80
+	    to_port     = 80
+	    protocol    = "tcp"
+	    cidr_blocks = ["0.0.0.0/0"]
 	  }
 
 	  ingress {
-		from_port   = 443
-		to_port     = 443
-		protocol    = "tcp"
-		cidr_blocks = ["0.0.0.0/0"]
+	    from_port   = 443
+	    to_port     = 443
+	    protocol    = "tcp"
+	    cidr_blocks = ["0.0.0.0/0"]
 	  }
 
 	  egress {
-		from_port   = 0
-		to_port     = 0
-		protocol    = "-1" # any
-		cidr_blocks = ["0.0.0.0/0"]
+	    from_port   = 0
+	    to_port     = 0
+	    protocol    = "-1" # any
+	    cidr_blocks = ["0.0.0.0/0"]
 	  }
 	}
 	```
@@ -1237,12 +1240,12 @@ a range, so if single port is appointed, both variables have the same value:
 
 	```terraform
 	resource "aws_instance" "webserver" {
-	  ami                    = "ami-830c94e3"
-	  instance_type          = "t2.micro"
+	  ami           = "ami-830c94e3"
+	  instance_type = "t2.micro"
 
 	  vpc_security_group_ids = [aws.security_group.wb_sg.id] # dependency
 
-	  user_data              = file("user_data.sh") # relative to this configuration file
+	  user_data = file("user_data.sh") # relative to this configuration file
 	}
 	```
 
