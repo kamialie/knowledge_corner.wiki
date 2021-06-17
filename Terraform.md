@@ -530,6 +530,10 @@ Type constructors:
 + `object({<ATTR NAME> = <TYPE>, ...})` - like a structure in C; value can be of any type
 + `tuple([<TYPE>, ...]` - similar to object, but more strict conversion rules
 
+Changes in 0.15:
++ `tolist([...])` replaced list()
++ `tomap([...])` replaced map()
+
 `list` and `map` keywords are shorthands for `list(any)` and `map(any)`. It is
 recommended to use the latter in new code. Both colons (:) and equal signs (=)
 can be used between keys and their values. Quotes may be omitted on keys,
@@ -1142,6 +1146,10 @@ specified) and the most verbose option; start with __INFO__ or __WARN__
 input; set to __FALSE__
 + __TF_VAR_name__ = "value"
 + __TF_CLI_ARGS__ = "-input=false"
+
+Introduced in 0.15 (separate logging control):
++ __TF_LOG__CORE__
++ __TF_LOG__PROVIDER__
 
 ---
 
