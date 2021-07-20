@@ -14,13 +14,20 @@
 	+ [Pagination](#pagination)
 	+ [Fuzzy matches](#fuzzy-matches)
 	+ [Partial matches](#partial-matches)
+	+ [N-grams](#n-grams)
+	+ [Aggregations](#aggregations)
 	+ [Examples](#examples)
 		+ [Index](#index)
 		+ [Document](#document)
 		+ [Cluster](#cluster)
-	+ [Quiry Lite](#quiry-lite)
-+ [Import data](#import-data)
+	+ [Query Lite](#query-lite)
++ [Maintenance](#maintenance)
+	+ [Data](#data)
+		+ [Import](#import)
+		+ [Backup](#backup)
+		+ [Data frame](#data-frame)
 + [Configuration](#configuration)
++ [Kubernetes setup](#kubernetes-setup)
 + [Concepts](#concepts)
 + [Hands-on](#hands-on)
 
@@ -33,12 +40,18 @@ Configuration settings can be found:
 + deb - /etc/default/elasticsearch
 + rpm - /etc/sysconfig/elasticsearch
 
+Now used not only for searching data, but
++ metrics (average, stats, min/max, percentile)
++ buckets (histograms, ranges, distances, significant terms)
++ pipelines (moving average, average bucket, cumulative sum)
++ matrix (matrix stats)
+
 ### Terminology
 
 Document is the thing user is searching for. Could be simple text or any
 structured JSON data. Every document has an ID and a type.
 
-| DB		| Elasctic	|
+| DB		| Elastic	|
 |-----------|-----------|
 | Tables	| Indexes	|
 | Rows		| Documents	|
@@ -87,7 +100,7 @@ analyzed / no
 	```
 
 + field analyzer - define tokenizer and token filter - standard / whitespace /
-simple / english / etc
+simple / English / etc
 
 	```json
 	"properties": {
@@ -101,7 +114,7 @@ Mapping explosion is when there is large or unknown number of inner fields. By
 default, ES creates a mapping (type) for each field. Flattened data type is
 used to combine object with inner fields into one field with type `flattened`.
 Adding new field (f.e. through update) doesn't change the mapping. Limitation
-is that inner fields are going to be treaded as keywords (no analyzers or
+is that inner fields are going to be treated as keywords (no analyzers or
 tokenizers can be applied), thus, can be searched only via direct match. To
 search for exact inner fields use dot notation.
 
@@ -113,7 +126,7 @@ Default mapping maximum number of fields is 1000. Can be changes with
 
 ### Elasticsearch 7
 
-+ concept of document type is deplicated
++ concept of document type is replicated
 + Elasticsearch SQL is _production ready_
 + changes in configuration defaults
 + Lucene 8
@@ -142,7 +155,7 @@ reformatted to `[quick] [brown] [fox] [jump] [lazy] [dog]`. Applied steps would
 be _HTML char filter_, _standard tokenazer_, _lowercase tokenizer filter_,
 _stop-work token filter_ and _snowball token filter_.
 
-### Character filtring
+### Character filtering
 
 Character filters clean up text before tokenazation, f.e. remove HTML tags or
 replace `&` by `and`.
@@ -282,12 +295,16 @@ relevant (inverted document frequency)
 ## Routing
 
 All data lives in a primary shard. Any particular document is only located in
-one of shards. Routing is the process of determining which shard the document
-will reside in. __shard = hash(routing) % number_of_primary_shards__. All
-document APIs (get, index, delete, bulk, update) accept a routing parameter.
+one of the shards. Routing is the process of determining which shard the
+document will reside in. __shard = hash(routing) % number_of_primary_shards__.
+All document APIs (get, index, delete, bulk, update) accept a routing parameter.
 Also particular field can be set as routing parameter.
 
 This is the reason why number of shards can not be updated dynamically.
+However, replica shards can be added later on.
+
+_Write_ requests are routed to the primary shard, then replicated. Read
+requests are routed to primary or replica shards.
 
 ## Replication
 
@@ -333,7 +350,7 @@ Some filter types:
 |---------------|-----------|
 | filter by exact values	| `{"term": {"year": 2014}}`	|
 | match if any values in a list match	| `{"terms": {"genre": ["Sci-Fi", "Adventure"]}}`	|
-| find numbers or dates in a given ragne	| `{"range": {"year": {"gte": 2010}}}`	|
+| find numbers or dates in a given range	| `{"range": {"year": {"gte": 2010}}}`	|
 | find documents where field exists	| `{"exists": {"field": "tags"}}`	|
 | find documents where field is missing	| `{"missing": {"field": "tags"}}`	|
 | find documents where field is missing	| `{"missing": {"field": "tags"}}`	|
@@ -361,7 +378,7 @@ Some types of queries:
 | Description	| Example	|
 |---------------|-----------|
 | returns all documents and is a default, usually used with filter	| `{"match_all": {}}`	|
-| searches analyzed results, f.e. full text search; multiple terms will be treated independantly, either can hit	| `{"match": {"title": "star"}}`	|
+| searches analyzed results, f.e. full text search; multiple terms will be treated independently, either can hit	| `{"match": {"title": "star"}}`	|
 | runs the same query on multiple fields	| `{"multi_match": {"query": "star", "fields": ["title", "synopsis"]}}`	|
 | finds all terms in the right order (phrase matching)	| `{"match_phrase": {"title": "star wars"}}`	|
 | _slop_ value represents how far terms can be apart from each other, in either direction; f.e. "quick brown fox" is of slop of 1 for "quick fox" query	| `{"match_phrase": {"title": {"query": "star wars", "slop": 1}}}`	|
@@ -399,7 +416,7 @@ Skipping _from_ will default to 0, _size_ - all.
 	}
 	```
 
-Sorting numberical fields is straightforward - just specify the name of the
+Sorting numerical fields is straightforward - just specify the name of the
 field to the sort parameter. However, a string field used for full-text search
 can't be used for sorting (because it is saved as individual terms). One way to
 got around is to create a subfield that is not analyzed (keyword). Full copy of
@@ -553,7 +570,7 @@ Second, set a mapping for an index (before putting data):
 
 Third, only use ngrams on the index side (query is handled by standard analyzer
 in order not to create multiple terms, while it can match multiple words on the
-index side that are analyzed by ngram analyzeranalyzed):
+index side that are analyzed by ngram analyzer):
 `GET /{index}/_search`
 ```json
 {
@@ -571,6 +588,109 @@ index side that are analyzed by ngram analyzeranalyzed):
 ## Autocomplete
 
 _search_as_you_type_ data type
+
+## Aggregations
+
+Following request would return star count (0.0, 3.5, etc) and number of
+documents that contain that value. Block name inside `aggs` (it is `ratings` in
+the request below) is set by user, can be anything.
+
+`GET /ratings/_search?size=0`
+```json
+{
+	"aggs": {
+		"ratings": {
+			"terms": {
+				"field": "rating"
+			}
+		}
+	}
+}
+```
+
+It is also possible to narrow down the aggregation by combining search with
+`query` block.
+
+`GET /ratings/_search?size=0`
+```json
+{
+	"query": {
+		"match_phrase": {
+			"title": "Star Wars Episode IV"
+		}
+	},
+	"aggs": {
+		"avg_rating": {
+			"avg": {
+				"field": "rating"
+			}
+		}
+	}
+}
+```
+
+Aggregations can also be nested. Doesn't work on text fields (since it is
+analyzed as individual terms).
+
+`GET /ratings/_search?size=0`
+```json
+{
+	"query": {
+		"match_phrase": {
+			"title": "Star Wars"
+		}
+	},
+	"aggs": {
+		"titles": {
+			"terms": {
+				"field": "title.raw"
+			},
+			"aggs": {
+				"avg_rating": {
+					"avg": {
+						"field": "rating"
+					}
+				}
+			}
+		}
+	}
+}
+```
+
+### Histogram
+
+`GET /ratings/_search?size=0`
+```json
+{
+	"aggs": {
+		"whole_ratings": {
+			"histogram": {
+				"field": "rating",
+				"interval": 1.0
+			}
+		}
+	}
+}
+```
+
+### Time series
+
+ES works well with aggregations based on time, automatically handles calendar
+rules, like leap years, and so on.
+
+`GET /logs/_search?size=0
+```json
+{
+	"aggs": {
+		"timestamp": {
+			"date_histogram": {
+				"field": "@timestamp",
+				"interval": "hour"
+			}
+		}
+	}
+}
+```
 
 ## Examples
 
@@ -749,6 +869,37 @@ _search_as_you_type_ data type
 				}
 			}
 			```
+	+ only show specified fields (or exclude specified)
+
+		```json
+		{
+			"_source": [
+				"field1",
+				"field2",
+				"field3"
+			]
+		}
+		```
+
+		```json
+		{
+			"_source": [
+				"exclude": [
+					"field1",
+					"field2",
+					"field3"
+				]
+			}
+		}
+		```
+	+ show info on total number of items (will be on the same level as
+	`_source`); to supress showing actual items also pass `"size": "0"`
+
+		```json
+		{
+			"track_total_hits": "true"
+		}
+		```
 
 ### Cluster
 
@@ -768,7 +919,7 @@ _search_as_you_type_ data type
 have 1 replica that is total of 3 replicas. Replica shards are not assigned on
 the same node as primary shards.
 
-	` PUT /blogs`
+	`PUT /blogs`
 
 	```json
 	{
@@ -792,6 +943,14 @@ the same node as primary shards.
 	}
 	```
 
++ check allocation details
+
+	`GET /_cluster/allocation/explain`
+
++ check shard allocation details
+
+	`GET /_cat/shards?v`
+
 ## Query Lite
 
 A way to run a query without body, embedding information inside URL. However,
@@ -801,13 +960,204 @@ experimenting (curl tests). Formally called _URI Search_.
 F.e. to show movies in `movies` index that have `star` in the title:
 `/movies/_search?q=title:star`
 
-# Import data
+## SQL
+
+Send regular SQL queries to `/_xpack/sql` with the following body (by default
+returns json, add _format_ parameter to switch to regular SQL interface
+response - `/_xpack/sql?format=txt`):
+```json
+{
+	"query": "SQL query"
+}
+```
+
+SQL queries are first translated to DSL (ES native language). To see the
+translated query, send request to `/_xpack/sql/translate`.
+
+ES also offers SQL cli at `bin/elasticsearch-sql-cli` (at
+`/usr/share/elasticsearch` in docker container).
+
+There are some limitations, for example, list data type can not be handled by
+SQL.
+
+# Maintenance
+
+## Import
+
+### Script
+
++ read data from distributed system
++ convert to JSON bulk format
++ submit via REST API
+
+### Client libraries
+
++ Python elasticsearch package
++ Elasticsearch-ruby
++ Elasticsearch.pm for perl
++ so on
+
+### Logstash
+
++ parses, transforms and filters data as it passes through
++ can derive structure from unstructured data
++ can anonymize personal data or exclude it entirely
++ can do geo-location lookups
++ can scale across many nodes
++ absorbs throughput from load spikes
+
+## Backup
+
+Snapshots can be stored to NAS, S3, HDFS, Azure. Stores only changes since last
+snapshot.
+
+Local index backup:
++ add `path.repo` setting in `elasticsearch.yml`
++ set up backup location
+
+	`PUT /_snapshot/backup_name`
+	```json
+	{
+		"type": "fs",
+		"settings": {
+			"location": "/path.repo/location"
+		}
+	}
+	```
++ check info of backup setup
+
+	`GET /_snapshot`
++ start back up process (all open indices)
+
+	`PUT /_snapshot/backup_repo_name/snapshot_name`
++ check info or status of snapshot
+
+	`GET /_snapshot/backup_repo_name/snapshot_name`
+	`GET /_snapshot/backup_repo_name/snapshot_name/_status`
+
+Check available snapshots
+
+	`GET /_cat/snapshots/backup_repo_name`
+
+To restore data from backup:
++ close all indices:
+	
+	`POST /_all/_close`
+
++ restore from snapshot:
+
+	`POST /_snapshot/backup_repo_name/snapshot_name/_restore`
+
+SLM (Snapshot Lifecycle Management) policy:
++ schedule - frequency and time to capture the snapshot data
++ name - adds a prefix to each snapshot
++ repository - location to store
++ config.indices - which indices to backup
++ retention - deletes snapshots based on _min_count_, _max_count_ and
+_expire_after_
+
+Policy creation example:
+`PUT /_slm/policy/name_of_policy`
+```json
+{
+	"schedule": "0 03 3 * * ?",
+	"name": "<backup-{now/d}>",
+	"repository": "repo_name",
+	"config": {
+		"indicies": ["*"]
+	},
+	"retention": {
+		"expire_after": "60d"
+	}
+}
+```
+
+Check policy contents (also number of snapshots, next run and so on):
+`GET /_slm/policy/name_of_policy?human`
+
+To execute policy immediately:
+`GET /_slm/policy/name_of_policy/_execute`
+
+### S3
+
+1. install the plugin, then restart the service
+	```shell
+	$ elasticsearch-plugin install repository-s3
+	```
+2. add user credentials to ES keystore
+	```shell
+	$ elasticsearch-keystore add s3.client.default.access_key
+	$ elasticsearch-keystore add s3.client.default.secret_key
+	```
+3. reload security settings
+	`POST /_nodes/reload_secure_settings`
+4. register bucket
+	`PUT /_snapshot/snapshot_name`
+	```json
+	{
+		"type": "s3",
+		"settings": {
+			"bucket": "bucket_name"
+		}
+	}
+	```
+
+## Data frame
+
+Aggregate data by specific entities and create new summarized secondary
+indices. 
+
+Define:
++ identifier (need to comply with URL rules)
++ source (index)
++ pivot (transformation mechanism)
+	+ `group_by` - aggregate based on terms, histograms, date histogram
+	+ `aggregations` - calculate the average, min, max, sum, value count, etc
++ destination (index)
+
+## Restart
+
+For fast and smooth restart (in case of OS, ES updates) disable index reallocation.
+
+Rolling restart procedure:
+1. stop indexing new data if possible
+2. disable shard allocation
+3. shut down one node
+4. perform maintenance on a node, restart and confirm it joins the cluster
+5. re-enable shard allocation
+6. wait for cluster green status
+7. repeat steps 2-6 for all nodes
+8. resume indexing new data
+
+Disable shard allocation:
+`PUT /_cluster/settings`
+```json
+{
+	"transient": {
+		"cluster.routing.allocation.enable": "none"
+	}
+}
+```
+
+Enable shard allocation:
+`PUT /_cluster/settings`
+```json
+{
+	"transient": {
+		"cluster.routing.allocation.enable": "all"
+	}
+}
+```
 
 # Configuration
+
+[TuneELK](https://coralogix.com/blog/elasticsearch-disk-and-data-storage-optimizations-with-benchmarks/)
 
 The number of primary shards can not be changed later. `number_of_replicas`
 setting is related to each primary shard, thus, the following configuration
 results in 6 shards:
+
+`PUT /new_index`
 ```json
 {
 	"settings": {
@@ -831,25 +1181,120 @@ $ elasticsearch -Des.network.host=10.0.0.4 --node.name=my-node
 | Option name	| Description	|
 |---------------|---------------|
 | cluster.name	| default is elasticsearch; used to identify cluster, f.e. add new nodes	|
-| node.name		| can be skippied (will be autogenerated), better to set	|
+| node.name		| can be skipped (will be autogenerated), better to set	|
 | node.master, node.data	| default is true for both - eligible to be master or eligible to store data; good idea to separate responsibilities and let one node to be _coordinator_ (master) and the other to store data; neither is good, if intended use is "search load balancer" (fetching results from nodes, aggregating results, etc) |
+
+Dynamic settings
++ transient - changes are in effect until the cluster restarts; after restart
+these settings are erased
++ persistent - change the static configuration and survive cluster restart
+
+`PUT /_cluster/settings`
+```json
+{
+	"persistent": {
+		"discovery.zen.minimum_master_nodes": 2
+	},
+	"transient": {
+		"indices.store.throttle.max_bytes_per_sec": "50mb"
+	}
+}
+```
+
+Settings value to `null` sets the default value for a setting.
+
+### Hardware
+
++ fast disk (preferably SSD with deadline or loop i/o scheduler)
++ RAID0 since ES is already redundant
++ can save from choosing less CPU
++ not recommended to use NAS, Network Attached Storage
++ ideally 64 GB (32 to ES, 32 to OS and disk), less that 8 not recommended
+
+By default ES heap size is set to 1GB. Set `ES_HEAP_SIZE` environment variable
+to the desired size, f.e. `10g`.
 
 ### Index
 
 Index level setting can be set per index and can be either _static_ (can be
-set at index creation time or on closed index) or _dynamic_.
+set at index creation time or on closed index) or _dynamic_. Can be updated by
+`PUT /{index_name/_settings` request.
 
 | Option name	| Description	|
 |---------------|---------------|
-| index.number_of_shards	| default is 5; number of shards (splits) of an index	|
-| index.number_of_replicas	| default is 1; number of copies of an index; on a single node the cluster status will always be yellow, as there is no other node to assign replicas to	|
-| index.refresh_interval	| default is 1s; how often to perform refresh operations (making recent changes to the index visible to search); -1 is to disable refresh; increasing refresh intervals increases ES overall throughput	|
+| index.number_of_shards	| default is 5 (static); number of shards (splits) of an index |
+| index.number_of_replicas	| default is 1 (dynamic); number of copies of an index; on a single node the cluster status will always be yellow, as there is no other node to assign replicas to	|
+| index.refresh_interval	| default is 1s (dynamic); how often to perform refresh operations (making recent changes to the index visible to search); -1 is to disable refresh; increasing refresh intervals increases ES overall throughput	|
+
+Multiple indices can be used to aggregate huge data. Index alias rotation can
+be used to refer to different indices at different point in time. Alias can
+contains more than one index. The following example rotates logs indices as
+more are added.
+
+`POST /_aliases`
+```json
+{
+	"actions": [
+		{ "add": { "alias": "logs_current", "index": "logs_2017_06" }},
+		{ "remove": { "alias": "logs_current", "index": "logs_2017_05" }},
+		{ "add": { "alias": "logs_last_3_months", "index": "logs_2017_06" }},
+		{ "remove": { "alias": "logs_last_3_months", "index": "logs_2017_03" }},
+	]
+}
+```
+
+ES 7 has a notion of index lifecycle management, which identifies 4
+stages of index lifecycle, and can apply separate policies at each
+stage:
++ hot - index is actively updated and queried
++ warm - index is not updated anymore, but actively queried
++ cold - index is neither queried nor updated
++ delete - can be deleted
+
+First policy needs to be created, then applied to an index.
+
+`PUT _ilm/policy/datastream_policy`
+```json
+{
+	"policy": {
+		"phases": {
+			"hot": {
+				"actions": {
+					"rollover": {
+						"max_size": "50GB",
+						"max_age": "30d"
+					}
+				}
+			},
+			"delete": {
+				"min_age": "90d",
+				"actions": {
+					"delete": {}
+				}
+			}
+		}
+	}
+}
+```
+
+`PUT _template/datastream_template`
+```json
+{
+	"index_pattern": ["datastream-*"],
+	"settings": {
+		"number_of_shards": 1,
+		"number_of_replicas": 1,
+		"index.lifecycle.name": "datastream_policy",
+		"index.lifecycle.rollover_alias": "datastream"
+	}
+}
+```
 
 ### Transaction log
 
 Each shard has a transaction log (write ahead log) associated with it. Requests
 are buffered to that log based on configurations below and then flushed
-(commited) to hard disk whenever any of the conditions is met. 
+(committed) to hard disk whenever any of the conditions is met. 
 
 | Option name	| Description	|
 |---------------|---------------|
@@ -860,7 +1305,7 @@ are buffered to that log based on configurations below and then flushed
 
 ### Routing
 
-Could be used when a node needs maintanance - set allocation to `none`, turn off
+Could be used when a node needs maintenance - set allocation to `none`, turn off
 the node, make changes, start the node, set allocation back to default, `all`.
 
 | Option name	| Description	|
@@ -870,10 +1315,12 @@ the node, make changes, start the node, set allocation back to default, `all`.
 ### Slowlog
 
 Slow log configurations can set time limits to determine if request should be
-logged as slow request. This logs are placed into a dedicated log file.
+logged as slow request. This logs are placed into a dedicated log file. All
+settings are dynamic. Logs are place in `/var/log/elasticsearch` directory.
 
 | Option name	| Description	|
 |---------------|---------------|
+| index.search.slowlog.level	| one of __warn__, __info__, __debug__ or __trace__	|
 | index.search.slowlog.threshold.query.warn	| default is `10s`	|
 | index.search.slowlog.threshold.query.info	| default is `5s`	|
 | index.search.slowlog.threshold.query.debug	| default is `2s`	|
@@ -895,7 +1342,7 @@ logged as slow request. This logs are placed into a dedicated log file.
 
 ### Network
 
-By default, Elasticsearch is binded to `0.0.0.0` address and listens on ports
+By default, Elasticsearch is bound to `0.0.0.0` address and listens on ports
 9200-9300 for HTTP traffic and on 9300-9400 for node-to-node communication.
 Range is specified as in case the default port is found to be already in use,
 Elasticsearch increments by one and tries the next port until free one is
@@ -915,6 +1362,27 @@ interfaces for internal and external communications.
 | https.port	| 9200	|
 | https.enabled	| `false` to disable completely	|
 
+### Recovery throttling 
+
+[TBD]
+
+### Discovery
+
+To add nodes into cluster just set the same cluster name. By default, multicast
+discovery is used. Unicast settings allows to explicitly control which nodes
+will be used to discover the cluster.
+
+| Option name	| Description	|
+|---------------|---------------|
+| discovery.zen.minimum_master_nodes	| default is 1; how many master eligible nodes are discovered by new node to consider operational cluster; set higher for bigger clusters; (number of master-eligible nodes / 2) + 1	|
+| discovery.zen.ping.multicast.enabled	| default is `true`; turn off for setting unicast	|
+| discovery.zen.ping.unicast.hosts	| list of hosts that can be used to discover the cluster, f.e ["host1", "host2:port"]	|
+
+Quorum means majority.
+
+# Kubernetes setup
+
+[k8s deployment from elastic](https://download.elastic.co/downloads/eck/1.1.1/all-in-one.yaml)
 
 # Concepts
 
@@ -935,9 +1403,10 @@ retry.
 
 	`PUT /${index name}/_doc/{document id}/_update?retry_on_conflicts=5`
 
-# Hands-on
+# Learning
 
-[Data sets for experimenting](https://grouplens.org/datasets/movielens/)
++ [Data sets for experimenting](https://grouplens.org/datasets/movielens/)
++ [elastic.co/learn](https://www.elastic.co/learn)
 
 # Questions
 
