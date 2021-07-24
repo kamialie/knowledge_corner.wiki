@@ -36,19 +36,18 @@ chart-demo
 |--- Chart.yml
 |--- README.md
 |--- requirements.yaml
-|--- README.md
-|-- values.schema.json
-|-- values.yml
+|--- values.schema.json
+|--- values.yml
 |--- charts
-|    --- mongodb-1.2.3.tgz
----- templates
+     |--- mongodb-1.2.3.tgz
+|--- templates
      |--- deployment.yml
      |--- _helpers.yml
      |--- NOTES.txt
      |--- ingress.yml
      |--- service.yml
-	 --- tests
-	     --- test-connection.yaml
+	 |--- tests
+	     |--- test-connection.yaml
 ```
 + `chart-demo` - chart name
 + `Chart.yml` - chart properties (f.e. name, version); dependencies are also
