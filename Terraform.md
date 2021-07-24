@@ -22,11 +22,15 @@ $ terraform -install-autocomplete
 	+ [Named values](#named-values)
 	+ [locals](#locals)
 + [Meta arguments](#meta-arguments)
-	+ [lifecycle](#lifecycle)
-	+ [depends_on](#depends_on)
-	+ [count](#count)
-	+ [for_each](#for_each)
-	+ [provider](#provider)
+	+ [resources](#resources)
+		+ [provider](###provider)
+		+ [lifecycle](#lifecycle)
+	+ [modules](#modules)
+		+ [providers](#providers)
+	+ [both](#both)
+		+ [depends_on](#depends_on)
+		+ [count](#count)
+		+ [for_each](#for_each)
 + [Data sources](#data-sources)
 + [Output](#output)
 + [Expressions](#blocks)
@@ -100,11 +104,15 @@ large configurations into small ones that can apply independently. Use
 
 ### apply
 
-Creates defined resources, upon creation `terraform.tfstate` file is created to
+Creates defined resources; upon creation `terraform.tfstate` file is created to
 reflect all properties of the resources to be able to further manage or destroy
 them (this file is shared for collaborative purposes). Inspect current state
 with `terraform show`. [terraform state](https://www.hashicorp.com/products/terraform/pricing)
 command (along with sub-commands) is used for advanced state management.
+
+Introduced in 0.15.2: `-replace` flag (also available to `terraform plan` take a
+resource address as an argument and replaces or plans the replacement of that
+resource.
 
 ---
 
@@ -115,13 +123,13 @@ used, it also destroys all resources that depend on the target(s) specified.
 
 ---
 
-### other
+### other commands
 
 `terraform fmt` (fix formatting) and `terraform validate` (syntax, attributes,
 value types, etc) ensure config file is easy to read and is valid. `validate`
 also checks provider specific errors, but doesn't look into state file.
 Validation requires initialized working directory with all referenced plugins
-and modules installed. To initialize working directory for validation only use
+and modules installed. To initialize working directory for validation use only
 `terraform init -backend=false` command (as validation does not need any state
 file references). `terraform plan` includes implied validation check.
 
@@ -147,10 +155,10 @@ it's own version requirement.
 ```terraform
 terraform {
   required_version = "~> 0.14"
+  # enables "example" feature
   experiments = [example]
 }
 ```
-+ enabled `example` feature
 
 # State
 
@@ -212,7 +220,7 @@ Backend determines where state (`terraform.tfstate` and
 `.terraform.tfstate.lock.info`) is stored and operations are performed. Default
 backend is `local`, which means both state and operations are performed locally.
 `remote` state does both remotely. All other backends (standard) store state
-remotely, but operations are performed locally through Terraform cli.
+remotely, but operations are performed locally through Terraform CLI.
 
 For AWS backend option Terraform uses S3 (for state) and DynamoDB (for locking
 data).
@@ -225,7 +233,7 @@ creates a backup of state, but be sure to make extra one yourself.
 ```terraform
 terraform {
   backend "s3" {
-	region = "us-east-2"
+    region = "us-east-2"
   }
 }
 ```
@@ -273,34 +281,34 @@ $ terraform workspace new NAME
 $ terraform workspace list
 ```
 
-Terraform starts in default workspace named `default` that can't be deleted. The
-name of current workspace is stored in `terraform.workspace` variable.
+Terraform starts a in default workspace named `default` that can't be deleted.
+The name of current workspace is stored in `terraform.workspace` variable.
 
 Workspaces isolate separate state files and organize them in
-`terraform.tfstate.d` directory (when used locally). In backend generally
+`terraform.tfstate.d` directory (when used locally). In backend it generally
 appends the name of workspace to state file name.
 
 Used as a convenient way to switch between multiple instances of a single
-configuration. For multiple deployments strong separation (different accounts,
-backends, etc) doesn't allow the use of workspaces. Also for decompositions
+configuration. For multiple deployments (different accounts, backends, etc)
+strong separation doesn't allow the use of workspaces. Also for decompositions
 purposes it is better to use re-usable modules.
 
 # Provider
 
 [Provider's section in registry](https://registry.terraform.io/browse/providers)
 
-Terraform can specify multiple providers. Add alias to provider to be able to
-specific one, when creating resources.
+Terraform can specify multiple providers. Add alias to provider setting to be
+able to refer to specific one, when creating resources.
 
 ```terraform
 provider "aws" {
-	# configs
-	alias = "aws-1"
+  # configs
+  alias = "aws-1"
 }
 
 resource "aws_instance" "example" {
-	# configs
-	provider = aws.aws-1
+  # configs
+  provider = aws.aws-1
 }
 ```
 
@@ -311,6 +319,20 @@ locks specific versions of providers and can set the minimal Terraform version
 that can run this configuration. `terraform init -upgrade` can be used to
 refresh versions to latest that satisfy conditions in lock file; it can also be
 used to downgrade, if new condition applies that.
+
+Provider is declared by local name and object that contains unique _source
+address_ and version constraint. Local names must be unique and are
+module-specific. By default resource use provider with the same name as prefix
+of the resource name, f.e. `aws` for `aws_vpc` resource.
+
+Source address consists of 3 parts delimited by slashes:
++ hostname (optional) - hostname of Terraform registry, default is
+`registry.terraform.io`
++ namespace - namespace within registry; for public Terraform Registry and
+Terraform's Cloud private registry represents an organization; could have
+different meaning
++ type - short name, usually representing preferred local name (that resources
+would use by default)
 
 ```terraform
 terraform {
@@ -576,7 +598,7 @@ function
 	condition = can(regex("^ami-", var.image_id))
 	```
 
-+ __error_message__ - string that will show up on cli in case of error
++ __error_message__ - string that will show up on CLI in case of error
 
 Condition for lb naming in AWS:
 ```terraform
@@ -715,12 +737,38 @@ Style conventions: first meta arguments, then single arguments, then block
 arguments, and lastly block meta arguments (all logical blocks are separated
 by empty line).
 
+### provider
+
+Specify which provider configuration to use, overriding terraform default
+behavior of selecting one based on resource name (prefix). Value is unquoted
+`<PROVIDER>.<ALIAS>` reference.
+
+```terraform
+provider "google" {
+  region = "us-central1"
+}
+
+# alternate configuration, whose alias is "europe"
+provider "google" {
+  alias  = "europe"
+  region = "europe-west1"
+}
+
+resource "google_compute_instance" "example" {
+  provider = google.europe
+
+  # ...
+}
+```
+
+---
+
 ### lifecycle
 
 Nested block that modifies resource behaviour.
 + `create_before_destroy` (bool) - change the order of resource update; some
 resources can not be created, if previous one still exists (f.e. with the same
-name); set to false for resources that can not support this option due to
+name); set to `false` for resources that can not support this option due to
 limitation
 + `prevent_destroy` (bool) - absolutely prevent destroying the resource
 + `ignore_changes` (list of attribute names) - accepts list of resource
@@ -807,32 +855,6 @@ module "other" {
 }
 ```
 
----
-
-### provider
-
-Specify which provider configuration to use, overriding terraform default
-behavior of selecting one based on resource name (prefix). Value is unquoted
-`<PROVIDER>.<ALIAS>` reference.
-
-```terraform
-provider "google" {
-  region = "us-central1"
-}
-
-# alternate configuration, whose alias is "europe"
-provider "google" {
-  alias  = "europe"
-  region = "europe-west1"
-}
-
-resource "google_compute_instance" "example" {
-  provider = google.europe
-
-  # ...
-}
-```
-
 # Data sources
 
 Allows data to be fetched or computed for use elsewhere in configuration. Can
@@ -866,7 +888,7 @@ resource "aws_instance" "web" {
 
 ### http
 
-`data.http.my_ip.body`; following example returns the IP of the caller.
+`data.http.my_ip.body`, following example returns the IP of the caller.
 ```terraform
 data "http" "my_ip" {
   url = "http://ifconfig.me"
@@ -884,7 +906,6 @@ data "http" "my_ip" {
 Output resource is used to show specific information upon `apply` or for later
 inspection via `terraform output {var}`.
 
-outputs.tf:
 ```terraform
 output "ip" {
   value = aws_eip.ip.public_ip
@@ -923,7 +944,7 @@ or single (all other cases) element tuple value.
 
 ### dynamic block
 
-Generates repeating nested blocks inside resource, data sources, provider
+Generates repeating nested blocks inside resource, data source, provider
 or provisioner blocks. Iterates over complex value and creates a block for each
 element. Name of dynamic block indicates the type of block. Optional `iterator`
 argument sets the name of temporary variables that represents element of
@@ -960,7 +981,7 @@ by commas. Each conditions consists of operator and version number. `~>`
 (pessimistic constraint operator) allows only patch (rightmost) number to be
 incremented. Other operators are `=`, `!=`, `>`, `>=`, `<`, `<=`. Version number
 is series of numbers, separated by periods, optionally with a suffix. A
-prerelease version is the one with suffix - can only be matched directly, `=`
+prerelease version is the one with suffix - can only be matched directly - `=`,
 or no operator).
 
 ```terraform
