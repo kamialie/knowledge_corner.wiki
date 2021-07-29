@@ -26,6 +26,38 @@ Templates can be used for repeatable steps. Save common tasks in steps block in
 separate yaml file and include it in main pipeline file using `template`
 keyword.
 
+### Agent
+
+Agent pools are configured on organization level. It is possible to add local
+machine to the pool (`default->add agent`). Need to pass access token, which
+can be created for account (top right corner, `security`).
+
+Agent root directory organization:
+```
+_work
+|
+|-- 1
+    |-- a
+    |-- b
+    |-- s
+```
++ `1` - stands for build number
++ `a` - artifacts directory
++ `b` - binaries directory, can be specified to be used as a placement for binary files
++ `s` - source files directory
+
+To be able to specify particular agent directly add custom variable to the
+agent (agent pool -> particular agent -> Capabilities -> Add new capability).
+System capability can be used too, but it could be present in another one as
+well. Set variable value to true. Now refer to this agent as follows (no equals
+part would check just the existance of a variable):
+```yaml
+pool:
+  name: default
+  demands: VARIABLE_NAME -equals true
+```
+
+
 ### Triggers
 
 [Docs](https://docs.microsoft.com/en-us/azure/devops/pipelines/build/triggers?view=azure-devops)
@@ -64,7 +96,9 @@ Output variables - ?
 ### Job
 
 Run on an agent in a pool; can use `dependsOn` and condition to control run;
-`continueOnError` can be used to specify if job failure is pipeline failure
+`continueOnError` can be used to specify if job failure is pipeline failure.
+
+By default jobs run in parallel.
 
 ### Task
 
@@ -90,3 +124,5 @@ stages:
   variables: # several syntaxes
   jobs: [ job | templateReference ]
 ```
+
+## Artifacts
