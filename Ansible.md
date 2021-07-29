@@ -14,13 +14,16 @@
 + [Inventory](#inventory)
 + [Secret](#secret)
 + [Console](#console)
++ [Testing](#testing)
 + [Help](#help)
 
 # General
 
-[vim plugin](https://github.com/pearofducks/ansible-vim)
-
-[ansible modules](https://docs.ansible.com/ansible/latest/modules/modules_by_category.html)
++ [vim plugin](https://github.com/pearofducks/ansible-vim)
++ [ansible modules](https://docs.ansible.com/ansible/latest/modules/modules_by_category.html)
++ [other tools](https://docs.ansible.com/ansible/latest/community/other_tools_and_programs.html)
++ [Ansible tutorial](https://github.com/leucos/ansible-tuto)
++ [Best practices](https://docs.ansible.com/ansible/latest/user_guide/playbooks_best_practices.html)
 
 `ansible-pull` gets the playbook from VCS and runs on the local system. Can be
 implemented as decentralized management, where each "self-managed" node runs
@@ -69,7 +72,7 @@ Net tools:
 
 Command:
 + __command__ - runs commands directly
-+ __shell__ - runs commands in shell
++ [shell](https://docs.ansible.com/ansible/latest/collections/ansible/builtin/shell_module.html#shell-module) - runs commands in shell
 + __raw__ - bypasses module subsystem (does not require Python installation on
 remote); use case - no Python, network devices
 
@@ -760,6 +763,10 @@ Can target single host or group of hosts:
 ```shell
 $ ansible-console HOST
 ```
+
+# Testing
+
+https://www.digitalocean.com/community/tutorials/how-to-test-ansible-roles-with-molecule-on-ubuntu-18-04
 
 # Help
 
