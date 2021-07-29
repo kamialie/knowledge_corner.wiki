@@ -379,7 +379,20 @@ Flavours:
 
 # Tools
 
+`ifconfig.co`, `ifconfig.me` return IP address of the calling host.
+
 ## netstat
 
-+ `netstat -ano` - list connections owned by processes, protocol used and
-connection status
+```shell
+# List connections owned by processes, protocol used and connection status
+$ netstat -ano
+
+# List open (listening) ports
+$ netstat -tulp
+```
+
+## route
+
+## traceroute
+
+`-n` saves time by disabling nameserver address-to-name lookup
