@@ -1,5 +1,6 @@
 # Contents
 
++ [Installation](#installation)
 + [General](#general)
 	+ [Architecture](#architecture)
 	+ [Namespace](#namespace)
@@ -22,6 +23,16 @@
 + [CLI](#cli)
 + [Certification](#certification)
 + [Links](#links)
+
+# Installation
+
+For minicube:
+```shell
+$ brew install minikube
+$ minikube start
+$ minikube addons enable ingress
+$ minikube status
+```
 
 # General
 
@@ -54,6 +65,7 @@ unique name(set by user) and a unique identifier(set by Kubernetes).
 Self-install options:
 + [kubeadm](https://kubernetes.io/blog/2016/09/how-we-made-kubernetes-easy-to-install/)
 + [kops](https://github.com/kubernetes/kops),
+
 [how to](https://cloudacademy.com/blog/kubernetes-operations-with-kops/)
 
 ---
@@ -63,6 +75,9 @@ Self-install options:
 [Networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
 
 [Kuberneter networking model](https://sookocheff.com/post/kubernetes/understanding-kubernetes-networking-model/)
+
+Cluster Add-on pods provide special services to the cluster, f.e. DNS, Ingress
+(HTTP load balancer), dashboard.
 
 ### Master node
 
@@ -89,13 +104,16 @@ with underlying cloud providers
 + container runtime (which actually handles container lifecycle) - kubernetes
 supports Docker(which uses [containerd](https://containerd.io/)),
 [CRI-O](https://cri-o.io/), [frakti](https://github.com/kubernetes/frakti#frakti)
-+ kubelet (runs on nodes) - kubernetes agent that kube-APIserver talks to
+and can use any other that is CRI (Container Runtime Interface) compliant
++ kubelet (runs on nodes) - kubernetes agent that kube-APIserver talks to;
+responsible for pod life cycle; reports on pod and node states
 	+ executes containers via container runtime
 	+ mounts and runs pod volumes and secrets
 	+ executes healthchecks for pod/node
 + kube-proxy (runs on nodes) - provides network connectivity among pods in a
 cluster; maintains all networking rules; also works as a local load-balancer,
-forwards TCP, UDP traffic, and so on
+forwards TCP, UDP traffic, and so on; most popular implementation is through ip
+tables; implements services
 
 kube-proxy has 3 modes:
 + user mode
@@ -350,6 +368,9 @@ set to `true`.
 
 # Storage
 
+Kubernetes provides storage abstraction as volumes and persistent volumes.
+Volumes is a method by which storage is attached to pods (not containers).
+
 ## emptyDir
 
 Simply empty directory that pods can use to read and write to. It is created
@@ -446,19 +467,33 @@ this mode)
 
 # Networking
 
-Kubernetes provides storage abstraction as volumes and persistent volumes.
-Volumes is a method by which storage is attached to pods (not containers).
+All pods can communicate with each other on all nodes.
+
+Network types:
++ pod
++ node (real infrastructure)
++ cluster
+
+Pause/Infrastructure container starts first and sets up the namespace and
+network stack inside a pod, which is then used by the application container(s).
+This let's container(s) restart without interrupting network namespace. Pause
+container has a lifecycle of the pod (created and deleted along with the pod).
+
+Container Network Interface (CNI) is abstraction for implementing container and
+pod networking (setting namespaces, interfaces, bridge configurations, IP
+addressing). CNI sits between k8s and container runtime. CNI plugins are usually
+deployed as pods controlled by DaemonSets running on each node.
 
 ## Service
 
-Allows the communication between one set of deployments with another. At
-creation is assigned with a uniqie ID, which can be used by other Pods to talk
-to each other.
+Acts as a network abstraction for pod access. Allows communication between one
+set of deployments with another. At creation is assigned with a uniqie ID, which
+can be used by other Pods to talk to each other.
 
 Kid of services:
 + internal - only within cluster
 + external - endpoint available through node ip: port (NodePort)
-+ load balancer - expose application to the internet witha a load balancer
++ load balancer - expose application to the internet with a load balancer
 (available with a cloud provider)
 
 ### ClusterIP
@@ -537,12 +572,12 @@ If command exic code is zero, it is considered healthy:
 [...]
 spec:
   containers:
-  - name: liveness
-    livenessProbe:
-	  exec:
-	    command:
-		- cat
-		- /tmp/ready
+    - name: liveness
+      livenessProbe:
+        exec:
+          command:
+            - cat
+            - /tmp/ready
 ```
 
 If HTTP GET request returns a code range from 200 to 400, it is considers
@@ -552,7 +587,7 @@ healthy:
 livenessProbe:
   httpGet:
     path: /healthz
-	port: 8080
+    port: 8080
 ```
 
 kubelet attempts to set a tcp connection; if it is established, container is
@@ -561,7 +596,7 @@ considered healthy:
 [...]
 livenessProbe:
   tcpSocket:
-	port: 8080
+    port: 8080
 ```
 
 # Security
