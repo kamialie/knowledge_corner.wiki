@@ -679,6 +679,16 @@ pod; use `-c` flag to specify container
 + `cp path/on/host $[POD_NAME]:path/in/container` - copy files
 + `top nodes` - info on nodes status
 
+Get container IDs in a pod:
+```shell
+$ kubectl get pod <pod_name> -o=jsonpath='{range .status.containerStatuses[*]}{@.name}{" - "}{@.containerID}{"\n"}{end}'
+```
+
+Fire up ubuntu pod:
+```shell
+$ kubectl run my-shell --rm -i --tty --image ubuntu -- bash
+```
+
 # Certification
 
 # Links
