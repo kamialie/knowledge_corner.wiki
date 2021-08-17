@@ -18,6 +18,7 @@ constraints as well)
 + [Normalization](#normalization)
 + CLI
 	+ [MySQL](#mysql)
+	+ [PostgreSQL](#postgresql)
 + [Resources](#resources)
 
 # Key
@@ -108,26 +109,49 @@ conjunction with __IS__ or __NOT__.
 
 # MySQL
 
-log in with credentials:
-```bash
-$ mysql -u root -p
-```
+Log in with credentials:
+	```shell
+	$ mysql -u root -p
+	```
 
-show databases (MySQL contains 3 internal databases `mysql`,
+Show databases (MySQL contains 3 internal databases `mysql`,
 `information_schema` and `performance_schema` that should not be deleted):
-```sql
-mysql> show databases;
-```
+	```sql
+	mysql> show databases;
+	```
 
-To switch to particular database:
-```sql
-mysql> use [database_name];
-```
+Switch to particular database:
+	```sql
+	mysql> use <database_name>;
+	```
 
 Get info about particular table:
-```sql
-mysql> descrbibe [table_name];
-```
+	```sql
+	mysql> descrbibe <table_name>;
+	```
+
+# PostgreSQL
+
+Debian-like client package - `postgresql-client`.
+
+Log in with credentials (password will be prompted):
+	```shell
+	$ psql -h host -U user
+	```
+
+Enclose names in double quotes, if there are upper-case letters.
+
++ `\conninfo` - display information about current connection
++ `\?` - list all the commands
++ `\l` - list databases
++ `\c <database_name>` - connect to new database
++ `\dt` - list tables of the public schema
+	+ `\dt <schema_name>.*` - list tables of certain schema
+	+ `\dt *.*` - list tables of all schemas
++ `drop schema <schema_name> cascade;` - drop all tables in `schema_name`
++ `\q` - quit psql
+
+[Cheatsheet](https://postgrescheatsheet.com/#/tables)
 
 # Resources
 
