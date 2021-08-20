@@ -5,10 +5,10 @@ List), audit. Exposes RESTful JSON API.
 # Contents
 
 + [General](#general)
+	+ [Dev server](#dev-server)
 	+ [Simple workflow](#simple-workflow)
 	+ [Features](#features)
-		+ [Dynamoc secrets](#dynamic-secrets)
-		+ [Cryptography](#cryptography)
+	+ [UI](#ui)
 + [Components](#components)
 	+ [Secrets engine](#secrets-engine)
 	+ [Authentication](#authentication)
@@ -17,13 +17,29 @@ List), audit. Exposes RESTful JSON API.
 			+ [AppRole](#approle)
 		+ [HTTP API](#https-api)
 + [Deployment](#deployment)
++ [API](#api)
 
 # General
 
-Vault operates as a client/server application. It has a buil-in, pre-configured
-"dev" server for local testing and development. In this mode everything is
-stored in-memory and Vault is automatically unsealed. Initial root token can be
-optionally set.
+Vault operates as a client/server application.
+
+All of Vault's capabilities are accessible via HTTP API in addition to CLI
+(most CLI commands invoke HTTP API). Some features are only accessible via
+HTTPS API.
+
+## Dev server
+
+It has a buil-in, pre-configured (requires no further setup, f.e. CLI is
+automatically authenticated) "dev" server for local testing and development.
+Initial root token can be optionally set.
+
+Properties:
++ initiazlied and unsealed
++ in-memory storage (all data stored in-memory)
++ boud to local address (127.0.0.1) without TLS
++ automatically authenticated (Vault stores token and prints it out)
++ single unseal key (for seal/unseal experimentation)
++ KV v2 is mounted as `secret/`
 
 ```shell
 # start a dev server
@@ -36,10 +52,6 @@ $ export VAULT_ADDR='http://127.0.0.1:8200'
 # value is Root Token in the output of the dev server
 $ export VAULT_TOKEN=value
 ```
-
-All of Vault's capabilities are accessible via HTTP API in addition to CLI
-(most CLI commands invoke HTTP API). Some features are only accessible via
-HTTPS API.
 
 ## Simple workflow
 
@@ -78,7 +90,20 @@ $ vault kv delete secret/hello
 
 ## Features
 
-### Dynamoc secrets 
++ [Secure secrets storage](#secure-secrets-storage)
++ [Dynamic secrets](#dynamic-secrets)
++ [Cryptography](#cryptography)
++ [Leasing and renewal](#leasing-and-renewal)
++ [Revocation](#revocation)
+
+### Secure secrets storage
+
+Arbitrary key/value secrets can be stored in Vault. Vault encrypts secrets prior
+to writing them to persistent storage.
+
+---
+
+### Dynamic secrets 
 
 Dynamics secret is a way to provide temporary credentials to the clients (f.e.
 application) instead of long lived credentials (since application could reveal
@@ -99,6 +124,30 @@ the following:
 + create named keys
 + provide high level APIs for doing cryptography (f.e. encrypt, decrypt, sign,
   verify)
+
+---
+
+### Leasing and renewal
+
+All secrets are associated with _lease_. Vault automatically revokes secrets at
+the end of lease. Clients can update lease via buit-in APIs.
+
+---
+
+### Revocation
+
+Vault can revoke not only a single secret, but a tree of secrets - f.e. all
+secrets created by a user, or all secrets of particular type.
+
+## UI
+
+To launch API explorer check `learn_ui_api.hcl` policy, launch web CLI and type
+`api`.
+
+Interpret `/sys/mounts` output
+```shell
+$ jq -r '.data | keys' response_<unix_timestamp.json
+```
 
 # Components
 
@@ -154,6 +203,8 @@ $ vault path-help aws/config/lease
 $ vault path-help aws/creds/my-non-existent-role
 ```
 
+[Secrets engine mount parameters](https://www.vaultproject.io/api-docs/system/mounts#parameters)
+
 ### AWS secrets engine
 
 [Example policy](https://www.vaultproject.io/docs/secrets/aws#example-iam-policy-for-vault)
@@ -203,6 +254,12 @@ Revoke the secret
 ```shell
 vault lease revoke <lease_id>
 ```
+
+---
+
+### Transit
+
+[Documentation](https://www.vaultproject.io/api-docs/secret/transit)
 
 ## Authentication
 
@@ -476,3 +533,11 @@ One or more listeners determine how Vault listens for API requests.
 
 TLS enabled connection requires a certificate file and key file on each Vault
 host.
+
+# API
+
+[Documentation](https://www.vaultproject.io/api-docs)
+
+Usefull endpoints:
++ `/sys/host-info` - underlying host system information
++ `/sys/mounts` - listing of enabled secrets engines

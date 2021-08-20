@@ -24,13 +24,13 @@ Table variables can be used to make the query more readable. Variables are set
 in the __FROM__ clause (right after table name), and once set, can be used in
 all other parts.
 
-	```sql
-	SELECT A.title, A.name FROM Album A JOIN A ON A.artist_id=A.artist_id;
-	```
+```sql
+SELECT A.title, A.name FROM Album A JOIN A ON A.artist_id=A.artist_id;
+```
 
 ## Operators
 
-Union operator returns the combined data from two relations and by default
++ Union operator returns the combined data from two relations and by default
 elimites duplicates. To include duplicates use __UNION ALL__.
 
 	```sql
@@ -39,7 +39,7 @@ elimites duplicates. To include duplicates use __UNION ALL__.
 	SELECT sName as name FROM Student;
 	```
 
-Intersect operator returns the data present in both relations.
++ Intersect operator returns the data present in both relations.
 
 	```sql
 	SELECT sID FROM Apply WHERE major = 'CS'
@@ -47,8 +47,8 @@ Intersect operator returns the data present in both relations.
 	SELECT sID FROM Apply WHERE major = 'EE';
 	```
 
-Some dbs do not support __INTERSECT__ operator, thus, the following example does
-the same.
+  Some dbs do not support __INTERSECT__ operator, thus, the following example does
+  the same.
 
 	```sql
 	SELECT DISTINCT A1.sID
@@ -56,8 +56,8 @@ the same.
 	WHERE A1.sID = A2.sID and A1.major = 'CS' and A2.major = 'EE';
 	```
 
-Except operator returns the data that appears in one relation, but not the
-other.
++ Except operator returns the data that appears in one relation, but not the
+  other.
 	
 	```sql
 	SELECT sID FROM Apply WHERE major = 'CS'
@@ -65,8 +65,8 @@ other.
 	SELECT sID FROM Apply WHERE major = 'EE';
 	```
 
-Once again some dbs do not support __EXCEPT__ operator, the folowing does the
-same. [not working yet]
+  Once again some dbs do not support __EXCEPT__ operator, the folowing does the
+  same. [not working yet]
 
 	```sql
 	SELECT sID, sName
@@ -104,6 +104,15 @@ __ALL__ applies to all entries of the relation.
 	```
 
 __ANY__ acts similar to __ALL__ but returns true, if at least one is true.
+
+---
+
+__JOIN__ family of operators:
++ inner __JOIN__ on condition
++ natural __JOIN__ (take rows with matching values, remove duplicates)
++ inner __JOIN USING(attr)__ (specify desired attributes)
++ left | right | full outer __JOIN__ (even non matching rows are added with
+  NULL padding)
 
 ## CREATE
 
@@ -402,3 +411,5 @@ data. `COUNT (*)` is a special implementation of the __COUNT__ function that
 returns all rows including null and duplicates.
 
 # Resources
+
++ [SQL cheatsheet](https://www.guru99.com/sql-cheat-sheet.html)

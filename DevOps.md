@@ -33,6 +33,28 @@ loosely-coupled so that small teams are able to work with high degrees of
 autonomy, with failures being small and contained, and without causing global
 disruptions.
 
+DevOps characteristics:
++ two-way collaboration between Development and Operation teams (tooling,
+  knowledge)
++ strong involvment of devs
++ operations need some development skills (at least Bash or Python)
++ developers need operational skills (not only writing code, but also delpoying
+  and monitoring alerts)
++ automation (if it isn't automated it is broken)
++ ideally self-service for devs, at least deployment (CI/CD pipelines)
++ GitOps
++ cultural: hierarchy < process
++ microservices > monolith
+
+# Contents
+
++ [Three ways](three-ways)
+	+ [Flow](flow)
+	+ [Feedback](feedback)
+	+ [Continual learning and Experimentation](continual-learning-and-experimentation)
++ [References](#references)
+	
+
 # Three ways
 
 ## Flow
@@ -96,12 +118,12 @@ dependent on others.
 ### Continually identify and elevate constraints 
 
 Typical DevOps constraint progression:
-- environment creation - create on demand, self-service
-- code deployment - automate as much as possible, ideally self-service by any
++ environment creation - create on demand, self-service
++ code deployment - automate as much as possible, ideally self-service by any
   developer
-- test setup and run - automate runs, parallelize execution (to keep up with
++ test setup and run - automate runs, parallelize execution (to keep up with
   code base)
-- overly tight architecture - loosely-coupled architecture that allows safe and
++ overly tight architecture - loosely-coupled architecture that allows safe and
   autonomous changes
 
 ---
@@ -110,19 +132,19 @@ Typical DevOps constraint progression:
 
 Categories of waste by "Implementing Lean Software Development: From Concept to
 Cash":
-- partially done work - not completed or sitting in queue work (requirement
++ partially done work - not completed or sitting in queue work (requirement
   documents not reviewed, waiting QA review)
-- extra processes - work that doesn't add value to the customer (documentation
++ extra processes - work that doesn't add value to the customer (documentation
   not used, reviews or approvals not adding value)
-- extra features
-- task switching - people added to multiple projects or streams, requiring them
++ extra features
++ task switching - people added to multiple projects or streams, requiring them
   to context switch
-- waiting (resources)
-- motion (amount of effort to move info from one work center to another) -
++ waiting (resources)
++ motion (amount of effort to move info from one work center to another) -
   frequently communicating people not co located; handoffs
-- defects - incorrect, missing or unclear info
-- nonstandard or manual work
-- heroics
++ defects - incorrect, missing or unclear info
++ nonstandard or manual work
++ heroics
 
 ## Feedback
 
@@ -133,19 +155,24 @@ quality information flow system throughout value stream and organization.
 Complex system challenges:
 + high degree of interconnectedness of tightly-coupled components
 + system-level behavior cannot be explained merely in terms of the behavior of
-the system components (a single person can't see all circumstances and possible
-outcomes)
+  the system components (a single person can't see all circumstances and
+  possible outcomes)
 + doing the same thing twice will not predictably or necessarily lead to the
-same result
+  same result
 
 Perfectly safe system is nearly impossible to create, while following these
 principles will make it safer:
 + complex work is managed so that problems in design and operations are
-revealed
+  revealed
 + problems are swarmed and solved, resulting in quick construction of new
-knowledge
+  knowledge
 + new local knowledge is exploited globally throughout the organization
 + leaders create other leaders who continually grow these types of capabilities
+
++ [See problems as they occur](#see-problems as they occur)
++ [Swarm and solve problems to build new knowledge](swarm-and-solve-problems-to-build-new-knowledge)
++ [Keep pushing quality closer to the source](#keep-pushing-quality-closer-to-the-source)
++ [Enable optimizing for downstream work centers](#enable-optimizing-for-downstream-work-centers)
 
 ### See problems as they occur
 
@@ -209,6 +236,12 @@ features.
 
 Here are the principles that enable constant creation of individual learning,
 which is then turned into team and organizational knowledge.
+
++ [Enabling organizational learning and a safety culture](#enabling-organizational-learning-and-a-safety-culture)
++ [Institutionalize the improvement of daily work](#institutionalize-the-improvement-of-daily-work)
++ [Transform local discoveries into global improvements](#transform-local-discoveries-into-global-improvements)
++ [Inject resilience patterns into our daily work](#inject-resilience-patterns-into-our-daily-work)
++ [Leaders reinforce a learning culture](#leaders-reinforce-a-learning-culture)
 
 ### Enabling organizational learning and a safety culture
 
@@ -281,7 +314,6 @@ executed by establishing target conditions at the value stream or work center
 level (mirrors scientific approach).
 
 Iterative method and scientific approach.
-
 
 # References
 

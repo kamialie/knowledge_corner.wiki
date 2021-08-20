@@ -158,5 +158,4 @@ Enclose names in double quotes, if there are upper-case letters.
 + https://textbooks.opensuny.org/the-missing-link-an-introduction-to-web-development-and-programming/
 + https://en.wikipedia.org/wiki/B-tree
 + [docker image of web admin for different types of databases](https://hub.docker.com/_/adminer)
-+ [SQL cheatsheet](https://www.guru99.com/sql-cheat-sheet.html)
 + Intro to databases, [Stanford youtube series](https://www.youtube.com/watch?v=D-k-h0GuFmE&list=PLroEs25KGvwzmvIxYHRhoGTz9w8LeXek0)

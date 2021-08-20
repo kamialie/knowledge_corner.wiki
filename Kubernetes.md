@@ -38,7 +38,7 @@ $ minikube status
 
 Registration (new nodes can easily register with a master node and accept a
 workload) and service discovery (automatic detection of new services via DNS or
-environment variables) enables easy scalability and availability.
+environment variables) enable easy scalability and availability.
 
 Containers are isolated user spaces per running application code. The user
 space is all the code that resides above the kernel, and includes the
@@ -53,8 +53,8 @@ Core technologies that enhanced contanerization:
 others
 + Linux namespaces - used to control what application can see (process ID
 numbers, directory trees, IP addresses, etc)
-+ cgroups - controls what application can use (CPU time, memory, IO bandwidth,
-etc)
++ cgroups - controls what resources an application can use (CPU time, memory, IO
+bandwidth, etc)
 + union file system - incapsulating application with its dependacies
 
 Everything in Kubernetes is represented by an object with state and attributes
@@ -64,7 +64,7 @@ unique name(set by user) and a unique identifier(set by Kubernetes).
 
 Self-install options:
 + [kubeadm](https://kubernetes.io/blog/2016/09/how-we-made-kubernetes-easy-to-install/)
-+ [kops](https://github.com/kubernetes/kops),
++ [kops](https://github.com/kubernetes/kops)
 
 [how to](https://cloudacademy.com/blog/kubernetes-operations-with-kops/)
 
@@ -81,7 +81,7 @@ Cluster Add-on pods provide special services to the cluster, f.e. DNS, Ingress
 
 ### Master node
 
-In other words, control plane has the following components:
+Control plane components:
 + kube-APIserver - accepts commands to view or change the state of cluster (user
 interracts with it via `kubectl` command); also authenticates commands and
 manages admission control
@@ -128,10 +128,10 @@ Namespaces can abstract single physical layer into multiple clusters. They
 provide scope for naming resources like pods, controllers and deployments. User
 can create namespaces, while k8s has 3 default ones:
 + default - for objects with no namespace defined
-+ Kube-system - for objects created by Kubernetes itsef (ConfigMap, Secrets,
++ kube-system - for objects created by Kubernetes itsef (ConfigMap, Secrets,
 Controllers, Deployments); by default these items are excluded, when using
 kubectl command (can be viewed explicitly)
-+ Kube-public - for objects publicly readable for all users
++ kube-public - for objects publicly readable for all users
 
 Can be applied for a resource in command line or manifest file, while first
 option is preferred for manifest file to be more flexible.
@@ -150,8 +150,8 @@ Some related commands:
 deployable object (not container). Pod embodies the environment where container
 lives, which can hold one or more containers. If there are several containers in
 a pod, they share all resources like networking and storage. Kubernetes assigns
-unique IP address to a pod, which containers inside share among each other
-(containers in a pod can also communicate through localhost).
+unique IP address to a pod, which is shared among containers (containers in a
+pod can also communicate through localhost).
 
 Pod states:
 + `Pending` - image is retrived, but container hasn't started yet
