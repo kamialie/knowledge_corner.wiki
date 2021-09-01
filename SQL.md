@@ -5,18 +5,18 @@ Data Manipulation Language (DML) - includes commands to query and modify
 database.
 
 + [General](#general)
++ [Database](#database)
+	+ [CREATE](#create)
+	+ [DROP](#drop)
++ [Data query](#data-query)
++ [Data modification](#data-modification)
+	+ [INSERT](#insert)
+	+ [UPDATE](#update)
+	+ [DELETE](#delete)
 + [Patterns](#patterns)
-+ [Functions](#functions)
-+ [Conventions](#conventions)
++ [Functions or Aggregations](#functions)
 + [Resources](#resources)
 
-List of some of the most commonly used SQL commands:
-+ [CREATE](#create) - defines the database structure schema
-+ [INSERT](#insert) - inserts data into the row of a table
-+ [UPDATE](#update) - updates data in a database
-+ [DELETE](#delete) - removes one or more rows from a table
-+ [SELECT](#select) - selects the attribute based on the condition described by the WHERE clause
-+ __DROP__ - removes tables and databases
 
 # General
 
@@ -28,91 +28,19 @@ all other parts.
 SELECT A.title, A.name FROM Album A JOIN A ON A.artist_id=A.artist_id;
 ```
 
-## Operators
+## NULL
 
-+ Union operator returns the combined data from two relations and by default
-elimites duplicates. To include duplicates use __UNION ALL__.
+__NULL__ represents unknown or undefined value. NULL value field is always
+excluded from queries with a condition that checks that field, unless condition
+is explicitly set.
 
-	```sql
-	SELECT cName as name FROM College
-	UNION
-	SELECT sName as name FROM Student;
-	```
+```sql
+SELECT sID, sName, GPA
+FROM Student
+WHERE GPA < 3.5 or GPA is NULL;
+```
 
-+ Intersect operator returns the data present in both relations.
-
-	```sql
-	SELECT sID FROM Apply WHERE major = 'CS'
-	INTERSECT
-	SELECT sID FROM Apply WHERE major = 'EE';
-	```
-
-  Some dbs do not support __INTERSECT__ operator, thus, the following example does
-  the same.
-
-	```sql
-	SELECT DISTINCT A1.sID
-	FROM Apply A1, Apply A2
-	WHERE A1.sID = A2.sID and A1.major = 'CS' and A2.major = 'EE';
-	```
-
-+ Except operator returns the data that appears in one relation, but not the
-  other.
-	
-	```sql
-	SELECT sID FROM Apply WHERE major = 'CS'
-	EXCEPT
-	SELECT sID FROM Apply WHERE major = 'EE';
-	```
-
-  Once again some dbs do not support __EXCEPT__ operator, the folowing does the
-  same. [not working yet]
-
-	```sql
-	SELECT sID, sName
-	FROM Student
-	WHERE sID in (SELECT siD FROM Apply WHERE major = 'CS')
-		and sID not in (SELECT siD FROM Apply WHERE major = 'EE');
-	```
-
----
-
-__WHERE__ clause can use sub-query.
-
-	```sql
-	SELECT GPA
-	FROM Student
-	WHERE sID in (SELECT sID FROM Apply WHERE major = 'CS');
-	```
-__EXISTS__ (checks if rows exists) can be used in sub-query with __WHERE__. The
-following example finds colleges that have some other college in the same
-state.
-
-	```sql
-	SELECT cName, state
-	FROM College C1
-	WHERE exists (SELECT * FROM College C2
-	              WHERE C1.state = C2.state and C1.cName <> C2.cName);
-	```
-
-__ALL__ applies to all entries of the relation.
-
-	```sql
-	SELECT sNAME, GPA
-	FROM Student S1
-	WHERE GPA >= ALL (SELECT GPA FROM Student);
-	```
-
-__ANY__ acts similar to __ALL__ but returns true, if at least one is true.
-
----
-
-__JOIN__ family of operators:
-+ inner __JOIN__ on condition
-+ natural __JOIN__ (take rows with matching values, remove duplicates)
-+ inner __JOIN USING(attr)__ (specify desired attributes)
-+ left | right | full outer __JOIN__ (even non matching rows are added with
-  NULL padding)
+# Database
 
 ## CREATE
 
@@ -186,48 +114,155 @@ CREATE TABLE Member (
 ) ENGINE = InnoDB CHARACTER SET=utf-8;
 ```
 
-## INSERT
+## DROP
 
-__INSERT INTO__ table_name __VALUES__ ... - inserts a row to the table
+Removes tables or databases.
 
-	```sql
-	INSERT INTO Users (name, email) VALUES ('Kamil', hello@gmail.com);
-	```
+## Operators
 
-+ all the string values should be enclosed in single quotes
-+ all numeric values should be supplied directly without enclosing them in
-single or double-quotes
-+ enclose date values in single quotes in the format 'YYYY-MM-DD'
-
-Missed fields will be filled with __NULL__ value. If all data is supplied,
-column specification can be ommitted.
-
-Insert data from another table:
++ Union operator returns the combined data from two relations and by default
+elimites duplicates. To include duplicates use __UNION ALL__.
 
 	```sql
-	INSERT INTO table_1 SELECT * FROM table_2;
-	INSERT INTO table_1 (column1, column2) SELECT column1, column2 FROM table_2;
+	SELECT cName as name FROM College
+	UNION
+	SELECT sName as name FROM Student;
 	```
 
-## UPDATE
-
-__UPDATE__ table_name __SET__ ... __WHERE__ condition - updates field in rows that satisfy
-the condition set by __WHERE__ clause (optional)
++ Intersect operator returns the data present in both relations.
 
 	```sql
-	UPDATE Users SET name='Kamil' WHERE email='hello@gmail.com';
+	SELECT sID FROM Apply WHERE major = 'CS'
+	INTERSECT
+	SELECT sID FROM Apply WHERE major = 'EE';
 	```
 
-## DELETE
-
- __DELETE FROM__ table_name __WHERE__ condition - deteles a row that meets the criteria,
- __WHERE__ clause is optional
+  Some dbs do not support __INTERSECT__ operator, thus, the following example does
+  the same.
 
 	```sql
-	DELETE FROM Users WHERE email='hello@gmail.com';
+	SELECT DISTINCT A1.sID
+	FROM Apply A1, Apply A2
+	WHERE A1.sID = A2.sID and A1.major = 'CS' and A2.major = 'EE';
 	```
 
-## SELECT
++ Except operator returns the data that appears in one relation, but not the
+  other.
+
+	```sql
+	SELECT sID FROM Apply WHERE major = 'CS'
+	EXCEPT
+	SELECT sID FROM Apply WHERE major = 'EE';
+	```
+
+  Once again some dbs do not support __EXCEPT__ operator, the folowing does the
+  same. [not working yet]
+
+	```sql
+	SELECT sID, sName
+	FROM Student
+	WHERE sID in (SELECT siD FROM Apply WHERE major = 'CS')
+		and sID not in (SELECT siD FROM Apply WHERE major = 'EE');
+	```
+
+---
+
++ __WHERE__ clause can use sub-query.
+
+	```sql
+	SELECT GPA
+	FROM Student
+	WHERE sID in (SELECT sID FROM Apply WHERE major = 'CS');
+	```
++ __EXISTS__ (checks if rows exists) can be used in sub-query with __WHERE__.
+  The following example finds colleges that have some other college in the same
+  state.
+
+	```sql
+	SELECT cName, state
+	FROM College C1
+	WHERE exists (SELECT * FROM College C2
+	              WHERE C1.state = C2.state and C1.cName <> C2.cName);
+	```
+
++ __ALL__ applies to all entries of the relation.
+
+	```sql
+	SELECT sNAME, GPA
+	FROM Student S1
+	WHERE GPA >= ALL (SELECT GPA FROM Student);
+	```
+
+  __ANY__ acts similar to __ALL__ but returns true, if at least one is true.
+
+---
+
+__JOIN__ family of operators:
++ __INNER JOIN__ (is an abbreviation to simply __JOIN__) on a condition
+  (query below is equivalent); __WHERE__ clause can still be used with
+  __JOIN__, actually being equivalient with __ON__ (both can be use in one
+  query)
+
+	```sql
+	SELECT DISTINCT sName, major
+	FROM Student INNER JOIN Apply
+	ON Student.sID = Apply.sID;
+
+	SELECT DISTINCT sName, major
+	FROM Student, Apply
+	WHERE Student.sID = Apply.sID:
+	```
+
++ __NATURAL JOIN__ (performs a cross product of 2 relation with column names in
+  common and keeps the rows with matching values, removing duplicates attribute
+  names); two queries are identical
+
+	```sql
+	SELECT DISTINCT sName, major
+	FROM Student INNER JOIN Apply
+	ON Student.sID = Apply.sID;
+
+	SELECT DISTINCT sName, major
+	FROM Student NATURAL JOIN Apply;
+	```
+
++ inner __JOIN USING(attr)__ (specify desired attributes that are present on
+  both related); most systems do not allow __USING__ to be used with __ON__, so
+  substitute the latter with __WHERE__
+
+	```sql
+	SELECT DISTINCT sName, major
+	FROM Student INNER JOIN Apply USING(sID);
+	```
+
++ left | right | full __OUTER JOIN__ (even non matching rows are added with
+  NULL padding) - depending on prefix adds entries from left/right/both
+  relation(s) that doesn't have matching entry in another relation and pads
+  them with NULL values; prefix implicitly means outer, so it could be dropped
+  in a query; outer joins of more than 2 relations are not associative -
+  different order results in different outcome
+
+	```sql
+	SELECT sName, sID, cName, major
+	FROM Student LEFT OUTER JOIN Apply using(sID);
+	```
+
+Some DBSs require __JOIN__ operator to be binary. In this case parenthesis can
+be used to do the same thing in multiple steps (query below is an equivalent).
+Usually in practice engine performes the operation in the same order as they are
+writte, thus, different orders can result in different performance.
+
+```sql
+SELECT Apply.sID, sNAME
+FROM (Apply JOIN Student ON Apply.sID = Student.sID) JOIN College
+ON Apply.cName = College.cName;
+
+SELECT Apply.sID, sNAME
+FROM Apply, Student, College
+WHERE Apply.sID = Student.sID, Apply.cName = College.cName;
+```
+
+# Data query
 
 ```sql
 SELECT [DISTINCT|ALL ] { * | [fieldExpression [AS newName]} FROM tableName [alias] [WHERE condition][GROUP BY fieldName(s)]  [HAVING condition] ORDER BY fieldName(s)
@@ -250,6 +285,8 @@ __GROUP BY__ keyword
 
 __SELECT__ can also use sub-query (as long as result returns single value).
 
+---
+
 ### Sorting
 
 By default records are returns in the same order as they were added to database.
@@ -259,6 +296,8 @@ earliest date is shown on top; on numeric data types, the lowest is on top;
 string - A to Z from top to bottom.
 
 __ASC__ and __DESC__ can also be used with __WHERE__ and __LIMIT__.
+
+---
 
 ### Grouping
 
@@ -272,6 +311,8 @@ SELECT statements... GROUP BY column_name1[,column_name2,...] [HAVING condition]
 
 Grouping is done on _column_name1_, optionally can do on multiple columns. Also
 possible to supply condition (similar to __WHERE__).
+
+---
 
 ### Examples
 
@@ -348,7 +389,53 @@ females
 	SELECT `gender`,COUNT(`membership_number`)  FROM `members` GROUP BY `gender`;
 	```
 
-## DROP
+# Data modification
+
+## INSERT
+
+```sql
+INSERT INTO Table VALUES(A1, A2, A3)
+
+INSERT INTO Table Select-Statement
+
+INSERT INTO Users (name, email) VALUES ('Kamil', hello@gmail.com);
+```
+
++ all the string values should be enclosed in single quotes
++ all numeric values should be supplied directly without enclosing them in
+single or double-quotes
++ enclose date values in single quotes in the format 'YYYY-MM-DD'
+
+Missed fields will be filled with __NULL__ value. If all data is supplied,
+column specification can be ommitted.
+
+Insert data from another table:
+
+	```sql
+	INSERT INTO table_1 SELECT * FROM table_2;
+	INSERT INTO table_1 (column1, column2) SELECT column1, column2 FROM table_2;
+	```
+
+## UPDATE
+
+```sql
+UPDATE Table SET Attr1 = Expres1,Attr2=Expres2 WHERE Condition
+
+UPDATE Users SET name='Kamil' WHERE email='hello@gmail.com'
+UPDATE Apply SET decision = 'Y', major = 'economics' WHERE cName = 'Carnegie Mellon' and sID in (SELECT sID FROM Student WHERE GPA < 3.6)
+```
+__WHERE__ clause is optional
+
+## DELETE
+
+```sql
+DELETE FROM Table WHERE Condition
+
+DELETE FROM Users WHERE email='hello@gmail.com'
+DELETE FROM College WHERE cName not in (SELECT cName FROM Apply WHERE major = 'CS')
+```
+
+__WHERE__ clause is optional
 
 # Patterns
 
@@ -394,22 +481,50 @@ Escaping wildcards
 # Functions
 
 Built-in function operate on different data types, such as strings, numbers and
-date.
-
-It is possible to add user-defined function.
+date. It is also possible to add user-defined functions.
 
 ISO standard defines 5 aggregate (perform calculations on multiple rows, on a
 single column, returning single result) functions:
-+ __COUNT__
++ __COUNT__ - returns number of rows; to avoid duplicates add __DISTINCT__ and
+  specify column name
+
+	```sql
+	SELECT COUNT(DISTINCT sID)
+	FROM Apply
+	WHERE cName = 'Cornel';
+	```
 + __SUM__
 + __AVG__
 + __MIN__
 + __MAX__
 
-By default all aggregate functions explude null values before working on the
+By default all aggregate functions exclude null values before working on the
 data. `COUNT (*)` is a special implementation of the __COUNT__ function that
 returns all rows including null and duplicates.
+
+Aggregations add 2 new clauses to __SELECT__ __FROM__ statement:
++ __GROUP BY__ column - partitions relations into groups to compute aggregate
+  function independently over each group; replace __GROUP BY__ by __ORDER BY__
+  to see all the data; example below divides all values into groups based on
+  college name and counts number of entries for each group
+
+	```sql
+	SELECT cName, COUNT(*)
+	FROM Apply
+	GROUP BY cName;
+	```
++ __HAVING__ condition - tests filters on the results of aggregate values;
+  applies to groups (__WHERE__ is applied on individual rows); example below
+  outputs college names that have less than 5 applications
+
+  ```sql
+  SELECT cName
+  FROM Apply
+  GROUP BY cName
+  HAVING count(*) < 5;
+  ```
 
 # Resources
 
 + [SQL cheatsheet](https://www.guru99.com/sql-cheat-sheet.html)
++ [Intro to databases](https://www.youtube.com/playlist?list=PLroEs25KGvwzmvIxYHRhoGTz9w8LeXek0)
