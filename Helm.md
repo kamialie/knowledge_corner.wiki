@@ -334,6 +334,14 @@ Template:
 {{ end }}
 ```
 
+Conditional inclusion of yaml template can be set by wrapping while file
+content in an `if` condition:
+```yaml
+{{- if .Values.something -}}
+content of yaml file
+{{- end }}
+```
+
 ## Variable
 
 In order to access values outside of `with` or `range` scope, define a variable
