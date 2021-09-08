@@ -33,7 +33,7 @@ contains both client and server applications.
 + [Enterprise](#enterprise)
 + [References](#references)
 
-Vault protects data in transit with TLS (assymetric algorithm, one key is used
+Vault protects data in transit with TLS (asymmetric algorithm, one key is used
 to encrypt data, while another key is used to decrypt it).
 
 CLI command arguments that include time period default to integer seconds. Can
@@ -93,9 +93,9 @@ automatically authenticated) _dev_ server for local testing and development.
 Root token is shown on a start up process (can also be optionally set).
 
 Properties:
-+ initiazlied and unsealed
++ initialized and unsealed
 + in-memory storage (all data stored in-memory)
-+ boud to local address (127.0.0.1) without TLS
++ bound to local address (127.0.0.1) without TLS
 + automatically authenticated (Vault stores token and prints it out)
 + single unseal key (for seal/unseal experimentation)
 + KV v2 is mounted as `secret/`
@@ -123,12 +123,12 @@ the status of the _seal_ commands are available (via API or CLI).
 Default configuration uses [Shamir seal](https://en.wikipedia.org/wiki/Shamir%27s_Secret_Sharing),
 which splits unseal key into multiple shards. Certain threshold of shards (any
 order) is required to reconstruct the unseal key. Shards are not verified to be
-correct until _threshold_ number of keys is passed (nature of the algorythm).
+correct until _threshold_ number of keys is passed (nature of the algorithm).
 Unseal process is stateful. It is intended that multiple operators enter keys
 (so should be possible from multiple locations).
 
 Single operator (with sudo on `sys/seal` path) can seal Vault again. All state
-is cleared from memory, including encryptions key. It will also be sealed, if
+is cleared from memory, including encryption key. It will also be sealed, if
 server has restarted or if storage layer encounters an unrecoverable error.
 
 During UI initialization use `keys` (not `keys_base64`) to enter _Unseal key
@@ -195,10 +195,10 @@ renew the lease within that time. User can optionally request a specific amount
 of remaining on the lease (`increment`) - _from the current time_. Secrets
 engine may ignore `increment` argument, thus, return value should always be
 inspected. Lease duration is calculated at request time plus `increment`.
-`increment` can be shorter than inital TTL, but if new duration exceeds maximum
+`increment` can be shorter than initial TTL, but if new duration exceeds maximum
 TTL, then Vault sets lease duration to the maximum remaining TTL.
 
-When secret revokation request is made, first, Vault revokes the lease, and
+When secret revocation request is made, first, Vault revokes the lease, and
 then queues the secret deletion request to secrets engine. 
 
 ```shell
@@ -344,7 +344,7 @@ $ vault auth enable	-max-lease-ttl=700h <auth_method>
 #### explicit max TTL
 
 Explicit max TTL can be set on token itself, which becomes it's hard limit
-(overrids general case settings). Can be set explicitly in command or
+(overrides general case settings). Can be set explicitly in command or
 implicitly through configuration.
 
 ---
@@ -464,7 +464,7 @@ user or system that created the initial token and root. The wrapping token is
 short-lived (has separate TTL than the wrapped secret) and can be revoked. Any Vault response can be distributed using the
 response wrapping. Wrapping token can only be a service token.
 
-Environemnt:
+Environment:
 + Vault
 + DevOps automation (f.e. Jenkins)
 + Application
@@ -473,21 +473,21 @@ Environemnt:
 In naive setup with AppRole, Jenkins requests token from Vault and embeds it
 into application, which then uses this token to request database credentials.
 However, that token is saved on disk or environment variable and can be
-accessable, if application is compromised.
+accessible, if application is compromised.
 
 With response wrapping technique, Vault generates wrapping token using
 cubbyhole's secrets engine. Cubbyhole stores permanent token and returns
 temporary, wrapping, token to requester, which can be used only once for
 writing and once for reading. Permanent token is revoked once wrapping token
 expires. Jenkins receives wrapped token from Vault and passes it to
-application. On startup application unwrappes the token (makes request to Vault
+application. On startup application unwraps the token (makes request to Vault
 with wrapped token to receives permanent token), thus, permanent token in
 stored only in memory. Once wrapping token used it becomes invalid and can't be
 used again. 
 
 Wrapping token validation:
 + if wrapping token did not arrive - trigger alert
-+ perform lookup - immediately tells if token was unwrapped or is experied -
++ perform lookup - immediately tells if token was unwrapped or is expired -
   should trigger alert for cause investigation
 + validate creation path (ideally full path) - matches expectation
 + failed unwrap - trigger alert
@@ -556,7 +556,7 @@ Policies defines _capabilities_ on a path (API verb in parenthesis):
 + deny - explicitly deny a capability
 
 KV v2 secrets engine automatically appends `/data` to the secret path, so it
-should be ommited in kv commands, such as `put`, `get`, etc.
+should be omitted in kv commands, such as `put`, `get`, etc.
 
 ```hcl
 path "secret/data/*" {
@@ -578,7 +578,7 @@ Required settings:
   segment match, `+`, can be used to denote any number of characters bounded
   within a single path segment;
 + `capabilities` are specified as list of strings; matching API verbs are in
-  paranthesis
+  parenthesis
 	+ `create` (POST/PUT)
 	+ `read` (GET) - allow reading
 	+ `update` (POST/PUT) - allow changing data; in most parts also implicitly
@@ -613,8 +613,8 @@ path "secret/foo" {
 ```
 
 Optional settings (for fine-grained control); `*` can only be set to empty list;
-parameters and values can make use of globbing (though might have unexpected
-results with parameter globbing due to engine implementation):
+parameters and values can make use of globing (though might have unexpected
+results with parameter globing due to engine implementation):
 + `required_parameters` - list of parameters that must be specified
 + `allowed_parameters` - list of keys and values that are permitted in a given
   path
@@ -628,7 +628,7 @@ results with parameter globbing due to engine implementation):
   non-specified parameters are, therefore, allowed, unless `allowed_parameters`
   setting is also specified
 
-If the same patterns appears in multiple policies, uniuon of capabilities is
+If the same patterns appears in multiple policies, union of capabilities is
 taken. If different patterns appear in applicable policies, only the
 highest-priority match is taken. [Priority rules in the syntax
 section](https://www.vaultproject.io/docs/concepts/policies#policy-syntax)
@@ -721,8 +721,8 @@ $ vault read sys/policies/password/<policy_name>/generate
 
 + Vault is automatically unsealed once a recovery token is issued
 + recovery token operations and `sys/raw` endpoint are available
-+ `raw` requets must be authenticated with recovery token
-+ clusters will not be formed (also requsts from standbys won't be handled)
++ `raw` request must be authenticated with recovery token
++ clusters will not be formed (also requests from standbys won't be handled)
 
 Recovery token is not persistent and is regenerated on restart.
 
@@ -876,7 +876,7 @@ $ curl --request POST --data '{ "type": "all" }' \
 + [listener stanza](https://www.vaultproject.io/docs/agent#listener-stanza)
 
 Listener block has a `require_request_header` setting, which is set to `true`
-requers proper header (`X-Vault-Request` set to `true`) for all requests.
+requires proper header (`X-Vault-Request` set to `true`) for all requests.
 
 ```hcl
 cache {
@@ -918,7 +918,7 @@ template {
 
 Vault architecture consists of _core_, which is responsible for lifecycle
 management, processing requests, etc, and plugins with different
-functionaloties:.
+functionalities:.
 + Authentication methods - use a trusted system (AWS AIM, LDAP/Active Directory,
 Kubernetes RBAC) to authenticate clients to Vault.
 + Audit - stream out response/request to external system
@@ -943,9 +943,9 @@ Vault abstracts away handling of secrets, thus, making it possible to work with
 physical systems, databases, HSMs, AWS AMI, etc. Read/write/delete/list
 operations are forwarded to the corresponding secrets engine.
 
-Secrets egnine can work in one of the following ways:
-+ store sensetive data in Vault (storage backend)
-+ generate sensetive data (f.e. certificate)
+Secrets engine can work in one of the following ways:
++ store sensitive data in Vault (storage backend)
++ generate sensitive data (f.e. certificate)
 + encrypt existing data
 
 Path prefix is used to determine (longest prefix match) which secrets engine
@@ -1199,7 +1199,7 @@ plaintext data.
 
 Encryption key configuration can be changed to specify minimum version allowed
 to be used to encrypt data, decrypt data, if key is allowed to be deleted, etc.
-If data was encrypted with the version of the key, that is no longer availabe
+If data was encrypted with the version of the key, that is no longer available
 (because of configuration and subsequent key rotations), the client should
 rewrap it. Available versions of key are referred as _working set_ (loaded into
 memory). Archived keys are stored in storage. _min_encryption_version_ set to 0
@@ -1315,7 +1315,7 @@ The database secrets engine generates database credentials dynamically based on
 configured roles. _Static roles_ is a 1-to-1 mapping of Vault Roles to username
 in a database - only password is rotated. In contrast, _dynamic secrets_
 generate a unique username and password for each credential request. Not all
-database types asupport _static roles_.
+database types support _static roles_.
 
 Workflow:
 1. client authenticates with Vault
@@ -1480,7 +1480,7 @@ one alias. Changes made in the outside group get reflected in Vault only upon
 subsequent login or renewal operation.
 
 Setup example (GitHub):
-1. get _mount accessor_ fot GitHub auth method:
+1. get _mount accessor_ for GitHub auth method:
 	```shell
 	$ vault auth list -format=json | jq -r '.["github/"].accessor' > accessor.txt
 	```
@@ -1513,7 +1513,7 @@ Configure access to Consul server:
 $ vault write <path>/config/access address=<url> token=<consul_token>
 ```
 
-Create a role that binds to consule role
+Create a role that binds to Consul role
 ```shell
 $ vault write <path>/roles/<role_name> name=<role_name> policies=<consul_policy>
 ```
@@ -1525,7 +1525,7 @@ $ vault read <path>/creds/<role_name>
 
 ## Authentication
 
-Before a client can interract with Vault, it must authenticate against an auth
+Before a client can interact with Vault, it must authenticate against an auth
 method. Upon authentication, a token is generated. The token may have policy
 attached, which is mapped at authentication time.
 
@@ -1814,7 +1814,7 @@ integrated storage (raft).
 
 ## Storage
 
-Physical backend that Vault uses for storaging all of its data, except the
+Physical backend that Vault uses for storing all of its data, except the
 configuration audit devices, auth methods, and secrets engines.
 
 Storage types:
@@ -1912,13 +1912,13 @@ $ jq -r '.data | keys' response_<unix_timestamp>.json
 
 # CLI
 
-Constuct commands in the following way (options precede path and its
+Construct commands in the following way (options precede path and its
 arguments):
 ```shell
 $ vault <command> [options] [path] [args]
 ```
 
-Intall auto-complete (adds setup to shell profile file):
+Install auto-complete (adds setup to shell profile file):
 ```shell
 $ vault -autocomplete-install
 ```
@@ -2000,7 +2000,7 @@ $ vault operator rotate
 
 [Documentation](https://www.vaultproject.io/api-docs)
 
-Usefull endpoints:
+Useful endpoints:
 + `/sys/host-info` - underlying host system information
 + `/sys/mounts` - listing of enabled secrets engines
 
@@ -2027,13 +2027,13 @@ available version is `v1`).
 
 Enterprise only feature. Cluster is a unit of replication. One cluster is
 primary, while secondary clusters receive data (leader/follower model).
-Replication is asynchonious - primary cluster does not wait for acknowledgement
+Replication is asynchronous - primary cluster does not wait for acknowledgement
 from secondary clusters.
 
 Replication options:
 + disaster recovery - all data is replicated including tokens and leases,
   however, secondary clusters do not serve any requests from clients
-+ performace - each cluster keeps track of it's own tokens and leases, while
++ performance - each cluster keeps track of it's own tokens and leases, while
   configurations, policies and supporting secrets (K/V values, encryption keys
   for Transit engine, etc) are replicated; data modification requests are
   forwarded to the primary cluster
