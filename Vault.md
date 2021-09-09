@@ -10,12 +10,14 @@ contains both client and server applications.
 + [Simple workflow](#simple-workflow)
 + [Concepts](#concepts)
 	+ [Dev server](#dev-server)
-	+ [Seal/Unseal](#seal/unseal)
-	+ [Lease, renew and revoke](#lease,-renew-and-revoke)
+	+ [Seal/Unseal](#sealunseal)
+	+ [Lease, renew and revoke](#lease-renew-and-revoke)
 	+ [Tokens](#tokens)
 	+ [Response wrapping](#response-wrapping)
 	+ [Policies](#policies)
 	+ [Password policies](#password-policies)
+	+ [Recovery mode](#recovery-mode)
+	+ [Resource Quotas](#resource-quotas)
 	+ [High availability](#high-availability)
 	+ [Agent](#agent)
 + [Components](#components)
@@ -35,10 +37,6 @@ contains both client and server applications.
 
 Vault protects data in transit with TLS (asymmetric algorithm, one key is used
 to encrypt data, while another key is used to decrypt it).
-
-CLI command arguments that include time period default to integer seconds. Can
-also specify a string duration of minutes, hours or seconds - `1h`, `20m`,
-`30s`. Can mix in any order - `35m2h10s`.
 
 # Simple workflow
 
@@ -81,8 +79,7 @@ $ vault kv delete secret/hello
 Vault operates as a client/server application.
 
 All of Vault's capabilities are accessible via HTTP API in addition to CLI
-(most CLI commands invoke HTTP API). Some features are only accessible via
-HTTPS API.
+(most CLI commands invoke HTTP API). Some features are only accessible via API.
 
 [Overview](https://www.vaultproject.io/docs/concepts)
 
@@ -109,7 +106,6 @@ $ vault server -dev
 $ export VAULT_ADDR='http://127.0.0.1:8200'
 
 # provide the token, VAULT_TOKEN, to interact with Vault
-# value is Root Token in the output of the dev server
 $ export VAULT_TOKEN=value
 ```
 
@@ -123,13 +119,16 @@ the status of the _seal_ commands are available (via API or CLI).
 Default configuration uses [Shamir seal](https://en.wikipedia.org/wiki/Shamir%27s_Secret_Sharing),
 which splits unseal key into multiple shards. Certain threshold of shards (any
 order) is required to reconstruct the unseal key. Shards are not verified to be
-correct until _threshold_ number of keys is passed (nature of the algorithm).
-Unseal process is stateful. It is intended that multiple operators enter keys
-(so should be possible from multiple locations).
+correct until _threshold_ number of keys is passed in (nature of the
+algorithm). Unseal process is stateful. It is intended that multiple operators
+enter keys (so should be possible from multiple locations). Number of key
+shares and threshold number can not be the same - number of shares must be
+greater than threshold by at least one.
 
-Single operator (with sudo on `sys/seal` path) can seal Vault again. All state
-is cleared from memory, including encryption key. It will also be sealed, if
-server has restarted or if storage layer encounters an unrecoverable error.
+Single operator (with sudo permission on `sys/seal` path) can seal Vault again.
+All state is cleared from memory, including encryption key. Vault server also
+seals itself, if it has restarted or if storage layer encounters an
+unrecoverable error.
 
 During UI initialization use `keys` (not `keys_base64`) to enter _Unseal key
 portion_.
@@ -155,9 +154,7 @@ storage.
 Certain operations in Vault require a quorum of users to perform. When using a
 Shamir seal the unseal keys must be provided to authorize these operations. When
 using Auto Unseal these operations require recovery keys instead. Initializing
-with an Auto Unseal yields recovery keys. Number of recovery key shares and
-threshold number can not be the same - number of shares must be greater greater
-than threshold by at least one.
+with an Auto Unseal yields recovery keys.
 
 ```shell
 # Initializa server with auto-unseal and set custom recovery shares
@@ -167,14 +164,13 @@ $ vault operator init -recovery-shares=6 -recovery-threshold=4
 Once Vault is sealed via API, unseal API with Auto Seal requires the recovery
 key fragments.
 
-It is possible to migrate between Auto-unseal service, from Auto-unseal to
+It is possible to migrate between Auto-Unseal services, from Auto-Unseal to
 Shamir secret sharing and vice versa through
 [seal migration](https://www.vaultproject.io/docs/concepts/seal#seal-migration).
 
 [Auto unseal with AWS KMS](https://learn.hashicorp.com/tutorials/vault/autounseal-aws-kms)
 
 ## Lease, renew and revoke
-
 
 All dynamic secrets and `service` type authentication tokens have associated
 _leases_ - metadata such as time duration, renewability, etc.
@@ -207,7 +203,7 @@ $ vault list sys/leases/lookup/<path>
 $ vault list sys/leases/lookup/consul/creds/<name>
 
 # View properties
-$ vault write sys/lease/lookup// lease_id=<lease_id>
+$ vault write sys/lease/lookup lease_id=<lease_id>
 
 # Renew
 $ vault lease renew <lease_id>
@@ -230,7 +226,8 @@ Tokens is the core authentication method. Token auth (`Token store`) is
 automatically enabled and can not be disabled. It is responsible for creating
 and storing tokens, and doesn't have login capability except existing token.
 Tokens can be created via auth methods (f.e. GitHub) or parent tokens. Root
-token can also be created through special process.
+token can also be created through special process. Authenticating a second time
+returns a new token, but does not invalidate the original token.
 
 Policies are attached to token, which control what token owner is allowed to do.
 Tokens also include creation time, renewal time, and more, which is included in
@@ -238,8 +235,6 @@ audit logs. By default, child token inherits the policies from its parent.
 
 Tokens created by the current token become its children. When parent token is
 revoked all of its children and hierarchy is revoked alongside all leases.
-Authenticating a second time returns a new token, but does not invalidate the
-original token.
 
 Tokens can be limited by a number of uses. Token with use limit expires at the
 end of the last use regardless of TTL.
@@ -250,10 +245,11 @@ $ vault token create -use-limit=2
 ```
 
 Batch tokens are encrypted blobs that carry enough information to be used for
-Vault actions. However it lack features of service tokens. Batch tokens can not
-be revoked.
+Vault actions, but lack features of service tokens. Create batch token with
+`-type=batch` parameter. Batch token can not be root, therefore, specify policy
+as well, when creating batch token as root. Batch tokens can not be revoked.
 | Characteristic	| service	| batch	|
-|-------------------|-----------|-------|
+|-------------------|:---------:|:-----:|
 | can be root		| yes		| no	|
 | can have child tokens	| yes	| no	|
 | renewable, can be periodic, can have explicit max TTL	| yes	| no	|
@@ -262,11 +258,8 @@ be revoked.
 | revoked with parent (if not orphan)	| yes	| stops working	|
 | storage			| persistent	| not stored	|
 | ID prefix			|  `s.`		| `b.`	|
-| Can be used across Performance Replication clusters	| no	| yes	|
-| Creation scales with performance standby node count	| no	| yes	|
-
-Create batch token with `-type=batch` parameter. Batch token can not be root,
-therefore, specify policy as well.
+| can be used across Performance Replication clusters	| no	| yes	|
+| creation scales with performance standby node count	| no	| yes	|
 
 ### Token accessor
 
@@ -298,10 +291,10 @@ Root token is the one that has root policy attached to it. Root token can
 perform any actions in Vault and is the only type that can be set to never
 expire. There are 3 ways to create root token:
 1. initial root token generated by `vault operator init` (never expires)
-2. create using another root token (root token with expiration can not create
-   root token that never expires)
+2. using another root token (root token with expiration can not create root
+  token that never expires)
 3. `vault operator generate-root` with the permission of a quorum of unseal key
-   holders, [example](https://learn.hashicorp.com/tutorials/vault/generate-root)
+  holders, [example](https://learn.hashicorp.com/tutorials/vault/generate-root)
 
 Best practice is to use root token just for initial setup and revoke it
 afterwards. Create one on the fly with 3rd option and revoke when no longer
@@ -316,19 +309,19 @@ current period of validity since either the token's creation time or last
 renewal time, whichever is more recent. After the current TTL is up, the token
 is revoked along with its associated leases and children tokens.
 
-If the token is renewable, it can be renewed to extend the it's TTL before it
+If the token is renewable, it can be renewed to extend its TTL before it
 expires. Token can be repeatedly renewed until it reaches its maximum TTL.
 
 #### general case
 
 Token's lifetime since it was created is compared to maximum TTL, which is
 dynamically generated based on the following settings:
-+ system's max TTL set in Vault's config file (default 32 days or 768 hours)
-+ max TTL set on an auth method mount (using mount tuning, `vault tune`) -
-  allowed to override system value and can be shorter or longer
++ system's max TTL set in Vault's config file (default is 32 days or 768 hours)
++ max TTL set on an auth method mount (can be changed by mount tuning,
+  `vault tune`) - allowed to override system value and can be shorter or longer
 + value suggested by auth method that issued the token; overrides system or
-  mount value, but can only if it is shorter; might be configured on a
-  per-role, per-group, or per-user basis (set by `vault write`)
+  mount value, but only if it is shorter; might be configured on a per-role,
+  per-group, or per-user basis (set by `vault write`)
 
 Since last 2 settings can be changed at any time, the TTL returned from renewal
 operation must be checked - if it hasn't extended or it hit it's max value, and
@@ -336,7 +329,7 @@ client should reauthenticate.
 
 ```shell
 # Set mount TTL
-$ vault auth enable	-max-lease-ttl=700h <auth_method>
+$ vault auth enable -max-lease-ttl=700h <auth_method>
 ```
 
 ---
@@ -366,9 +359,7 @@ When both period and explicit max TTL are set on a token, it behaves as a
 periodic token. However, once max TTL is reached, the token will be revoked.
 
 When a periodic token is created via a token store role, the current value of
-the role's period setting will be used at renewal time. A token with both a
-period and an explicit max TTL will act like a periodic token but will be
-revoked when the explicit max TTL is reached.
+the role's period setting will be used at renewal time.
 
 Some tokens are able to be bound to CIDR (except non-expiring root tokens).
 
@@ -400,8 +391,8 @@ Create orphan token by `-orphan` option of `vault token create` command.
 ### CLI
 
 Output of commands acquiring tokens, f.e. `vault token create`, `vault write
-auth/approle/login role_id="$ROLE_ID" secret_id="$SECRET_ID"`, output 3 policy
-related fields:
+auth/approle/login role_id="$ROLE_ID" secret_id="$SECRET_ID"`, contains 3
+policy related fields:
 + `token_policies` - represent all policies attached by auth methods
 + `identity_policies` - represent all policies attached by identity secrets
   engine
@@ -456,13 +447,13 @@ $ vault create token -role=zabbix
 
 ## Response wrapping
 
-Original token is stored in the cubbyhole secrets engine. The wrapped secret
-can
-be unwrapped using the single-use (`lookup` does not spend the use) wrapping
-token. No one except wrapping token can access the original value, including
-user or system that created the initial token and root. The wrapping token is
-short-lived (has separate TTL than the wrapped secret) and can be revoked. Any Vault response can be distributed using the
-response wrapping. Wrapping token can only be a service token.
+Original token is stored in cubbyhole secrets engine. The wrapped secret can be
+unwrapped using the single-use wrapping token(`lookup` does not spend the use).
+No one except wrapping token can access the original value, including user or
+system that created the initial token and root. The wrapping token is
+short-lived (has separate TTL than the wrapped secret) and can be revoked. Any
+Vault response can be distributed using the response wrapping. Wrapping token
+can only be a service token.
 
 Environment:
 + Vault
@@ -481,9 +472,9 @@ temporary, wrapping, token to requester, which can be used only once for
 writing and once for reading. Permanent token is revoked once wrapping token
 expires. Jenkins receives wrapped token from Vault and passes it to
 application. On startup application unwraps the token (makes request to Vault
-with wrapped token to receives permanent token), thus, permanent token in
-stored only in memory. Once wrapping token used it becomes invalid and can't be
-used again. 
+with wrapped token to receive permanent token), thus, permanent token is stored
+only in memory. Once wrapping token is used it becomes invalid and can't be
+used again.
 
 Wrapping token validation:
 + if wrapping token did not arrive - trigger alert
@@ -510,7 +501,7 @@ $ vault login <WRAPPING_TOKEN>
 $ vault unwrap
 ```
 
-`sys/wrapping` endpoint provides several action to wrapping token holder:
+`sys/wrapping` endpoint provides several actions to wrapping token holder:
 + `sys/wrapping/lookup` - fetch token's creation time, creation path, and TTL
 + `sys/wrapping/unwrap` - get the original secret
 + `sys/wrapping/rewrap` - migrate data to a new response-wrapping token
@@ -521,13 +512,13 @@ in a response-wrapping token
 ## Policies
 
 Policies grand or deny access to certain paths and operations in Vault
-(authorization). By default policy denies access. Prefix matching is used to
+(authorization). By default, policy denies access. Prefix matching is used to
 determine which policy is used - either exact match or longest-prefix glob
 match. Can be associated with single user or group of users (if auth method
 supports it).
 
-Policies can be assigned directly to token, to an entity though identity
-secrets engine or applied though auth method.
+Policies can be assigned directly to token, to an entity through identity
+secrets engine or applied through auth method.
 
 ### Built-in policies
 
@@ -544,16 +535,20 @@ ability to reflect and manage itself
 
 ### Syntax
 
-Policies defines _capabilities_ on a path (API verb in parenthesis):
-+ create (POST/PUT) - allows to both create, if didn't exist before, or update
+Policies define _capabilities_ on a path (API verb in parenthesis):
++ create (POST/PUT) - allow to both create, if didn't exist before, or update
   an existing one
 + read (GET)
-+ updated (POST/PUT)
++ update (POST/PUT) - allow changing data; in most parts also implicitly
+  includes the ability to create the initial value
 + delete (DELETE)
-+ list (LIST)
-+ sudo - grand access to root protected paths, typically administrative access
-  to Vault's component or secrets engine
-+ deny - explicitly deny a capability
++ list (LIST) - allow listing (not all backends support it)
++ sudo - grand access to _root protected_ paths, typically administrative
+  access to Vault's component or secrets engine; tokens can not interact with
+  these paths unless they have a `sudo` capability in addition to other
+  necessary ones, like `create`, `read`, etc
++ deny - explicitly deny a capability, always takes precedence, including
+  `sudo`
 
 KV v2 secrets engine automatically appends `/data` to the secret path, so it
 should be omitted in kv commands, such as `put`, `get`, etc.
@@ -579,17 +574,6 @@ Required settings:
   within a single path segment;
 + `capabilities` are specified as list of strings; matching API verbs are in
   parenthesis
-	+ `create` (POST/PUT)
-	+ `read` (GET) - allow reading
-	+ `update` (POST/PUT) - allow changing data; in most parts also implicitly
-	  includes the ability to create the initial value
-	+ `delete` (DELETE)
-	+ `list` (LIST) - allow listing (not all backends support it)
-	+ `sudo` - allow access to _root-protected_ paths; tokens can not interact
-	  with these paths unless they have a `sudo` capability in addition to
-	  other necessary ones, like `create`, `read`, etc
-	+ `deny` - explicitly deny a capability, always takes precedence, including
-	  `sudo`
 
 ```hcl
 path "secret/foo" {
@@ -604,7 +588,7 @@ path "secret/foo" {
     "bar" = []
     "foo" = ["zip-*", "zap"]
     "*"   = []
-	}
+  }
 
   denied_parameters = {
     "dev" = []
@@ -631,21 +615,20 @@ results with parameter globing due to engine implementation):
 If the same patterns appears in multiple policies, union of capabilities is
 taken. If different patterns appear in applicable policies, only the
 highest-priority match is taken. [Priority rules in the syntax
-section](https://www.vaultproject.io/docs/concepts/policies#policy-syntax)
+section](https://www.vaultproject.io/docs/concepts/policies#policy-syntax).
 
 Since listing always operates on a prefix, policies must operate on a prefix
 because Vault will sanitize request paths to be prefixes.
 
 Policies support templating (injective variables) - list of available
-[parameters](https://www.vaultproject.io/docs/concepts/policies#parameters)
+[parameters](https://www.vaultproject.io/docs/concepts/policies#parameters).
 
 ---
 
 ### CLI
 
-Without access to `sys` command like `vault policy list` and `vault secrets
-list` will not work.
-
+Without access to `sys/` path commands like `vault policy list` and `vault
+secrets list` will not work.
 ```shell
 # List policies
 $ vault policy list
@@ -678,32 +661,34 @@ $ vault write identity/entity/name/<name> policies=<policy_name>
 + [Documentation](https://www.vaultproject.io/docs/concepts/password-policies)
 + [API documentation](https://www.vaultproject.io/api-docs/system/policies-password)
 
-At least one charset must be specified.
+Password policy is a set of instructions on how to generate a password.
+Policies are used by some of available secrets engines.
 
+At least one charset must be specified.
 ```hcl
 length = 20
 
 rule "charset" {
-	charset = "abcdefghijklmnopqrstuvwxyz"
-	min-chars = 1
+  charset = "abcdefghijklmnopqrstuvwxyz"
+  min-chars = 1
 }
 rule "charset" {
-	charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	min-chars = 1
+  charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+  min-chars = 1
 }
 rule "charset" {
-	charset = "0123456789"
-	min-chars = 1
+  charset = "0123456789"
+  min-chars = 1
 }
 rule "charset" {
-	charset = "!@#$%^&*"
-	min-chars = 1
+  charset = "!@#$%^&*"
+  min-chars = 1
 }
 ```
 + `length` - integer, must be >= 4
 + `charset` rule - specifies minimum number of characters from a charset;
-  multiple charsets can be specified, in which case they will combined and
-  de-duplicated - can not be longer that 256 after these operations
+  multiple charsets can be specified, in which case they will be combined and
+  de-duplicated - can not be longer than 256 after these operations
   + `charset` - UTF-8 compatible string of printable characters
   + `min-chars` - integer, defaults to 0
 
@@ -718,6 +703,8 @@ $ vault read sys/policies/password/<policy_name>/generate
 ```
 
 ## Recovery mode
+
+Vault can be started using the `-recovery` flag to bring it up in Recovery Mode.
 
 + Vault is automatically unsealed once a recovery token is issued
 + recovery token operations and `sys/raw` endpoint are available
@@ -755,9 +742,9 @@ not able to process client requests - requests are either forwarded to active
 node (default option) or client is redirected (failback option). Enterprise
 licence provides an option to provide read-only access for standby nodes.
 
-Active node places a lock in a data store, with meta information about active
-node. If storage backend does not support locking, then different storage can
-be configured separately for HA.
+Active node places a lock in a data store, with meta information about itself.
+If storage backend does not support locking, then different storage can be
+configured separately for HA.
 
 Server settings:
 + `cluster_address` option in [listener](#listener)
@@ -816,9 +803,6 @@ Contact: {{ .Data.data.contact_email }}
 {{ end }}
 ```
 
-### Configuration
-
-Options:
 + [vault stanza](https://www.vaultproject.io/docs/agent#vault-stanza) specifies the connection settings to Vault server
 + `pid_file` - path to the file in which the agent's Process ID (PID) should be
 stored
@@ -833,38 +817,37 @@ Automatically authenticates client to Vault and manages the token renewal
 process for locally-retrieved dynamic secrets. Tokens can be response-wrapped
 or encrypted, so application would have to perform these steps itself.
 
+```hcl
+auto_auth {
+  method "name" {
+    mount_path = "path/to/auth_method/on/vault/server"
+    config = {}
+  }
+
+  sink "file" {
+    config = {
+      path = "/path/to/local/file"
+    }
+  }
+}
+```
+
 [auto_auth stanza](https://www.vaultproject.io/docs/agent/autoauth) defines
 auth method to be used and its configuration.
 
 `sink` stanza defines where to store tokens and dynamic secrets obtained from
 Vault server. The only available type right now is _file_.
 
-```hcl
-auto_auth {
-  method "name" {
-    mount_path = "path/to/auth_method/on/vault/server"
-	config = {}
-  }
-
-  sink "file" {
-    config = {
-	  path = "/path/to/local/file"
-	}
-  }
-}
-```
-
 ---
 
 ### Caching
 
-Client-side caching of responses containing newly created tokens and responses
-containing leased secrets generated off of these newly created tokens. Works
-with `Auto-Auth` to skip authentication. Also renews and revokes secrets and
-tokens.
+Client-side caching of responses containing newly created tokens or leased
+secrets generated off of these newly created tokens. Works with `Auto-Auth` to
+skip authentication. Also renews and revokes secrets and tokens.
 
-Agent automatically evicts cache based on requests types and response code, but
-it can also be triggered manually via `/agent/v1/cache-clear` endpoint.
+Agent automatically evicts cache based on requests types and response codes,
+but it can also be triggered manually via `/agent/v1/cache-clear` endpoint.
 
 ```shell
 # Completely reset cache
@@ -872,22 +855,22 @@ $ curl --request POST --data '{ "type": "all" }' \
        $VAULT_AGENT_ADDR/agent/v1/cache-clear
 ```
 
-+ [cache stanza](https://www.vaultproject.io/docs/agent/caching)
-+ [listener stanza](https://www.vaultproject.io/docs/agent#listener-stanza)
-
-Listener block has a `require_request_header` setting, which is set to `true`
-requires proper header (`X-Vault-Request` set to `true`) for all requests.
-
 ```hcl
 cache {
   use_auto_auth_token = true
 }
 
-listener "tcp {
+listener "tcp" {
   address     = "127.0.0.1:8100"
   tls_disable = true
 }
 ```
+
++ [cache stanza](https://www.vaultproject.io/docs/agent/caching)
++ [listener stanza](https://www.vaultproject.io/docs/agent#listener-stanza)
+
+Listener block has a `require_request_header` setting, which if set to `true`
+requires proper header (`X-Vault-Request` set to `true`) for all requests.
 
 ---
 
@@ -903,9 +886,6 @@ options are:
 + set env variable
 + update application
 
-+ [template stanza](https://www.vaultproject.io/docs/agent/template)
-+ [template_config stanza](https://www.vaultproject.io/docs/agent/template-config)
-
 ```hcl
 template {
   source      = "/path/to/source"
@@ -914,11 +894,14 @@ template {
 }
 ```
 
++ [template stanza](https://www.vaultproject.io/docs/agent/template)
++ [template_config stanza](https://www.vaultproject.io/docs/agent/template-config)
+
 # Components
 
 Vault architecture consists of _core_, which is responsible for lifecycle
 management, processing requests, etc, and plugins with different
-functionalities:.
+functionalities:
 + Authentication methods - use a trusted system (AWS AIM, LDAP/Active Directory,
 Kubernetes RBAC) to authenticate clients to Vault.
 + Audit - stream out response/request to external system
@@ -1001,14 +984,14 @@ $ vault write <secrets_engine_path>/<engine_specific_endpoint>
 
 ---
 
-Dynamics secret is a way to provide temporary credentials to the clients (f.e.
+Dynamics secret is a way to provide temporary credentials to clients (f.e.
 application) instead of long lived credentials (since application could reveal
 secrets in logs, error reports, monitoring and so on). Also each client gets a
 unique set of credentials. This makes it easy to revoke the compromised
 secret that affects only one client. Dynamic secrets are generated when they
 are accessed (do not exist until they are read).
 
-### KV
+## KV
 
 Simple key/value store. KV Secrets Engine has 2 versions: `kv` and `kv-v2`,
 which is a versioned `kv` engine. By default [KV Secrets Engine](https://www.vaultproject.io/docs/secrets/kv/kv-v2)
@@ -1026,27 +1009,27 @@ $ vault secrets enable kv-2
 
 Key/value pairs can be passed in 2 ways:
 + inline
-```shell
-# Enter value inline or put file's contents
-$ vault kv put secret/<path> key=value key2=@file
+	```shell
+	# Enter value inline or put file's contents
+	$ vault kv put secret/<path> key=value key2=@file
 
-# Promt for value, press Ctrl+d to end
-$ vault kv put secret/<path> key=-
-```
+	# Promt for value, press Ctrl+d to end
+	$ vault kv put secret/<path> key=-
+	```
 + via JSON file
-```JSON
-{
-	"key": "value",
-	"key2": "value",
-}
-```
-```shell
-$ vault kv put secret/customers/acme @data.json
-```
+	```JSON
+	{
+	    "key": "value",
+	    "key2": "value",
+	}
+	```
+	```shell
+	$ vault kv put secret/customers/acme @data.json
+	```
 
 ---
 
-#### Version 2
+### Version 2
 
 Omitting the `version` parameter when reading secrets, returns the latest
 version of the secrets at the path. By default keeps up to 10 version.
@@ -1104,309 +1087,23 @@ $ vault kv metadata put -cas-required=true secret/<path>
 $ vault kv put -cas=1 secret/<path> key=value
 ```
 
----
-
-### Cubbyhole
+## Cubbyhole
 
 Acts as a special "locker" for secrets. Used for [response wrapping](#response-wrapping).
-Namespaced under particular token (even root token can not access this data).
-If that token expires or is revoked, all secrets are revoked as well.
+Namespaced under particular token.
 
 Enabled by default at `cubbyhole` path. Can not be disabled or removed.  All
 tokens can read and write to cubbyhole by `default` policy.
 
 Can be used as a private storage - only original token that created secret can
-access it (root token can not access it either).
+access it (root token can not access it either). If that token expires or is
+revoked, all secrets are revoked as well.
 ```shell
 $ vault write cubbyhole/<PATH> <KEY>=<VALUE>
 $ vault read cubbyhole/<PATH>
 ```
 
----
-
-### AWS secrets engine
-
-[Example policy](https://www.vaultproject.io/docs/secrets/aws#example-iam-policy-for-vault)
-with required IAM permissions for Vault. 
-
-Configure secrets engine:
-```shell
-$ vault write aws/config/root \
-access_key=$AWS_ACCESS_KEY_ID \
-secret_key=$AWS_SECRET_ACCESS_KEY \
-region=us-east-1
-```
-
-Roles are used to tell Vault what permissions to attach to the user. AWS IAM
-policy is attached to Vault role, so when credentials for a role are requested,
-user is created and the IAM policy is attached to it.
-```shell
-$ vault write aws/roles/my-role \
-	credential_type=iam_user \
-	policy_document=-<<EOF
-{
-"Version": "2012-10-17",
-"Statement": [
-{
-  "Sid": "Stmt1426528957000",
-  "Effect": "Allow",
-  "Action": [
-	"ec2:*"
-  ],
-  "Resource": [
-	"*"
-  ]
-}
-]
-}
-EOF
-```
-
-Generate credentials; each time the request is made Vault creates new use with
-new credentials. `lease_id` value is used for renewal, revocation, and
-inspection.
-```shell
-$ vault read aws/creds/my-role
-```
-
----
-
-### Transit
-
-[Documentation](https://www.vaultproject.io/api-docs/secret/transit)
-
-Provides encryption as a service (does not store data).
-[List of supported key types](https://www.vaultproject.io/docs/secrets/transit#key-types).
-
-Supported actions:
-+ encrypt/decrypt
-+ sign and verify
-+ generate hashes
-+ create random bytes
-
-#### Key management
-
-Create named cryptographic key. Either submit data as an argument or use `-f`
-flag to let Vault do it itself (same applies for _rotate_ operation).
-
-Each key is actually a map of keys, where key is a version. New version is
-created by rotating a key. Future encryptions requests will use new key, old
-data can still be decrypted by old keys in a keyring. 
-
-Upgrade already-encrypted data to a new key - Vault will decrypt it with
-appropriate key and encrypt the resulting plaintext. Does not reveal the
-plaintext data.
-
-Encryption key configuration can be changed to specify minimum version allowed
-to be used to encrypt data, decrypt data, if key is allowed to be deleted, etc.
-If data was encrypted with the version of the key, that is no longer available
-(because of configuration and subsequent key rotations), the client should
-rewrap it. Available versions of key are referred as _working set_ (loaded into
-memory). Archived keys are stored in storage. _min_encryption_version_ set to 0
-means any key can be used for encryption.
-
-```shell
-# Create a key
-$ vault write -f transit/keys/<key_name>
-
-# List keys
-$ vault list <path>
-
-# Read key info
-$ vault read transit/keys/<key_name>
-
-# Update configuration
-$ vault write transit/keys/<key_name>/config <parameter>=<value>
-
-# Rotate a key
-$ vault write -f transit/keys/<key_name>/rotate
-
-# Remove a key(s)
-$ vault transit/keys/<key_name>/trim
-# Remove all keys before version 5
-$ vault transit/keys/<key_name>/trim min_available_version=5
-```
-
----
-
-#### Encrypt/decrypt data
-
-Encrypt plaintext data with a named key. All plaintext data must be
-base64-encoded, because Vault can also accept binary format, such as PDF.
-Returns ciphertext with a `vault:v1` prefix - `vault` just identifies that is
-was wrapped by Vault, `v1` indicates what key version was used (when key is
-rotated, version is incremented). The rest is a base64 concatenation of the
-initialization vector (IV) and ciphertext.
-
-Vault API imposes a maximum request size of 32MB to prevent a
-denial of service attack. This can be tuned per listener block in the Vault
-server configuration.
-
-Decrypt action returns base64-encoded string.
-
-When large amount of data needs to be encrypted, data key (encryption key used
-to encrypt data in previous steps) can be requested. Vault returns plaintext of
-this data key along with its ciphertext, so that client can even save
-ciphertext alongside the original data. When data needs to be decrypted, client
-requests Vault to return data key (decrypt ciphertext) that was used to encrypt
-it.
-
-```shell
-# Encrypt
-$ vault write transit/encrypt/<key_name> plaintext=$(base64 <<< "my secret data")
-
-# Decrypt
-$ vault write transit/decrypt/<key_name> ciphertext=<...>
-$ base64 --decode <<< "plaintext_value"
-
-# Rewrap data
-$ vault write transit/rewrap/<key_name> ciphertext=<...>
-
-# Request datakey
-$ vault write -f transit/datakey/plaintext/<key_name>
-```
-
----
-
-### SSH
-
-#### OTP authentication via Vault
-
-On Vault server:
-+ enable ssh secrets engine
-```shell
-$ vault secrets enable ssh
-```
-+ create a role (`cidr_list` allows all hosts)
-```shell
-$ vault write ssh/roles/<role_name> key_type=otp default_user=<username> cidr_list=0.0.0.0/0,0.0.0.0/0
-```
-+ get otp
-```shell
-$ vault write ssh/creds/<role_name> ip=<ssh_server>
-```
-
-On ssh server:
-+ download [Vault SSH helper](https://github.com/hashicorp/vault-ssh-helper)
-+ create vault helper config file, `config.hcl` (on SSH server)
-```hcl
-vault_addr = "http://vaultserver:8200"
-ssh_mount_point = "ssh"
-tls_skip_verify = true # local experimentation
-allowed_roles = "*" # roles can be specified
-```
-+ verify connection to Vault server:
-```shell
-$ vault-ssh-helper -dev -verify-only -config=path/to/config.hcl
-```
-+ modify `/etc/pam.d/sshd` following lines to disable common authentication and
-enabled otp
-```ssh config
-#@include common-auth
-auth requisite pam_exec.so quiet expose_authtok log=/tmp/vaultssh.log /usr/local/bin/vault-ssh-helper -dev -config=path/to/config.hcl
-auth optional pam_unix.so not_set_pass use_first_pass nodelay
-```
-
----
-
-### Database
-
-The database secrets engine generates database credentials dynamically based on
-configured roles. _Static roles_ is a 1-to-1 mapping of Vault Roles to username
-in a database - only password is rotated. In contrast, _dynamic secrets_
-generate a unique username and password for each credential request. Not all
-database types support _static roles_.
-
-Workflow:
-1. client authenticates with Vault
-2. Vault creates user with credentials via SQL query
-3. Vault generates dynamic credentials
-4. User authenticates with dynamic credentials
-
-Setup:
-1. enable database secrets engine
-```shell
-$ vault secrets enable database
-```
-2. configure database secrets engine; choose appropriate plugin based on
-database; provided database credentials are used by Vault to create dynamic
-credentials - it is recommended to rotate password, so that only Vault can
-use these credentials; optional [password policy](#password policies) and
-[username template](https://www.vaultproject.io/docs/concepts/username-templating)
-settings
-```shell
-$ vault write database/config/<database_name> \
-	plugin_name="..." \
-	connection_url="..." \
-	allowed_roles="..." \
-	username="..." \
-	password="..." \
-	password_policy=<policy_name> \
-	username_template="..."
-
-$ vault write -f database/rotate-root/<database_name>
-
-# Example
-$ vault write database/config/<config_name> \
-	plugin_name=mysql-database-plugin \
-	connection_url="{{username}}:{{password}}@tcp(mariadb:3306)/" \
-	allowed_roles="<role_one>,<role_two>" \
-	username="root" \
-	password="mysql"
-```
-3. configure a role that maps a name in Vault to a set of creation statements to
-create database credential (the `{{username}}` and `{{password}}` fields will
-be populated by the plugin with dynamically generated values)
-```shell
-$ vault write database/roles/<role_name> \
-	db_name=<database_name> \
-	creation_statements="..." \
-	default_ttl="1h" \
-	max_ttl="24h"
-
-$ vault write database/roles/<role_one> \
-	db_name=<database_name> \
-	creation_statements="CREATE USER '{{name}}'@'%' IDENTIFIED BY '{{password}}';GRANT SELECT ON *.* TO '{{name}}'@'%';" \
-	default_ttl="1h" \
-	max_ttl="24h"
-
-$ vault write database/roles/<role_two> \
-	db_name=<database_name> \
-	creation_statements="CREATE USER '{{name}}'@'%' IDENTIFIED BY '{{password}}';GRANT ALL ON *.* TO '{{name}}'@'%';" \
-	default_ttl="1h" \
-	max_ttl="24h"
-```
-4. get credentials (identified within Vault by `lease_id`)
-```shell
-$ vault read database/creds/<role_one>
-```
-
-Databases can optionally set a password policy for use across all roles for
-that database.
-
-PostgreSQL example with database role:
-1. create role in database
-```sql
-CREATE ROLE ro NOINHERIT;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO "ro";
-```
-2. write SQL creation statement to `readonly.sql` file
-```sql
-CREATE ROLE "{{name}}" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' INHERIT;
-GRANT ro TO "{{name}}";
-```
-3. create a Vault role
-```shell
-$ vault write database/roles/readonly \
-	db_name=postgresql \
-	creation_statements=@readonly.sql \
-	default_ttl=1h \
-	max_ttl=24h
-```
-
----
-
-### Identity
+## Identity
 
 Identity (client) management solution for Vault. Enabled
 by default, can not be disabled, moved or duplicated. Each client is mapped as an _entity_,
@@ -1420,9 +1117,9 @@ serve as the unique identifier of an alias.
 [Auth methods and how they form aliases](https://www.vaultproject.io/docs/secrets/identity#mount-bound-aliases).
 
 Policies attached directly to token generally act as static policies, since
-association is update only at creation and/or renewal time. With identities
-each request is assessed to check which policies are assigned, thus, resulting
-in more dynamic policy association.
+association is updated only at creation or renewal time. With identities each
+request is assessed to check which policies are assigned, thus, resulting in
+more dynamic policy association.
 
 Setup example:
 1. create 3 policies: base, first account and second account
@@ -1474,9 +1171,9 @@ Setup example:
 		metadata=region="North America"
 	```
 
-External group can be created to serve as a mapping for group outside
-of the identity store (f.e. LDAP, GitHub, etc). External group can have only
-one alias. Changes made in the outside group get reflected in Vault only upon
+External group can be created to serve as a mapping for a group outside of the
+identity store (f.e. LDAP, GitHub, etc). External group can have only one
+alias. Changes made in the outside group get reflected in Vault only upon
 subsequent login or renewal operation.
 
 Setup example (GitHub):
@@ -1504,9 +1201,199 @@ Setup example (GitHub):
 
 [Identity tokens](https://www.vaultproject.io/docs/secrets/identity#identity-tokens)
 
+## Transit
+
+[Documentation](https://www.vaultproject.io/api-docs/secret/transit)
+
+Provides encryption as a service (does not store data).
+[List of supported key types](https://www.vaultproject.io/docs/secrets/transit#key-types).
+
+Supported actions:
++ encrypt/decrypt
++ sign and verify
++ generate hashes
++ create random bytes
+
+### Key management
+
+Create named cryptographic key. Either submit data as an argument or use `-f`
+flag to let Vault do it itself (same applies for _rotate_ operation).
+
+Each key is actually a map of keys, where key is a version. New version is
+created by rotating a key. Future encryptions requests will use new key, old
+data can still be decrypted by old keys in a keyring. 
+
+Upgrade already-encrypted data to a new key - Vault will decrypt it with
+appropriate key and encrypt the resulting plaintext. Does not reveal the
+plaintext data.
+
+Encryption key configuration can be changed to specify minimum version allowed
+to be used to encrypt data, decrypt data, if key is allowed to be deleted, etc.
+If data was encrypted with the version of the key, that is no longer available
+(because of configuration and subsequent key rotations), the client should
+rewrap it. Available versions of key are referred as _working set_ (loaded into
+memory). Archived keys are stored in storage. _min_encryption_version_ set to 0
+means any key can be used for encryption.
+
+```shell
+# Create a key
+$ vault write -f transit/keys/<key_name>
+
+# List keys
+$ vault list <path>
+
+# Read key info
+$ vault read transit/keys/<key_name>
+
+# Update configuration
+$ vault write transit/keys/<key_name>/config <parameter>=<value>
+
+# Rotate a key
+$ vault write -f transit/keys/<key_name>/rotate
+
+# Remove a key(s)
+$ vault transit/keys/<key_name>/trim
+# Remove all keys before version 5
+$ vault transit/keys/<key_name>/trim min_available_version=5
+```
+
 ---
 
-### Consul
+### Encrypt/decrypt data
+
+Encrypt plaintext data with a named key. All plaintext data must be
+base64-encoded, because Vault can also accept binary format, such as PDF.
+Returns ciphertext with a `vault:v1` prefix - `vault` just identifies that is
+was wrapped by Vault, `v1` indicates what key version was used (when key is
+rotated, version is incremented). The rest is a base64 concatenation of the
+initialization vector (IV) and ciphertext.
+
+Vault API imposes a maximum request size of 32MB to prevent a
+denial of service attack. This can be tuned per listener block in the Vault
+server configuration.
+
+Decrypt action returns base64-encoded string.
+
+When large amount of data needs to be encrypted, data key (encryption key used
+to encrypt data in previous steps) can be requested. Vault returns plaintext of
+this data key along with its ciphertext, so that client can even save
+ciphertext alongside the original data. When data needs to be decrypted, client
+requests Vault to return data key (decrypt ciphertext) that was used to encrypt
+it.
+
+```shell
+# Encrypt
+$ vault write transit/encrypt/<key_name> plaintext=$(base64 <<< "my secret data")
+
+# Decrypt
+$ vault write transit/decrypt/<key_name> ciphertext=<...>
+$ base64 --decode <<< "plaintext_value"
+
+# Rewrap data
+$ vault write transit/rewrap/<key_name> ciphertext=<...>
+
+# Request datakey
+$ vault write -f transit/datakey/plaintext/<key_name>
+```
+
+## Database
+
+The database secrets engine generates database credentials dynamically based on
+configured roles. _Static roles_ is a 1-to-1 mapping of Vault Roles to username
+in a database - only password is rotated. In contrast, _dynamic secrets_
+generate a unique username and password for each credential request. Not all
+database types support _static roles_.
+
+Workflow:
+1. client authenticates with Vault
+2. Vault creates user with credentials via SQL query
+3. Vault generates dynamic credentials
+4. User authenticates with dynamic credentials
+
+Setup:
+1. enable database secrets engine
+	```shell
+	$ vault secrets enable database
+	```
+2. configure database secrets engine (choose appropriate plugin based on
+database); provided database credentials are used by Vault to create dynamic
+credentials - it is recommended to rotate password, so that only Vault can
+use these credentials; optional [password policy](#password-policies) and
+[username template](https://www.vaultproject.io/docs/concepts/username-templating)
+settings can be added
+	```shell
+	$ vault write database/config/<database_name> \
+		plugin_name="..." \
+		connection_url="..." \
+		allowed_roles="..." \
+		username="..." \
+		password="..." \
+		password_policy=<policy_name> \
+		username_template="..."
+
+	$ vault write -f database/rotate-root/<database_name>
+
+	# Example
+	$ vault write database/config/<config_name> \
+		plugin_name=mysql-database-plugin \
+		connection_url="{{username}}:{{password}}@tcp(mariadb:3306)/" \
+		allowed_roles="<role_one>,<role_two>" \
+		username="root" \
+		password="mysql"
+	```
+3. configure a role that maps a name in Vault to a set of creation statements to
+create database credentials (the `{{username}}` and `{{password}}` fields will
+be populated by the plugin with dynamically generated values)
+	```shell
+	$ vault write database/roles/<role_name> \
+		db_name=<database_name> \
+		creation_statements="..." \
+		default_ttl="1h" \
+		max_ttl="24h"
+
+	# Examples
+	$ vault write database/roles/<role_one> \
+		db_name=<database_name> \
+		creation_statements="CREATE USER '{{name}}'@'%' IDENTIFIED BY '{{password}}';GRANT SELECT ON *.* TO '{{name}}'@'%';" \
+		default_ttl="1h" \
+		max_ttl="24h"
+
+	$ vault write database/roles/<role_two> \
+		db_name=<database_name> \
+		creation_statements="CREATE USER '{{name}}'@'%' IDENTIFIED BY '{{password}}';GRANT ALL ON *.* TO '{{name}}'@'%';" \
+		default_ttl="1h" \
+		max_ttl="24h"
+	```
+4. get credentials (identified within Vault by `lease_id`)
+	```shell
+	$ vault read database/creds/<role_one>
+	```
+
+Databases can optionally set a password policy for use across all roles for
+that database.
+
+### PostgreSQL example with database role
+
+1. create role in database
+	```sql
+	CREATE ROLE ro NOINHERIT;
+	GRANT SELECT ON ALL TABLES IN SCHEMA public TO "ro";
+	```
+2. write SQL creation statement to `readonly.sql` file
+	```sql
+	CREATE ROLE "{{name}}" WITH LOGIN PASSWORD '{{password}}' VALID UNTIL '{{expiration}}' INHERIT;
+	GRANT ro TO "{{name}}";
+	```
+3. create a Vault role
+	```shell
+	$ vault write database/roles/readonly \
+		db_name=postgresql \
+		creation_statements=@readonly.sql \
+		default_ttl=1h \
+		max_ttl=24h
+	```
+
+## Consul
 
 Configure access to Consul server:
 ```shell
@@ -1521,6 +1408,89 @@ $ vault write <path>/roles/<role_name> name=<role_name> policies=<consul_policy>
 Get credentials
 ```shell
 $ vault read <path>/creds/<role_name>
+```
+
+## SSH
+
+### OTP authentication via Vault
+
+On Vault server:
++ enable ssh secrets engine
+```shell
+$ vault secrets enable ssh
+```
++ create a role (`cidr_list` allows all hosts)
+```shell
+$ vault write ssh/roles/<role_name> key_type=otp default_user=<username> cidr_list=0.0.0.0/0,0.0.0.0/0
+```
++ get otp
+```shell
+$ vault write ssh/creds/<role_name> ip=<ssh_server>
+```
+
+On ssh server:
++ download [Vault SSH helper](https://github.com/hashicorp/vault-ssh-helper)
++ create vault helper config file, `config.hcl` (on SSH server)
+```hcl
+vault_addr = "http://vaultserver:8200"
+ssh_mount_point = "ssh"
+tls_skip_verify = true # local experimentation
+allowed_roles = "*" # roles can be specified
+```
++ verify connection to Vault server:
+```shell
+$ vault-ssh-helper -dev -verify-only -config=path/to/config.hcl
+```
++ modify `/etc/pam.d/sshd` following lines to disable common authentication and
+enabled otp
+```ssh config
+#@include common-auth
+auth requisite pam_exec.so quiet expose_authtok log=/tmp/vaultssh.log /usr/local/bin/vault-ssh-helper -dev -config=path/to/config.hcl
+auth optional pam_unix.so not_set_pass use_first_pass nodelay
+```
+
+## AWS secrets engine
+
+[Example policy](https://www.vaultproject.io/docs/secrets/aws#example-iam-policy-for-vault)
+with required IAM permissions for Vault.
+
+Configure secrets engine:
+```shell
+$ vault write aws/config/root \
+access_key=$AWS_ACCESS_KEY_ID \
+secret_key=$AWS_SECRET_ACCESS_KEY \
+region=us-east-1
+```
+
+Roles are used to tell Vault what permissions to attach to the user. AWS IAM
+policy is attached to Vault role, so when credentials for a role are requested,
+user is created and the IAM policy is attached to it.
+```shell
+$ vault write aws/roles/my-role \
+	credential_type=iam_user \
+	policy_document=-<<EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Stmt1426528957000",
+      "Effect": "Allow",
+      "Action": [
+	    "ec2:*"
+      ],
+      "Resource": [
+	    "*"
+      ]
+    }
+  ]
+}
+EOF
+```
+
+Each time the request is made Vault creates new user with new credentials.
+`lease_id` value is used for renewal, revocation, and inspection.
+```shell
+$ vault read aws/creds/my-role
 ```
 
 ## Authentication
@@ -1544,7 +1514,7 @@ name.
 
 Userpass, Approle, Token (enabled by default) methods are built-in.
 
-All CLI example below will use default path (name of method), but it can be set
+All CLI examples below will use default path (name of method), but it can be set
 to anything else with `-path` parameter when auth method is being enabled.
 
 + [AppRole](#approle)
@@ -1562,13 +1532,13 @@ Setup:
 2. create policy, f.e.
 	```hcl
 	# Login with AppRole
-	path "auth/<path>/login" {
-		capabilities = ["create", "read"]
+	path "auth/approle/login" {
+	  capabilities = ["create", "read"]
 	}
 
 	# Read secrets
 	path "secrets/dev/*" {
-		capabilities = ["read"]
+	  capabilities = ["read"]
 	}
 	```
 3. upload policy to Vault
@@ -1649,87 +1619,10 @@ Each auth methods implements its own login endpoint. Use the
 `auth/github/login`. To determine available arguments run `path-help` on full
 path with login endpoint.
 
----
-
-### HTTP API
-
-To get the cURL equivalent of the CLI command add `-output-curl-string` flag,
-f.e. `vault auth enable -output-curl-string approle`.
-
-Example workflow:
-+ get initial root token (and unseal key):
-```shell
-$ curl \
-	--request POST \
-	--data '{"secret_shares": 1, "secret_threshold": 1}' \
-	http://127.0.0.1:8200/v1/sys/init | jq
-```
-+ unseal Vault (take the value of `keys_base64` from the output of command above):
-```shell
-$ curl \
-	--request POST \
-	--data '{"key": "/ye2PeRrd/qruh9Ppu9EyUjk1vLqIflg1qqw6w9OE5E="}' \
-	http://127.0.0.1:8200/v1/sys/unseal | jq
-```
-+ validate initialization
-```shell
-$ curl http://127.0.0.1:8200/v1/sys/init
-```
-+ enable auth method
-```shell
-$curl \
-	--header "X-Vault-Token: $VAULT_TOKEN" \
-	--request POST \
-	--data '{"type": "approle"}' \
-	http://127.0.0.1:8200/v1/sys/auth/approle
-```
-+ create policy
-```shell
-$ curl \
-	--header "X-Vault-Token: $VAULT_TOKEN" \
-	--request PUT \
-	--data '{"policy":"# Dev servers have version 2 of KV secrets engine mounted by default, so will\n# need these paths to grant permissions:\npath \"secret/data/*\" {\n  capabilities = [\"create\", \"update\"]\n}\n\npath \"secret/data/foo\" {\n  capabilities = [\"read\"]\n}\n"}' \
-	http://127.0.0.1:8200/v1/sys/policies/acl/my-policy
-```
-+ enable KV v2 (since policy expects that path)
-```shell
-$ curl \
-	--header "X-Vault-Token: $VAULT_TOKEN" \
-	--request POST \
-	--data '{ "type":"kv-v2" }' \
-	http://127.0.0.1:8200/v1/sys/mounts/secret
-```
-+ associate AppRole tokens with new policy
-```shell
-$ curl \
-	--header "X-Vault-Token: $VAULT_TOKEN" \
-	--request POST \
-	--data '{"policies": ["my-policy"]}' \
-	http://127.0.0.1:8200/v1/auth/approle/role/my-role
-```
-+ get RoleID and SecretID
-```shell
-$ curl \
-	--header "X-Vault-Token: $VAULT_TOKEN" \
-	http://127.0.0.1:8200/v1/auth/approle/role/my-role/role-id | jq -r ".data"
-$ curl \
-	--header "X-Vault-Token: $VAULT_TOKEN" \
-	--request POST \
-	http://127.0.0.1:8200/v1/auth/approle/role/my-role/secret-id | jq -r ".data"
-```
-+ fetch Vault token
-```shell
-$ curl \
-	--request POST \
-	--data '{"role_id": "3c301960-8a02-d776-f025-c3443d513a18", "secret_id": "22d1e0d6-a70b-f91f-f918-a0ee8902666b"}' \
-	http://127.0.0.1:8200/v1/auth/approle/login | jq -r ".auth"
-```
-
 ## Auditing
 
-All access to secrets can be audited. Record are stored in storage backend.
-
-If auditing is enabled, failure to audit will prevent secret access.
+All access to secrets can be audited. Records are stored in storage backend. If
+auditing is enabled, failure to audit will prevent secret access.
 
 # Configuration
 
@@ -1775,7 +1668,7 @@ Initialization is the process of configuring Vault. This only happens once when
 the server is started against a new backend that has never been used with Vault
 before. When running in HA mode, this happens once per cluster, not per server.
 During initialization, the encryption keys are generated, unseal keys are
-created, and the initial root token is setup.
+created, and the initial root token is set up.
 
 ```shell
 # Start Vault server with configuration file
@@ -1795,22 +1688,22 @@ $ vault operator init
 
 ## General settings
 
-`api_addr` is the address (full URL) to advertise to route client requests
-(what clients should use to communicate with current node).
+`api_addr` indicated the address (full URL) to advertise to route client
+requests (what clients should use to communicate with current node).
 
-`cluster_addr` indicates the address (full URL) and port to be used for
-communication between the Vault nodes in a cluster (what other nodes in the
-cluster should use to communicate with current node).
+`cluster_addr` indicates the address (full URL) to be used for communication
+between the Vault nodes in a cluster (what other nodes in the cluster should
+use to communicate with current node).
 
-`ui` activates the UI (automatically enabled in dev server), Runs on the same
-port as the Vault listener and accessible at `<host>:<port>/ui`.
+`ui` setting activates the UI (automatically enabled in dev serverl). Runs on
+the same port as the Vault listener and accessible at `<host>:<port>/ui`.
 
 `disable_mlock`, mlock prevents memory from being swapped to disk. Set to
-`false` by default. Only available on Unix-like system, disabled on other
+`false` by default. Only available on Unix-like systems, disabled on other
 platforms. Can be disabled if swap is encrypted, recommended to be disabled for
 integrated storage (raft).
 
-`service_registration` used to register Vault service with Consul or K8s.
+`service_registration` is used to register Vault service with Consul or k8s.
 
 ## Storage
 
@@ -1847,16 +1740,16 @@ storage "raft" {
   retry_join {
     leader_api_addr = "https://node1.vault.local:8200"
 
-	# optional, specify path to certificate
-	leader_ca_cert_file = "/path/to/file"
+    # optional, specify path to certificate
+    leader_ca_cert_file = "/path/to/file"
   }
 }
 ```
 
-Retry join block is used to specify an existing member of a cluster for current
-node to contact. Add block for each member of the cluster, including the node
-on which it is configured (so that it can recognize itself, when it is the
-first node in the cluster).
+`retry_join` block is used to specify an existing member of a cluster for
+current node to contact. Add block for each member of the cluster, including
+the node on which it is configured (so that it can recognize itself, when it is
+the first node in the cluster).
 
 ## Listener
 
@@ -1869,10 +1762,10 @@ listener "tcp" {
   # default port is 8200
   address = "127.0.0.1:8200"
 
-  # if node is part of cluster
+  # if node is part of a cluster
   # address for cluster communication
   # default port is listening port plus 1
-  cluster_address = "127.0.0.1:8201
+  cluster_address = "127.0.0.1:8201"
 
   # optional, path to TLS public certificate and its key
   tls_cert_file = "path/to/public/cert.crt"
@@ -1880,7 +1773,7 @@ listener "tcp" {
 }
 ```
 
-TLS enabled connection requires a certificate file and key file on each Vault
+TLS enabled connection requires a certificate files and key file on each Vault
 host. To disable TLS set `tls_disable` option to `1` or `"true"`.
 
 ---
@@ -1912,16 +1805,20 @@ $ jq -r '.data | keys' response_<unix_timestamp>.json
 
 # CLI
 
+Install auto-complete (adds setup to shell profile file):
+```shell
+$ vault -autocomplete-install
+```
+
 Construct commands in the following way (options precede path and its
 arguments):
 ```shell
 $ vault <command> [options] [path] [args]
 ```
 
-Install auto-complete (adds setup to shell profile file):
-```shell
-$ vault -autocomplete-install
-```
+Parameters that include time period default to integer seconds. Can also
+specify a string duration of minutes, hours or seconds - `1h`, `20m`, `30s`.
+Can mix in any order - `35m2h10s`.
 
 If the `VAULT_*` environment variables are set, the autocompletion will
 automatically query the Vault server and return helpful argument suggestions.
@@ -1973,9 +1870,9 @@ $ vault kv put secret/password value=@data.txt
 
 ## Management
 
-Rekeying Vault is changing values for unseal and master key (can also change
-seal settings as part of it). Requires unseal key shares or recovery key shares
-to perform it
+Rekeying Vault is the process of changing values for unseal and master key (can
+also change seal settings as part of it). Requires unseal key shares or
+recovery key shares to perform it.
 
 Rotating encryption keyring is adding a new encryption key, but also saving
 previous versions. New key is going to be used with future operations with
@@ -2009,6 +1906,78 @@ Useful endpoints:
 Include `X-Vault-Token` header with token value when running API requests,
 f.e. cURL. General form - `VAULT_ADDR/v1/<endpoint>` (as of now the only
 available version is `v1`).
+
+To get the cURL equivalent of the CLI command add `-output-curl-string` flag,
+f.e. `vault auth enable -output-curl-string approle`.
+
+Example workflow:
++ get initial root token (and unseal key):
+	```shell
+	$ curl \
+		--request POST \
+		--data '{"secret_shares": 1, "secret_threshold": 1}' \
+		http://127.0.0.1:8200/v1/sys/init | jq
+	```
++ unseal Vault (take the value of `keys_base64` from the output of command above):
+	```shell
+	$ curl \
+		--request POST \
+		--data '{"key": "/ye2PeRrd/qruh9Ppu9EyUjk1vLqIflg1qqw6w9OE5E="}' \
+		http://127.0.0.1:8200/v1/sys/unseal | jq
+	```
++ validate initialization
+	```shell
+	$ curl http://127.0.0.1:8200/v1/sys/init
+	```
++ enable auth method
+	```shell
+	$curl \
+		--header "X-Vault-Token: $VAULT_TOKEN" \
+		--request POST \
+		--data '{"type": "approle"}' \
+		http://127.0.0.1:8200/v1/sys/auth/approle
+	```
++ create policy
+	```shell
+	$ curl \
+		--header "X-Vault-Token: $VAULT_TOKEN" \
+		--request PUT \
+		--data '{"policy":"# Dev servers have version 2 of KV secrets engine mounted by default, so will\n# need these paths to grant permissions:\npath \"secret/data/*\" {\n  capabilities = [\"create\", \"update\"]\n}\n\npath \"secret/data/foo\" {\n  capabilities = [\"read\"]\n}\n"}' \
+		http://127.0.0.1:8200/v1/sys/policies/acl/my-policy
+	```
++ enable KV v2 (since policy expects that path)
+	```shell
+	$ curl \
+		--header "X-Vault-Token: $VAULT_TOKEN" \
+		--request POST \
+		--data '{ "type":"kv-v2" }' \
+		http://127.0.0.1:8200/v1/sys/mounts/secret
+	```
++ associate AppRole tokens with new policy
+	```shell
+	$ curl \
+		--header "X-Vault-Token: $VAULT_TOKEN" \
+		--request POST \
+		--data '{"policies": ["my-policy"]}' \
+		http://127.0.0.1:8200/v1/auth/approle/role/my-role
+	```
++ get RoleID and SecretID
+	```shell
+	$ curl \
+		--header "X-Vault-Token: $VAULT_TOKEN" \
+		http://127.0.0.1:8200/v1/auth/approle/role/my-role/role-id | jq -r ".data"
+	$ curl \
+		--header "X-Vault-Token: $VAULT_TOKEN" \
+		--request POST \
+		http://127.0.0.1:8200/v1/auth/approle/role/my-role/secret-id | jq -r ".data"
+	```
++ fetch Vault token
+	```shell
+	$ curl \
+		--request POST \
+		--data '{"role_id": "3c301960-8a02-d776-f025-c3443d513a18", "secret_id": "22d1e0d6-a70b-f91f-f918-a0ee8902666b"}' \
+		http://127.0.0.1:8200/v1/auth/approle/login | jq -r ".auth"
+	```
 
 # Enterprise
 
