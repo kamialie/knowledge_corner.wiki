@@ -1,29 +1,29 @@
-`AWS Outposts` - Amazon installs fully operational mini region inside customer's
-building.
-
 `API Gateway` - fully managed API management service; provides monitoring and
 metrics on API calls; supports both `VPC` and on-premise private applications.
 
-`Global Accelerator` - networking service that sends your user's traffic
-through AWS's global network infrastructure, improving network performance by
-60%. Utilizes `Edge locations` and uses IP based resolution instead of DNS.
-Overall similar to `CloudFront`, thus, uses cases are:
-+ non-HTTP protocol
-+ static IP is required
-+ instance failover (best fail-tolerance)
+An instance exists in one availability zones and can not be moved.
 
-`Elastic IP` has associated costs, if it is not attached to a resource.
+Redundancy is achived by having instances in multiple subnets in different
+zones.
 
-+ [Virtual Private Cloud](#virtual-private-Cloud)
+# Contents
+
++ [VPC](#virtual-private-Cloud)
 	+ [Monitoring](#monitoring)
-+ [Security group and ACL](#security-group-and-acl)
-+ [Elastic Load Balancing](#elastic-load-balancing)
-+ [CloudFrount](#cloudfront)
-+ [Route 53](#route-53)
+	+ [Security group and ACL](#security-group-and-acl)
++ [VPN](#vpn)
++ [ELB](#elastic-load-balancing)
++ [Routing and connection](#routing-and-connection)
+	+ [EIP](#elastic-ip)
+	+ [ACM](#amazon-certificate-manager)
+	+ [Route 53](#route-53)
++ [Other services](#other-services)
+	+ [CloudFrount](#cloudfront)
+
 
 # Virtual Private Cloud
 
-[Virtual Private Cloud](https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html)
+[What is Amazon VPC](https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html).
 
 AWS default `VPC`s has /16 (65536 hosts) subnet mask. Default subnets have /20
 (4096 hosts) mask. `VPC` can span multiple availability zones, but subnet is
@@ -45,8 +45,6 @@ All traffic in the VPC traverses a route table (implied router). AWS sets the
 first IP address in a subnet to the route table. Multiple subnets can use a
 signle route table.
 
-When creating a VPC, by default AWS creates a security group for that VPC.
-
 Every subnet must be associated with a route table (only one); route table can
 have multiple subnets associated with it. Every subnet must be associated with
 an `ACL` (only one), if not, it is associated with default `ACL`. `ACL` can have
@@ -56,13 +54,13 @@ multiple subnets associated with it.
 inside VPC.
 
 `VPC peering` is enabling resources (instance-to-instance) from one VPC to
-communicate with another VPC.  Possible between accounts too. Must not have
+communicate with another VPC. Possible between accounts too. Must not have
 overlapping IP ranges. Inter-region peering does not support IPv6. An instance
 in one VPC can't use the Internet gateway, NAT gateway, virtual private gateway
 and other peering in another VPC.
 
-`Direct Connect` - private dedicated fiber connection from customer data
-center to AWS (physical connection).
+Availability zones have names and IDs. ID uniquely identifies an availability
+zone, while names can differ between accounts.
 
 `VPN` - creates an encrypted tunnel into `VPC`. Can be used to connect data
 center or individual machines.
@@ -79,6 +77,23 @@ be created by the user and attached or detached from EC2. Each instance has a
 default _primary network interface_, which can not be detached. One instance can
 have multiple ENIs. Security groups are actually attached to ENI. Is a single
 AZ resource, as well as EC2 and subnet.
+
+VPC connections
++ internet gateway
++ VPN
++ direct connect
++ transit gateway - connects 2 VPCs or on-prem network
+
+```shell
+# Query info on subnet given its CIDR block
+$ aws ec2 describe-subnets --filters Name=cidr-block,Values="10.0.11.0/24"
+
+# Create VPC
+$ aws ec2 create-vpc --cidr-block <cidr_block>
+
+# Create subet
+$ aws ec2 create-subnet --vpc-id <vpc_id> --cidr-block <cidr_block> --availability-zone <availability_zone>
+```
 
 ## Monitoring
 
@@ -99,8 +114,9 @@ Destination:
 + CloudWatch log group
 + S3 bucket
 
+## Security group and ACL
 
-# Security group and ACL
+AWS creates default security group for new VPC.
 
 [Security group](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_SecurityGroups.html)
 allows all outbound and denies all inbound traffic by default. Works at the
@@ -128,9 +144,35 @@ inbound rules.
 It is recommended to use `SG`s for white-listing traffic and `ACL`s for
 blacklisting traffic.
 
+# VPN
+
+Encrypted IPsec connection over internet.
+
+Can be implemented as Virtual private gateway or Transit gateway.
+
+Virtual private gateway establishes a VPN tunnel with only one VPC and doesn't
+scale well.
+
+Transit gateway can connect VPCs and on-prem networks - supports `Direct
+Connect`. Can also connect multiple VPCs together. Terminates VPN connection -
+there is no need for Virtual private gateway and can be directly connected to
+subnets. Transit gateway route table control traffic flow (can block traffic as
+well). Supports multicast. Doesn't incur charges when there are no
+attachements.
+
+```shell
+# Create a Transit Gateway
+$ aws ec2 create-transit-gateway
+
+# Attach Transit Gateway
+$ aws ec2 create-transit-gateway-vpc-attachment --transit-gateway-id <transit_gateway_id> --vpc-id <vpc_id> --subnet-ids <subnet_id>
+```
+
+## Transit gateway
+
 # Elastic Load Balancing
 
-Operates on a regional level.
+Operates on a regional level. Uses round-robin load balancing by default.
 
 Provides:
 + spread load
@@ -172,15 +214,98 @@ NAT gateway must be launched in public subnet (to have internet access) and have
 an elastic IP (can be selected at launch time). Then update route table of
 private subnet to direct traffic to NAT gateway.
 
-# CloudFront
+# Routing and connection
 
-Content Delivery Network (CDN) service. Caches data closer to customers (in
-`Edge location` facilities). Edge locations also run `Route 53` (DNS service).
+`Direct Connect` established dedicated access to AWS bypassing the internet.
+Has 2 options:
++ dedicated - physical connection that terminates at `Direct Connect` location
++ hosted - "Last-mile" connection is provided by a `Direct Connect` partner
 
-# Route 53
+
+`Global Accelerator` - networking service that sends your user's traffic
+through AWS's global network infrastructure, improving network performance by
+60%. Utilizes `Edge locations` and uses IP based resolution instead of DNS.
+Provides 2 anycast IPv4 addresses that aren't tied to any AWS region.
+Connection to Global accelerator then can be forwarded to resource in any AWS
+region. Overall similar to `CloudFront`, thus, uses cases are:
++ non-HTTP protocol
++ static IP is required
++ instance failover (best fail-tolerance)
+
+## Elastic IP
+
+EIP is allocated per account and can be kept as long as it is needed. Bound to
+ENI (which is connected to an instance) and can be moved to another ENI.
+
+When EIP is assigned to an instance, its already existing public address gets
+replaced. Incures charge when not associated with running instance.
+
+| Amazon owned	| Customer owned	|
+|---------------|-------------------|
+| Bound to AWS region (can not be moved)	| Customer brings in address (BYOIP) |
+| AWS picks an address	| Customer picks any address	|
+
+```shell
+# List existing addresses
+$ aws ec2 describe-addresses
+# Create EIP
+# Outputs AllocationID among other info
+$ aws ec2 allocate-address
+
+# Release EIP
+# No output implies success
+$ aws ec2 releaes-address --allocation-id <allocation_id>
+
+# Associate with ec2
+$ aws ec2 associate-address --instance-id <instance_id> --allocation-id <allocation_id>
+```
+
+## Amazon Certificate Manager
+
+ACM issues TLS certificates to use with AWS services. Before issuing the
+certificate, user must verify that it owns the DNS records for the domain.
+Certificates are region specific.
+
+Register a domain in Route53, double check hosted zones. Then go to ACM and
+request a certificate. For domain names a good practice is to enter full domain
+`example.com` and a wildcard `*.example.com` - to be able to include
+`www.example.com` and custom subdomain as well. Chose DNS validation as it is
+more reliable option. Once request is made it is pending validation and expects
+a custom CNAME entry to be present. Route53 can automatically create it.
+
+## Route 53
 
 Functions:
 + domain registration
 + domain name system
 + health check for wep app
 + auto naming of service discovery
+
+Active-active redundancy means in normal circumstances both replicas handle
+requests. Weighted resource records are used to distribute traffic between
+multiple sets based on record's weight.
+
+Active-passive (active-standby) redundancy means secondary replica does not
+serve any user requests unless first (primary) one fails. Pilot light and warm
+standby are possible architectures that implement active-passive redundancy.
+
+Create a record set:
+1. Route53 -> Hosted zones -> Select hosted zone -> Create record
+2. Select alias and choose the desired service (Load Balancer might take some
+   time to pop up)
+3. Redundancy strategy, select routing policy
+	+ Weighted (active-active) - assign weight for each record
+	+ Failover (active-passise) - assign primary and secondary records
+
+Route53 health checks can be assign directly to endpoints (EC2) when no load
+balancer is used to ensure that given instance is healthy.
+
+# Other services
+
+`AWS Outposts` - Amazon installs fully operational mini region inside customer's
+building.
+
+## CloudFront
+
+Content Delivery Network (CDN) service. Caches data closer to customers (in
+`Edge location` facilities). Edge locations also run `Route 53` (DNS service).
