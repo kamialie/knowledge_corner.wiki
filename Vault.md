@@ -231,7 +231,7 @@ returns a new token, but does not invalidate the original token.
 
 Policies are attached to token, which control what token owner is allowed to do.
 Tokens also include creation time, renewal time, and more, which is included in
-audit logs. By default, child token inherits the policies from its parent.
+audit logs. By default, child token inherits policies from its parent.
 
 Tokens created by the current token become its children. When parent token is
 revoked all of its children and hierarchy is revoked alongside all leases.
@@ -346,8 +346,8 @@ implicitly through configuration.
 
 Periodic tokens have a TTL (validity period), but no max TTL. At renewal time
 TTL is set again to configured value at issue time (`-increment` parameter is
-ignored if passed). As long as renewal is within TTL, token will never expire
-(the only way to have unlimited time, except root tokens).
+ignored). As long as renewal is within TTL, token will never expire (the only
+way to have unlimited time, except root tokens).
 
 Can be created:
 + by having sudo capability or a root token with the `auth/token/create`
@@ -517,7 +517,7 @@ determine which policy is used - either exact match or longest-prefix glob
 match. Can be associated with single user or group of users (if auth method
 supports it).
 
-Policies can be assigned directly to token, to an entity through identity
+Policies can be assigned directly to a token, to an entity through identity
 secrets engine or applied through auth method.
 
 ### Built-in policies
@@ -525,24 +525,23 @@ secrets engine or applied through auth method.
 Built-in policies can not be removed.
 
 `root` policy grands sudo access to all paths (including sys), but can't access
-cubbyhole; can't be deleted or modified
+cubbyhole. Can't be modified.
 
-`default` is attached to all tokens by default (unless explicitly excluded); can
-be modified; defines a common set of capabilities that enable a token the
-ability to reflect and manage itself
+`default` policy is attached to all tokens by default (unless explicitly
+excluded). Can be modified. Defines a common set of capabilities that enable a
+token the ability to reflect and manage itself.
 
 ---
 
 ### Syntax
 
 Policies define _capabilities_ on a path (API verb in parenthesis):
-+ create (POST/PUT) - allow to both create, if didn't exist before, or update
-  an existing one
++ create (POST/PUT) - create, if didn't exist before, or update an existing one
 + read (GET)
-+ update (POST/PUT) - allow changing data; in most parts also implicitly
-  includes the ability to create the initial value
++ update (POST/PUT) - changing data; in most parts also implicitly includes the
+  ability to create the initial value
 + delete (DELETE)
-+ list (LIST) - allow listing (not all backends support it)
++ list (LIST) - listing (not all backends support it)
 + sudo - grand access to _root protected_ paths, typically administrative
   access to Vault's component or secrets engine; tokens can not interact with
   these paths unless they have a `sudo` capability in addition to other
@@ -571,9 +570,8 @@ Required settings:
 + `path` can be an exact match or glob pattern, `*`, (Vault will perform prefix
   match, thus, it is only supported as the last character of the path); path
   segment match, `+`, can be used to denote any number of characters bounded
-  within a single path segment;
-+ `capabilities` are specified as list of strings; matching API verbs are in
-  parenthesis
+  within a single path segment
++ `capabilities` are specified as a list of strings
 
 ```hcl
 path "secret/foo" {
@@ -605,7 +603,7 @@ results with parameter globing due to engine implementation):
   + empty list value allows any values for the given parameter
   + populated list allows only specified values
   + `*` parameter set to empty list allows all parameters to be modified; can
-	be combined with populater list on a parameter to restrict particular
+	be combined with populated list on a parameter to restrict particular
 	parameter, while allowing modification of any other parameter
 + `denied_parameters` - blacklist of parameters and values; takes precedence
   over `allowed_parameters`; same options as in `allowed_parameters`;
@@ -846,7 +844,7 @@ Client-side caching of responses containing newly created tokens or leased
 secrets generated off of these newly created tokens. Works with `Auto-Auth` to
 skip authentication. Also renews and revokes secrets and tokens.
 
-Agent automatically evicts cache based on requests types and response codes,
+Agent automatically evicts cache based on request types and response codes,
 but it can also be triggered manually via `/agent/v1/cache-clear` endpoint.
 
 ```shell
@@ -1092,10 +1090,10 @@ $ vault kv put -cas=1 secret/<path> key=value
 Acts as a special "locker" for secrets. Used for [response wrapping](#response-wrapping).
 Namespaced under particular token.
 
-Enabled by default at `cubbyhole` path. Can not be disabled or removed.  All
+Enabled by default at `cubbyhole` path. Can not be disabled or removed. All
 tokens can read and write to cubbyhole by `default` policy.
 
-Can be used as a private storage - only original token that created secret can
+Can be used as a private storage - only wrapping token that created secret can
 access it (root token can not access it either). If that token expires or is
 revoked, all secrets are revoked as well.
 ```shell
@@ -1220,7 +1218,7 @@ Create named cryptographic key. Either submit data as an argument or use `-f`
 flag to let Vault do it itself (same applies for _rotate_ operation).
 
 Each key is actually a map of keys, where key is a version. New version is
-created by rotating a key. Future encryptions requests will use new key, old
+created by rotating a key. Future encryption requests will use new key, old
 data can still be decrypted by old keys in a keyring. 
 
 Upgrade already-encrypted data to a new key - Vault will decrypt it with
@@ -1229,11 +1227,11 @@ plaintext data.
 
 Encryption key configuration can be changed to specify minimum version allowed
 to be used to encrypt data, decrypt data, if key is allowed to be deleted, etc.
-If data was encrypted with the version of the key, that is no longer available
+If data was encrypted with the version of the key that is no longer available
 (because of configuration and subsequent key rotations), the client should
-rewrap it. Available versions of key are referred as _working set_ (loaded into
-memory). Archived keys are stored in storage. _min_encryption_version_ set to 0
-means any key can be used for encryption.
+rewrap it. Available versions of a key are referred as _working set_ (loaded
+into memory). Archived keys are stored in storage. _min_encryption_version_ set
+to 0 means any key can be used for encryption.
 
 ```shell
 # Create a key
