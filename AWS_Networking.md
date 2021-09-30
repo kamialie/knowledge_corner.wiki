@@ -1,11 +1,3 @@
-`API Gateway` - fully managed API management service; provides monitoring and
-metrics on API calls; supports both `VPC` and on-premise private applications.
-
-An instance exists in one availability zones and can not be moved.
-
-Redundancy is achived by having instances in multiple subnets in different
-zones.
-
 # Contents
 
 + [VPC](#virtual-private-Cloud)
@@ -18,8 +10,28 @@ zones.
 	+ [ACM](#amazon-certificate-manager)
 	+ [Route 53](#route-53)
 + [Other services](#other-services)
-	+ [CloudFrount](#cloudfront)
 
+The goal is to minimuze latency and maximize throughput.
+
+VPC endpoint - connect AWS resources outside given VPC directly to this VPC
+using private networks
+
+Local zone - located in a big city and connected to the nearest region. User is
+provided with a subset of services that are available in a normal AZ (EC2, EBS,
+RDS). Client can also use Direct Connect or include Local zone resources in an
+existing VPC.
+
+Reasons to choose different region:
++ laws and regulations
++ user localtion
++ data location
++ cost (different regions may have different costs - good idea to spin up test
+  environment in a less expensive region)
+
+An instance exists in one availability zones and can not be moved.
+
+Redundancy is achived by having instances in multiple subnets in different
+zones.
 
 # Virtual Private Cloud
 
@@ -275,6 +287,14 @@ a custom CNAME entry to be present. Route53 can automatically create it.
 
 ## Route 53
 
+AWS DNS solution. Also provides private DNS.
+
+Able to control traffic flow.
++ latency routing (to the region with lowest latency)
++ geographical routing (to the nearest region)
++ health based routing
++ round robin routing
+
 Functions:
 + domain registration
 + domain name system
@@ -302,10 +322,39 @@ balancer is used to ensure that given instance is healthy.
 
 # Other services
 
-`AWS Outposts` - Amazon installs fully operational mini region inside customer's
-building.
++ [API Gateway](api-gateway)
++ [AWS Outposts](aws-outposts)
++ [CloudFront](cloudfront)
++ [Edge locations](edge-locations)
 
-## CloudFront
+### API Gateway
+Fully managed API management service.
 
-Content Delivery Network (CDN) service. Caches data closer to customers (in
-`Edge location` facilities). Edge locations also run `Route 53` (DNS service).
+Provides monitoring and metrics on API calls; supports both `VPC` and
+on-premise private applications.
+
+---
+
+### AWS Outposts
+
+Fully operational mini region inside customer's building.
+
+---
+
+### CloudFront
+
+Content Delivery Network (CDN) service.
+
+Caches data closer to customers (in `Edge location` facilities). Edge locations
+also run `Route 53` (DNS service).
+
+---
+
+### Edge locations
+
+Global network of servers outside of regions used to support content delivery
+(AWS CloudFront). Traditionally support static content delivery, but now also
+dynamic content with intelligent caching. It is also possible to restrict
+delivery of content to certain areas.
+
+Lambda at edge.
