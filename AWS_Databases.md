@@ -1,10 +1,10 @@
 # Content
 
 + [RDS](#relational-database-service)
-+ [Dynamo Database](#dynamo-database)
++ [DynamoDB](#dynamo-database)
 + [Redshift](#redshift)
 + [Database Migration Service](#database-migration-service)
-+ [Other services](#other services)
++ [Other services](#other-services)
 
 EC2 installation can be used if client needs control over environment or if
 particular solution isn't certified in AWS yet or if other tools are being
@@ -12,8 +12,16 @@ used.
 
 # Relational Database Service
 
-Default choice in most cases. Supports complex queries. Provides consistent
-transactions.
+AWS supports MySQL, PostgreSQL, MariaDB, Oracle Database, Microsoft SQL
+Server, and Aurora. Provides automated patching, backups, redundancy, failover,
+and disaster recovery. Launches into VPC and supports deployments across
+multiple AZs. Provides general purpose SSD and IOPS SSD options for volume.
+
+`Aurora` - most managed relational database option (compatible with MySQL and
+PostgreSQL). Provides data replication (6 locations), up to 15 read replicas,
+continuous backup to `S3`, point-in-time recovery (from a specific period).
+
+`RDBMS` (Relational Database Management System)
 
 Some supported databases provide:
 + multi-AZ
@@ -26,24 +34,11 @@ Configuration choices:
 + storage type
 + network setup
 
-`RDBMS` (Relational Database Management System)
-
-AWS supports MySQL, PostgreSQL, MariaDB, Oracle Database, Miscrosoft SQL Server,
-and Aurora.
-
-`RDS` - database service that offers automated patching, backups, redundancy,
-failover, and disaster recovery. Launches into VPC and supports deployments
-across multiple AZs. Provides general purpose SSD and IOPS SSD options for
-volume.
-
-`Aurora` - most managed relational database option (compatible with MySQL and
-PostgreSQL); offers data replication (6 locations), up to 15 read replicas,
-continuous backup to `S3`, point-in-time recovery (from a specific period).
-
 # Dynamo Database
 
-`DynamoDB` is a non-relational, NoSQL database; serverless, automatically
-scalable.
+Non-relational, NoSQL database.
+
+Serverless, automatically scalable.
 
 Distinctive features:
 + flexible structure
@@ -69,13 +64,15 @@ Configuration choices:
 
 # Redshift
 
-Data warehousing service that can be used for data analytics (historical
-analysis as opposed to operational analysis). Can collect data from many
-sources and understand relationships and trends in the data.
+Data warehousing service.
+
+Can be used for data analytics (historical analysis as opposed to operational
+analysis). Collect data from many sources and understand relationships and
+trends in the data.
 
 `Redshift Spectrum` - enable querying of exabytes of data in `S3`.
 
-Provides large scale analytics and queries across warehouse or data lake in S3.
+Provides large scale analytics and queries across warehouse or data lake in `S3`.
 Can scale up to petabytes.
 
 Available node types (can be changes afterwards):
@@ -97,15 +94,15 @@ database replication.
 # Other services
 
 Database solutions:
-+ DocumentDB
-+ Neptune
-+ QLDB
-+ Managed Blockchain
-+ SimpleDB
++ [DocumentDB](#documentdb)
++ [Neptune](#neptune)
++ [QLDB](#quantum-ledger-database)
++ [Managed Blockchain](#managed-blockchain)
++ [SimpleDB](#simpledb)
 
-Database accelaration solutions:
-+ ElastiCache
-+ DAX
+Database acceleration solutions:
++ [ElastiCache](#elasticache)
++ [DAX](#dynamodb-accelerator)
 
 ### DocumentDB
 

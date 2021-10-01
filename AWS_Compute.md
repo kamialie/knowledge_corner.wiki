@@ -19,7 +19,7 @@ Virtual machine manager.
 `AMI` (Amazon Machine Image) - OS image that serves as a base to VM instance.
 The basic and free of charge is Amazon Linux AMI(outdated).
 
-`EC2`'s general resource configuration consists of choicing vCPUs, memory,
+`EC2`'s general resource configuration consists of choosing vCPUs, memory,
 storage, and network. There are also extra options, such as GPU, FPGA, and
 burstable - when unused capacity is banked for possible excess workload in the
 future (to get more processing power than the current option provides).
@@ -105,7 +105,7 @@ $ aws ec2 run-instances --subnet-id <subnet_id> --image-id <ami> --instance-type
 $ aws ec2 terminate-instances --instance-ids <instance_id>
 ```
 
-Metadata is accessible inside an instance in the following url(can also append
+Metadata is accessible inside an instance in the following URL(can also append
 individual tag to access the value):
 ```shell
 $ curl http://169.254.169.254/latest/meta-data/
@@ -133,12 +133,12 @@ Use cases:
 
 ### LightSail
 
-preconfigured OSs, web apps, and development stacks. Popular choices are
+Preconfigured OSs, web apps, and development stacks. Popular choices are
 Wordpress, Windows OS, Ubuntu, Node.js.
 
 ### Elastic Container Service
 
 Use cases:
 + long running apps
-+ batch processsing
++ batch processing
 + microservices
