@@ -1,32 +1,28 @@
+[Compute services](https://docs.aws.amazon.com/whitepapers/latest/aws-overview/compute-services.html)
+
 # Content
 
-+ [EC2](#ec2)
-+ [Elastic Beanstalk](#elastic-beanstalk)
-+ [ECS](#elastic-container-service)
++ [EC2](#elastic-compute-cloud)
 + [Elastic Beanstalk](#elastic-beanstalk)
 + [Lambda](#lambda)
 + [Other services](#other-services)
-
-[Compute services](https://docs.aws.amazon.com/whitepapers/latest/aws-overview/compute-services.html)
 
 # Elastic Compute Cloud
 
 Virtual machine manager.
 
++ [pricing models](#pricing-models)
++ [auto scaling](#auto-scaling-group)
++ [CloudWatch agent](#cloudwatch-agent)
++ [CLI](#ec2-cli)
+
 `AMI` (Amazon Machine Image) - OS image that serves as a base to VM instance.
 The basic and free of charge is Amazon Linux AMI(outdated).
 
-General resources:
-+ vCPUs
-+ memory
-+ storage
-+ network
-
-Extra options:
-+ burstable - unused capacity is banked for possible excess workload in the
-  future (to get more processing power than the current option provides)
-+ GPU
-+ FPGA
+`EC2`'s general resource configuration consists of choicing vCPUs, memory,
+storage, and network. There are also extra options, such as GPU, FPGA, and
+burstable - when unused capacity is banked for possible excess workload in the
+future (to get more processing power than the current option provides).
 
 [Instance types](https://aws.amazon.com/ec2/instance-types/):
 + general purpose
@@ -36,12 +32,9 @@ Extra options:
 + storage optimized
 
 Root device (storage) types:
-+ Instance store - hard disk on host (lost if VM is shut down)
++ Instance store - hard disk on host; all data is lost, if VM is stopped or
+  terminated
 + `EBS` - network drive
-
-`EC2` instance with `instance store volumes` loses all data when it is stopped
-or terminated (as `instance store volumes` are physically attached to the host
-of the VM).
 
 Tenancy option:
 + dedicated
@@ -50,25 +43,15 @@ Tenancy option:
 	+ dedicated host - you get physical host
 + multi-tenant
 
-`Elastic IP` - static IP that can be attached to any vm (don't pay if attached
-to a running instance??)
-
 Termination protection - toggle in `Actions->Instance settings->Change
  Termination Protection` that disables the confirmation button on termination
 command (extra layer, bla-bla).
 
-Metadata is accessible inside an instance in the following url(can also append
-individual tag to access the value):
-```shell
-$ curl http://169.254.169.254/latest/meta-data/
-```
+To enable access to other AWS resources, attach roles with corresponding
+permissions (`Actions->Instance settings->Attach/Replace IAM Role`) to VM.
 
-To enable access to other aws resources attach roles with corresponding
-permissions (`Actions->Instance settings->Attach/Replace IAM Role`)
+### Pricing models
 
-### Pricing
-
-Rricing models:
 | Option		| Description	|
 |:--------------|---------------|
 | on demand		| pay as you go, no payment for stopped or terminated instances	|
@@ -97,8 +80,8 @@ Auto scaling types:
 
 ### CloudWatch agent
 
-`CloudWatch` provides some default metrics for monitoring `EC2`, but setting up
-an agent on an instance adds more metrics.
+`CloudWatch` provides some default metrics for monitoring `EC2`, but agent
+provides even more metrics.
 
 + [quick start](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/QuickStartEC2Instance.html)
 + [installation](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/install-CloudWatch-Agent-on-EC2-Instance.html)
@@ -111,7 +94,7 @@ $ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch
 
 ---
 
-### CLI
+### EC2 CLI
 
 ```shell
 # Launch ec2
@@ -122,19 +105,18 @@ $ aws ec2 run-instances --subnet-id <subnet_id> --image-id <ami> --instance-type
 $ aws ec2 terminate-instances --instance-ids <instance_id>
 ```
 
+Metadata is accessible inside an instance in the following url(can also append
+individual tag to access the value):
+```shell
+$ curl http://169.254.169.254/latest/meta-data/
+```
+
 # Elastic Beanstalk
 
 Platform for scaling and deploying web apps and services; given code and
-configuration settings the service deploys the resources necessary to perform:
+configuration settings, `Beanstalk` deploys the resources necessary to perform:
 capacity adjustment, load balancing, automatic scaling, app health monitoring
 (free); `EC2` customization is available.
-
-# Elastic Container Service
-
-Use cases:
-+ long running apps
-+ batch processsing
-+ microservices
 
 # Lambda
 
@@ -147,8 +129,16 @@ Use cases:
 # Other services
 
 + [LightSail](#lightsail)
++ [ECS](#elastic-container-service)
 
 ### LightSail
 
-preconfigured OSs, web apps, and development stacks. Popular
-choices are Wordpress, Windows OS, Ubuntu, Node.js.
+preconfigured OSs, web apps, and development stacks. Popular choices are
+Wordpress, Windows OS, Ubuntu, Node.js.
+
+### Elastic Container Service
+
+Use cases:
++ long running apps
++ batch processsing
++ microservices
