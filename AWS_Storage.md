@@ -1,21 +1,34 @@
-# Content
-
-+ [Elastic Block Store](#elastic-block-store)
-+ [Elastic File System](#elastic-file-system)
-+ [Simple Storage Service](#simple-storage-service)
-+ [Other services](#other-services)
-
 Kerberos is a network authentication protocol that uses secret-key cryptography
 to provide authentication of credentials sent over the network.
 
+# Content
+
++ [EBS](#elastic-block-store)
++ [EFS](#elastic-file-system)
++ [S3](#simple-storage-service)
+	+ [Storage classes](#storage-classes)
+	+ [Glacier](#glacier)
+	+ [Access permissions](#access-permissions)
+	+ [Versioning](#versioning)
+	+ [Lifecycle](#lifecycle)
+	+ [Buckets management](#buckets-management)
+	+ [Monitoring](#monitoring)
+	+ [Costs](#costs)
++ [Other services](#other-services)
+
 # Elastic Block Store
 
-[EBS](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ebs-volumes.html)
+High performace block storage.
+
+[EBS volumes](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ebs-volumes.html)
 are virtual hard drives (block-level storage volumes) that can be attached
-to `EC2`. Objects are stored in small blocks, thus, changes are applied only to
-a changed block, and no full re-upload is needed, as in object storage. Multiple
-`EBS`s can be attached to one instance. `EBS` volume is an AZ level resource,
-thus, `EC2` must be in the same AZ to be able to attach to it. Does not
+to `EC2`s. Objects are stored in small blocks, thus, changes are applied only
+to a changed block, and no full re-upload is needed, as in object storage.
+Multiple `EBS`s can be attached to one instance. `EBS` volume is an AZ level
+resource, thus, `EC2` must be in the same AZ to be able to attach it. Volume
+grows and shrinks based on amount of data stored.
+
+Does not
 automatically scale. Automatically replicated within its AZ. Can scale to
 support petabytes of data.
 
@@ -34,36 +47,33 @@ As of early 2020 can be connected to up to 16 EC2s. Some restrictions apply:
 + EC2 must be in the same AZ
 + instances must be based on nitro system instance types
 
-Repliaced in multiple AZs in a region.
+Replicated in multiple AZs in a region.
 
 Storage types:
 + SSD (IOPS optimized)
-	+ provisioned (highest performace)
+	+ provisioned (highest performance)
 	+ general purpose 
 + HDD (throughput optimized)
 	+ cold HDD storage (less frequently accessed data)
 	+ throughput optimized data (frequently accessed data)
 
-Elastic volumes - grows and shrinks based on amount of data stored.
-
 # Elastic File System
+
+Fully managed NFS file system, designed for Linux workloads (regional resource).
 
 [How it works](https://docs.aws.amazon.com/efs/latest/ug/how-it-works.html)
 
-Fully managed NFS file system, designed for Linux workloads (regional resource).
-Multiple instances can access (read/write) `EFS` at the same time. Automatically
-scales up or down. Provides configurable lifecycle data rules.
+Provides shared access to data - multiple instances can access (read/write)
+`EFS` at the same time. Automatically scales up or down. Provides configurable
+lifecycle data rules. Can be accessed through `Direct Connect` as well. Data is
+stored across multiple AZs within a region. Payment is based on the amount of
+data stored (elastic). 
+
+`FSx` - fully managed native Windows file system.
 
 Storage classes:
 + standard
 + infrequent access
-
-Can be accessed through `Direct Connect` as well.
-
-`FSx` - fully managed native Windows file system.
-
-Provides shared access to data. Payment is based on the amount of data stored
-(elastic). Data is stored across multiple AZs within a region.
 
 Performance options:
 + general purpose
@@ -73,39 +83,42 @@ Throughput options:
 + bursting - manages spikes
 + provisioned - consistent high throughput
 
-Soon to come - storage classes and lifecycle management.
-
 # Simple Storage Service
 
-+ shared access
-+ low latency
-+ high throughput
-+ high availability
-+ data durability
+General purpose object storage.
+
+Each object consists of data and metadata (can add custom metadata at the time
+object is stored). Also each object has a unique key that identifies it within
+a bucket. By default all buckets are private. Available in a single region,
+chosen at the time of creation. The name must be unique throughout Amazon.
+Offers eventual consistency for overwrite __PUTS__ (updated) and __DELETES__.
+
+Use cases:
++ infrastructure hosting video, photo, music
++ data backup and storage for other services (`EBS` snapshots, `AMI` templates);
+  `EBS` snapshots are saved to `S3` by default
++ host web site static content
++ app installers that clients can download
+
+Data in transit is automatically encrypted (TLS).
+
+Data at rest encryption can be performed by AWS or client (client encrypts data
+before sending to `S3` - managed tools being used). AWS encryption can be set
+on a particular object or while bucket. `S3` can leverage Amazon S3-managed
+keys (SSE-S3) or AWS KMS-managed (SSE-KMS) keys to encrypt objects. KMS-managed
+keys offers fine-grained access control and management of the key. Objects that
+existed before bucket encryption was enabled will not be encrypted (because AWS
+encrypts data before sending it to `S3`) - pre-existing objects would need to
+be encrypted individually. If cross-region replication is enabled and source
+bucket is encrypted using SSE-S3 or SSE-KMS, the replica bucket will use the
+same encryption (if source has no encryption, replica can still enable its
+own).
 
 Features:
 + encryption
 + access management
 + lifecycle management
 + query-in-place
-
-`S3` is an object storage. Each object consists of data and metadata (can add
-custom metadata at the time object is stored). Also each object has a unique key
-that identifies it within a bucket. By default all `S3` are private. 
-
-Bucket (`S3`) policy can be used to fine grand access to objects inside.
-
-Use cases:
-+ infrastructure hosting video, photo, music
-+ data backup and storage for other services (`EBS` snapshots, `AMI` templates);
-`EBS` snapshots are saved to `S3` by default
-+ host web site static content
-+ app installers that clients can download
-
-`S3` only offers eventual consistency for overwrite PUTS (updated) and DELETES.
-
-S3 bucket is available in a single region, chosen at the time of creation. The
-name must be unique throughout Amazon.
 
 `S3 Transfer Acceleration` enables fast, easy and secure file transfers over
 long distances. Uses `CloudFront` - first, data arrives to edge location, then
@@ -114,54 +127,46 @@ owner can enable transfer acceleration on the bucket; the name of the bucket
 must be DNS compliant and do not contain periods. As soon as it is enabled,
 clients can use accelerate endpoint - `<bucker_name>.s3-accelerate.amazonaws.com`.
 
-Data in transit is automatically encrypted (SSL/TLS).
-
-Data at rest encryption:
-+ server-side - by AWS to encrypt data before saving it in S3; default
-encryption can be set on a bucket, Amazon S3-managed keys (SSE-S3) or AWS
-KMS-managed (SSE-KMS) keys can be used to encrypt objects; objects that existed
-before encryption was enabled, will not be encrypted; if cross-region
-replication is enabled and source bucket is encrypted using SSE-S3 or SSE-KMS,
-the replica bucket will use the same encryption (if source has no encryption,
-replica can still enable its own)
-+ client-side - encrypt data before sending to S3 (client manages the tools
-used)
-
-`S3` bucket policy specifies allowed actions for principles on a bucket level.
-ACLs can grant access on bucket or object level. Least privileged access is
-granted in the event of conflicts. Disable permissions that block public ACL or
-policy adding to grant public access policy or ACL.
-
 ### Storage classes
 
 [Docs](https://aws.amazon.com/s3/storage-classes/)
 
 + frequently accessed objects
-	+ `Standard` (default) - frequently accessed data, stored in a minimum of 3
-	  AZs
-	+ `Reduced redundancy` - non-critical, reproducible data (not recommended,
-	  legacy)
+	+ __Standard__ (default) - frequently accessed data, stored in a minimum of
+	  3 AZs
+	+ __Reduced redundancy__ - non-critical, reproducible data (not
+	  recommended, legacy option)
 + infrequently accessed objects
-	+ `Standard-Infrequent Access`, `Standard-IA` - same as `Standard`, but
+	+ __Standard-Infrequent Access__, `Standard-IA` - same as `Standard`, but
 	  lower storage price and higher retriaval price (3 AZs)
-	+ `One Zone-Infrequent Access`, `One Zone-IA` - only one AZ, less expensive
-	+ `Glacier` - archiving data, long-term backup
-	+ `Glacier Deep Archive` - the least expensive, even longer retrieval time
+	+ __One Zone-Infrequent Access__, `One Zone-IA` - only one AZ, less
+	  expensive
+	+ __Glacier__ - archiving data, long-term backup
+	+ __Glacier Deep Archive__ - the least expensive, even longer retrieval time
 	  that `Glacier`
-+ `Intelligent-Tiering` - Amazon automatically optimizes frequently and
-infrequently accessed objects based on access patterns (moves between `Standard`
-and `Standard-IA`, upon activation can then move to archive and deep archive
-tiers)
++ __Intelligent-Tiering__ - AWS automatically optimizes frequently and
+  infrequently accessed objects based on access patterns (moves between
+  __Standard__ and __Standard-IA__, upon activation can then move to archive
+  and deep archive tiers)
+
+Data retrieval options:
++ expedited (in a matter of minutes) for a premium price
++ standard (1-5 hours)
++ bulk () - even cheaper than standard
+
+---
+
+### Glacier
 
 `S3 Glacier` stores archives (base unit of `Glacier`) in vaults (containers).
-Vault can be created in AWS Console and need name and region to be specified
-(name must be unique within a region). However, files can not be uploaded or
-downloaded through Console, and must be done programmatically (CLI, SDK...) or
-by life-cycle rules. To upload data, first, archive is created in a vault, then
-data is uploaded to this archive (last step is to complete the upload). One
-`Glacier` bucket can have multiple vaults, each vault can have multiple
-archives. Archive gets an auto-generated ID and can also get optional description
-at the upload time. Retrieval is done through request.
+Vault can be created in AWS Console and requires name and region to be
+specified (name must be unique within a region). However, files can not be
+uploaded or downloaded through Console, and must be done programmatically (CLI,
+SDK...) or by life-cycle rules. To upload data, first, archive is created in a
+vault, then data is uploaded to this archive (last step is to complete the
+upload). One `Glacier` bucket can have multiple vaults, each vault can have
+multiple archives. Archive gets an auto-generated ID and can also get optional
+description at the upload time. Retrieval is done through request.
 
 Minimum storage duration:
 + `Glacier` 90 days
@@ -180,12 +185,24 @@ request, wait for completion notification, download data):
 Data stored in Glacier is immutable. Query is possible across the data without
 retrieval.
 
-Data retrieval options:
-+ expedited (in a matter of minutes) for a premuim price
-+ standard (1-5 hours)
-+ bulk () - even cheaper than standard
-
 Glacier Deep Archive
+
+---
+
+### Access permissions
+
+Folder is also an object in `S3`, thus, requires same permissions as normal
+objects.
+
+Bucket (and objects inside) permissions can be granted by identity (IAM)
+policy, bucket policy or ACLs. Bucket policy specifies allowed actions for
+principles on a bucket level. ACLs can be specified on bucket or object level.
+Least privileged access is granted in the event of conflicts. 
+
+Grand anonymous access to bucket object:
++ grand read permissions to everyone using object's ACL
++ add bucket policy statement granting everyone `GetObject` permission against
+  the object
 
 ---
 
@@ -210,7 +227,7 @@ Lifecycle configuration rules can transition objects to less expensive class,
 archive or delete them.
 
 + transition actions move objects to another class (based on time, based on
-usage is provided only by intelligent-tiering)
+  usage is provided only by intelligent-tiering)
 + expiration actions delete expired objects
 
 ---
@@ -234,7 +251,7 @@ applied to; objects inside bucket do not inherit bucket tags.
 
 `CloudWatch` collected metrics:
 + daily storage metrics for buckets - BucketSizeBytes, NumberOfObjects (free,
-once per day)
+  once per day)
 + request metrics - f.e. GetRequests, PostRequests, AllRequests, etc (not free)
 
 ---
@@ -242,9 +259,9 @@ once per day)
 ### Costs
 
 + storage cost - charged hourly (per GB); `Glacier Deep Archive` is the cheapest
-option
-+ api cost for operation on files - charged per request (read & write); write
-is 10 times more expensive
+  option
++ API cost for operation on files - charged per request (read & write); write
+  is 10 times more expensive
 + data transfer outside AWS region - charged per GB
 
 # Other services
@@ -258,20 +275,20 @@ Provides connection between on-premises storage with AWS storage solutions (on
 premises VM acts as a gate between AWS and corporate users).
 
 + file based - files are stored as objects in `S3` (one-to-one representation),
-asynchronously updated; local latency, local cache
+  asynchronously updated; local latency, local cache
 + volume based - operates with blocks of files, acting as virtual hard disk
-(`EBS` snapshots)
+  (`EBS` snapshots)
 	+ stored volume - complete copy on premises, sending incremental backups to
 	  AWS
 	+ cached volume - recently accessed data on-premises, complete copy on AWS
-+ tape based - Glacier family; enables tape backup processes to store to cloud
-on virtual tapes
++ tape based - `Glacier` family, enables tape backup processes to store to
+  cloud on virtual tapes
 
 ---
 
 ### DataSync
 
-Automated data transfer service
+Automated data transfer service.
 
 Uses agent deployed as a VM in local network. Integrates with `S3`, `EFS`, `FSx
 for Windows File Server`. Uses AWS custom protocol and optimizations. Charges
