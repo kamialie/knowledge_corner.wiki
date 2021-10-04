@@ -7,18 +7,18 @@
 
 # CloudWatch
 
-[Docs](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/WhatIsCloudWatch.html)
+Application and infrastructure monitoring service.
 
-Web service	that enables monitoring and managing various metrics and
-configuring alarms based on metric data (f.e. resource utilization, application
-performance and operational health). Collects logs (from custom application as
-well), metrics, and events from most AWS services.
+[What is CloudWatch](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/WhatIsCloudWatch.html)
+
+Enables monitoring and managing various metrics and configuring alarms based on
+metric data (f.e. resource utilization, application performance and operational
+health). Collects logs (from custom application as well), metrics, and events
+from most AWS services. Both built-in and custom metrics can be monitored in.
+Information can be gather from both AWS and On-prem.
 
 `CloudWatch` alarm uses topics to specify who gets the notification. Topic is
 created in `SNS`.
-
-AWS has built-in and allows custom metrics to be monitored in CloudWatch.
-Information can be gather from both AWS and On-prem.
 
 Targets:
 + resources
@@ -28,7 +28,7 @@ Targets:
 Configuration:
 1. Create a CloudWatch log group (similar to folder, where related logs can be
    placed)
-2. Createa IAM service role for CloudTrail
+2. Create IAM service role for CloudTrail
 	+ grant permission to send logs to CloudWatch logs
 	+ trust policy to allow CloudTrail to assume the role
 
@@ -38,14 +38,14 @@ Aggregates logs from CloudTrail	and non-AWS resource and provides interface to
 view and search logs.
 
 Filter results with JSON specific syntax format. F.e. see all events performed
-on CloudWatch log service - pass the following string to search bar:
+on CloudWatch log service - pass the following string in search bar:
 ```json
 { $.eventSource = logs.amazonaws.com }
 ```
 
 ### Alarm
 
-CloudWatch alarms are based on metric.
+CloudWatch alarms are based on metrics.
 
 Create an alarm for CloudTrail event:
 1. Select Logs -> Log Group Metrics -> IncomingLogEvents metric
@@ -70,15 +70,15 @@ Log S3 bucket object deletion.
 Comprehensive API auditing and monitoring (event tracker and security analysis
 tool).
 
-Logs most actions taken on AWS resource, such as API calls, AWS Console
+Logs most actions taken on AWS resources, such as API calls, AWS Console
 actions, and action by other AWS services. That includes what resources were
 modified and who or what took which action. Automatically enabled when account
-is created. By default saves all activity in the last 90 days - available at
+is created. By default, saves all activity in the last 90 days - available in
 `Event history`. To retain logs, create metric events, trigger alerts and so
 on, create a trail (stores logs in S3 bucket).
 
 Typically takes about 15 minutes to update after an API call. Review, filter,
-and downloading of account activity for past 90 days is free.
+and downloading of account activity for the past 90 days is free.
 
 Logs can be easily searched and filtered using `CloudWatch Logs` or `Athena`.
 Create `Athena` table directly in `CloubTrail Event history` page.
@@ -91,9 +91,9 @@ is an optional feature that automatically detects unusual activities.
 
 ### Event types
 
-Management events include configuration changes to AWS services (creating VPC,
-instances), reading resources (enumerating security groups), logging into
-management console, assuming a role and so on.
+Management events include configuration changes to AWS services (creating
+`VPC`, instances), reading resources (enumerating security groups), logging
+into management console, assuming a role and so on.
 
 Data events include object level access to S3, Lambda function execution.
 Generally high volume events.
