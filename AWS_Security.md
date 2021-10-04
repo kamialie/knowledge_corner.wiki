@@ -1,6 +1,7 @@
 # Content
 
 + [IAM](#identity-and-access-management)
++ [KMS](#key-management-service)
 + [Other services](#other-services)
 
 [Service Control Policies](https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html),
@@ -13,9 +14,14 @@ account).
 `Organizational units` (OU) grouping accounts with similar business or security
 requirements. Policies can be attached to OU.
 
+STS - Security Token Service.
+
 # Identity and Access Management
 
 [Docs](https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html)
+
+Each account has only one root user, which has full access to all AWS
+resources.
 
 | Object	| Description	|
 |:---------:|---------------|
@@ -27,18 +33,18 @@ requirements. Policies can be attached to OU.
 
 ### Policy
 
-Structure:
-+ `Effect` - allow or deny the following action
-+ `Action` - list of service-level action in the `noun:verb` (service:action)
-form s3:ListBucket; `NotAction` explicitly matches any actions except specified
-ones
-+ `Resource` - list of resources within services; `NotResource` parameter works
-as an opposite - allow effect will work on all resources, except listed ones,
-while deny will all services not listed
-+ `Condition` (optional)
-
-`Amazon Resource Name` (ARN) - unique name that every resource has; missing
+`Amazon Resource Name` (ARN) - unique name that every resource has. Missing
 parameters are assumed to be defaults (f.e. arn:aws:ec2:::instance/instance-id)
+
+Structure:
+| Element	| Description	|
+|-----------|---------------|
+| Effect	| allow or deny specified action(s)	|
+| Action	| list of service-level action(s) in the `noun:verb` (service:action) form, f.e. `s3:ListBucket`	|
+| NotAction	| explicitly matches any actions except specified ones	|
+| Resource	| list of resources within services	|
+| NotResource	| allow effect will work on all resources, except listed ones, while deny will affect all services that are not listed	|
+| Condition	| optional, can require MFA, IP range, time, etc	|
 
 Policy types:
 + identity-based
@@ -46,8 +52,8 @@ Policy types:
 + organization service control
 + ACL
 
-Inline policy is directly attached to a resource (modifies resource) and can
-not be reused.
+`Inline policy` is directly attached to a resource (modifies resource) and can
+not be reused. F.e. user, group, S3 bucket.
 
 Managed policy versioning can save up to 5 versions. If maximum is reached, one
 has to be removed explicitly. Newer version becomes the default (can be changed
@@ -85,6 +91,18 @@ Permission boundary is an advance IAM feature that sets a limit on the maximum
 that a user or role can have. Can only be in a form of managed policy.
 Principals final permissions are identified by overlapping of actual policies
 and boundary.
+
+# Key Management Service
+
+Encryption key management.
+
+Key administrators are principals that can make changes to the key, but not use
+it. However, those principals can add permissions to also use the key. Key
+usage permissions selects principals that can encrypt and decrypt data using
+this key. These UI settings actually generate a key (resource) policy.
+
+Principal's IAM policy is not enough to allow it to use a particular key. That
+principal should be listed in key's policy as well.
 
 # Other services
 
