@@ -26,28 +26,13 @@ to `EC2`s. Objects are stored in small blocks, thus, changes are applied only
 to a changed block, and no full re-upload is needed, as in object storage.
 Multiple `EBS`s can be attached to one instance. `EBS` volume is an AZ level
 resource, thus, `EC2` must be in the same AZ to be able to attach it. Volume
-grows and shrinks based on amount of data stored.
-
-Does not
-automatically scale. Automatically replicated within its AZ. Can scale to
-support petabytes of data.
+grows and shrinks based on amount of data stored. Replicated in multiple AZs in
+a region.
 
 AWS allows to take incremental
 [snapshots](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EBSSnapshots.html)
-of the `EBS` volumes that serve as a backup, if `EBS` gets corrupted.
-
-Volume types:
-+ general purpose SSD
-+ provisioned OIPS SSD - high performance, low latency apps
-+ throughput optimized HDD - frequently accessed data
-+ cold HDD - less frequently accessed data
-
-As of early 2020 can be connected to up to 16 EC2s. Some restrictions apply:
-+ can not be a boot volume
-+ EC2 must be in the same AZ
-+ instances must be based on nitro system instance types
-
-Replicated in multiple AZs in a region.
+of the `EBS` volumes that serve as a backup, if `EBS` gets corrupted. Charged
+per GB per month. `EBS fast snapshot restore` is available for extra cost.
 
 Storage types:
 + SSD (IOPS optimized)
@@ -56,6 +41,15 @@ Storage types:
 + HDD (throughput optimized)
 	+ cold HDD storage (less frequently accessed data)
 	+ throughput optimized data (frequently accessed data)
+
+SSD is generally good for transactional workload involving frequent read/write
+operations. HDD is good for streaming workloads that require optimized
+throughput.
+
+As of early 2020 can be connected to up to 16 EC2s. Some restrictions apply:
++ can not be a boot volume
++ EC2 must be in the same AZ
++ instances must be based on nitro system instance types
 
 # Elastic File System
 
@@ -132,27 +126,23 @@ clients can use accelerate endpoint - `<bucker_name>.s3-accelerate.amazonaws.com
 [Docs](https://aws.amazon.com/s3/storage-classes/)
 
 + frequently accessed objects
-	+ __Standard__ (default) - frequently accessed data, stored in a minimum of
-	  3 AZs
-	+ __Reduced redundancy__ - non-critical, reproducible data (not
-	  recommended, legacy option)
 + infrequently accessed objects
-	+ __Standard-Infrequent Access__, `Standard-IA` - same as `Standard`, but
-	  lower storage price and higher retriaval price (3 AZs)
-	+ __One Zone-Infrequent Access__, `One Zone-IA` - only one AZ, less
-	  expensive
-	+ __Glacier__ - archiving data, long-term backup
-	+ __Glacier Deep Archive__ - the least expensive, even longer retrieval time
-	  that `Glacier`
-+ __Intelligent-Tiering__ - AWS automatically optimizes frequently and
-  infrequently accessed objects based on access patterns (moves between
-  __Standard__ and __Standard-IA__, upon activation can then move to archive
-  and deep archive tiers)
+Storage classes
+| Name	| Description	| AZs	| Min Storage duration	| Min billable object size	| Costs	|
+|:-----:|---------------|:-----:|:---------------------:|:-------------------------:|-------|
+| Standard (default)	| frequently accessed data	| >= 3	| -	| -	| charged based on object size	|
+| Standard-IA	| long-lived, infrequently accessed data	| >=3	| 30 days	| 128KB	| charged based on object size and retrieval (per GB)	|
+| One Zone-IA	| long-lived, infrequently accessed, non-critical  data	| >= 1	| 30 days	| 128KB	| charged based on object size and retrieval (per GB)	|
+| Glacier	|  archiving data, long-term backup	| >= 3	| 90 days	| 40KB	| charged based on object size and retrieval (per GB)	|
+| Glacier Deep Archive	|  the least expensive option, even longer retrieval time than __Glacier__	| >= 3	| 180	| 40KB	| charged based on object size and retrieval (per GB)	|
+| Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can then move to archive and deep archive tiers	| >= 3	| 30 days	| -	| charge for transition and monitoring per object	|
 
 Data retrieval options:
 + expedited (in a matter of minutes) for a premium price
 + standard (1-5 hours)
 + bulk () - even cheaper than standard
+
+Data usage analytics is an extra paid feature.
 
 ---
 
