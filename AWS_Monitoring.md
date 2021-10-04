@@ -3,6 +3,7 @@
 + [CloudWatch](#cloudwatch)
 + [CloudTrail](#cloudtrail)
 + [Trusted Advisor](#trusted-advisor)
++ [Config](#config)
 
 # CloudWatch
 
@@ -24,45 +25,78 @@ Targets:
 + application
 + operations (combination of first 2)
 
+Configuration:
+1. Create a CloudWatch log group (similar to folder, where related logs can be
+   placed)
+2. Createa IAM service role for CloudTrail
+	+ grant permission to send logs to CloudWatch logs
+	+ trust policy to allow CloudTrail to assume the role
+
+### CloudWatch logs
+
+Aggregates logs from CloudTrail	and non-AWS resource and provides interface to
+view and search logs.
+
+Filter results with JSON specific syntax format. F.e. see all events performed
+on CloudWatch log service - pass the following string to search bar:
+```json
+{ $.eventSource = logs.amazonaws.com }
+```
+
+### Alarm
+
+CloudWatch alarms are based on metric.
+
+Create an alarm for CloudTrail event:
+1. Select Logs -> Log Group Metrics -> IncomingLogEvents metric
+2. Set _statistic_ to __sum__, _period_ to __1 minute__
+3. In conditions set _threshold type_ to __static__, __greate/equal than 1__
+4. Additional configuration - missing data treat as __good__
+5. Select SNS topic to deliver message
+
 ### Example
 
 Log S3 bucket object deletion.
 
 1. Create CloudTrail trail - choose a location where to save trail (S3 bucket)
    and desired resources to monitor - all or specific S3 bucket
-2. Create Lambda function - perform specific action when even occurs; in this
+2. Create Lambda function - perform specific action when event occurs; in this
    example write log, which can be later found in CloudWatch
 3. Create CloudWatch rule - specify event pattern (specific to resource) and
    target (in this example a Lambda function)
 
 # CloudTrail
 
-CloudTrail Event history logs most actions taken in the account in the
-management console, cli or even by other AWS services. Stores recent 90 days of
-events.
-
 Comprehensive API auditing and monitoring (event tracker and security analysis
-tool). Used for logging actions taken by users on resources. Records what
-resources were modified and who or what took which action. Automatically enabled
-when account is created. Logs are saved as gzip JSON files in S3 or into
-`CloudWatch` logs.
+tool).
+
+Logs most actions taken on AWS resource, such as API calls, AWS Console
+actions, and action by other AWS services. That includes what resources were
+modified and who or what took which action. Automatically enabled when account
+is created. By default saves all activity in the last 90 days - available at
+`Event history`. To retain logs, create metric events, trigger alerts and so
+on, create a trail (stores logs in S3 bucket).
 
 Typically takes about 15 minutes to update after an API call. Review, filter,
-and downloading of account activity for past 90 days is free. It is possible to
-set up delivery of management event in each region to `S3`.
+and downloading of account activity for past 90 days is free.
 
-Trail enables specific logging on a chosen resource (organizes logs together).
-Management (Read/Write events) or Data (insights, extra charge) events can be
-logged. Log files are available in the bucket, which was chosen when creating
-trail.
+Logs can be easily searched and filtered using `CloudWatch Logs` or `Athena`.
+Create `Athena` table directly in `CloubTrail Event history` page.
 
-[Table schema for queering CloubTrail
-logs](https://docs.aws.amazon.com/athena/latest/ug/cloudtrail-logs.html) - last
-line contains the full path to `S3` bucket where log files are saved.
-
+[Table schema for queering CloubTrail logs](https://docs.aws.amazon.com/athena/latest/ug/cloudtrail-logs.html)
+- last line contains the full path to `S3` bucket where log files are saved.
 
 [CloudTrail Insights](https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html)
 is an optional feature that automatically detects unusual activities.
+
+### Event types
+
+Management events include configuration changes to AWS services (creating VPC,
+instances), reading resources (enumerating security groups), logging into
+management console, assuming a role and so on.
+
+Data events include object level access to S3, Lambda function execution.
+Generally high volume events.
 
 # Trusted Advisor
 
@@ -82,3 +116,10 @@ best practices, in the following categories:
 + `EBS` public snapshots
 + `RDS` public snapshots
 + service limits
+
+# Config
+
+Track configuration changes over time.
+
+Keeps record of changes in `S3`. Can optionally send `SNS` notification about
+changes.
