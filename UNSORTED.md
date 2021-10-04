@@ -12,7 +12,7 @@ $ stress --cpu 1 --timeout 120
 $ stress --vm 5 --timeout 180
 ```
 
-# grep
+## grep
 
 + `--context=number` - show surrounding lines
 + `-R` - recursive inside directory
@@ -23,9 +23,33 @@ $ stress --vm 5 --timeout 180
 + `--color` to hightlight matches, `--color=always` to pass colorized output
 through pipe
 
-# journalctl
+## journalctl
 
 ```shell
 # output logs of a service started by systemd, -f to follow output
 $ journalctl -u service_name -f
 ```
+
+## direnv
+
+Automatically sets up environment user enters a directory containing `.envrc`
+file.
+```shell
+export KEY=VALUE
+```
+
+## base64
+
+```shell
+# Encode, -n to avoid new line character
+$ echo -n "string" | base64
+
+# Decode
+$ base64 <<< "encoded_string"
+```
+
+# Logging
+
+Common Log Format (CLF):
++ `<IP Address> <Client Id> <User Id> <Time> <Request> <Status> <Size>`
++ `127.0.0.1 - swills [13/Nov/2019:14:43:30 -0800] "GET /assets/234 HTTP/1.0" 200 2326`
