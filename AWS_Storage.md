@@ -112,7 +112,7 @@ encrypts data before sending it to `S3`) - pre-existing objects would need to
 be encrypted individually. If cross-region replication is enabled and source
 bucket is encrypted using SSE-S3 or SSE-KMS, the replica bucket will use the
 same encryption (if source has no encryption, replica can still enable its
-own).
+own). Replication doesn't include existing objects. Deletion is not propagated.
 
 Features:
 + encryption
@@ -208,10 +208,11 @@ Grand anonymous access to bucket object:
 
 ### Versioning
 
-Preserves and stores every version of objects. Deletion results in creation of
-a delete marker, while object is not really deleted. Deleting a delete marker
-effectively restores the object. Overwriting an object creates a new object
-with its own unique ID.
+Preserves and stores every version of objects. Can be enabled only on bucket
+level. Delete action in default view create a _delete marker_ object as latest,
+while original object is still there. Deleting a _delete marker_ effectively
+restores the object. Overwriting an object creates a new object with its own
+unique ID. Deleting version in version view deletes corresponding object.
 
 Once versioning is enabled it can only be suspended (meaning older version are
 still kept in the bucket, but can be explicitly deleted). New uploads are going
@@ -224,11 +225,17 @@ In CLI the oldest version is specified by `versionID` equal to null.
 ### Lifecycle
 
 Lifecycle configuration rules can transition objects to less expensive class,
-archive or delete them.
+archive or delete them. __Standard__ is the default storage class. Lifecycle
+transitioning does not work on objects that are less than 128KB.
 
 + transition actions move objects to another class (based on time, based on
   usage is provided only by intelligent-tiering)
 + expiration actions delete expired objects
+
+When versioning is enabled, expiration action marks a current version as
+deleted. From that date it becomes non-current version. When non-current
+version expiration date comes, the object is completely deleted. Expiration
+number of days must be higher than corresponding transition days.
 
 ---
 
