@@ -5,6 +5,14 @@
 + [Logging](#logging)
 + [Resources](#resources)
 
+Security is about protecting data. Specifically it is about 3 aspects of data
+(The CIA Triad):
++ confidentiality - only authorized parties can access data; examples are
+  encryption and ACLs
++ integrity - deny improper modification; includes knowing that data has been
+  modified
++ availability - protecting systems that store, process, and deliver data
+
 # Assessment
 
 5 types of assessments
