@@ -21,8 +21,14 @@ The basic and free of charge is Amazon Linux AMI(outdated).
 
 `EC2`'s general resource configuration consists of choosing vCPUs, memory,
 storage, and network. There are also extra options, such as GPU, FPGA, and
-burstable - when unused capacity is banked for possible excess workload in the
-future (to get more processing power than the current option provides).
+burstable.
+
+_Fixed_ performance offers guaranteed number of vCPUs at all times (general
+purpose m5 family). _Burstable_ performance (f.e. t3) provides baseline level
+of vCPUs with the ability to _burst_ above the baseline - use 20% of available
+power and bank the rest for future use. _Burstable_ has standard (once bank
+tokens are used, falls back to baseline level) and unlimited (if no tokens are
+available, charges on-demand pricing) modes of operation.
 
 [Instance types](https://aws.amazon.com/ec2/instance-types/):
 + general purpose
@@ -52,17 +58,28 @@ permissions (`Actions->Instance settings->Attach/Replace IAM Role`) to VM.
 
 ### Pricing models
 
-| Option		| Description	|
-|:--------------|---------------|
-| on demand		| pay as you go, no payment for stopped or terminated instances	|
-| savings plan	| reduced costs by committing to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, region; also applies to `Fargate` and ` Lambda`	|
-| reserved instances	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and applies to specific instance (do not require a consistent amount of compute usage); include 3 options - all upfront, partial upfront and no upfront	|
-| spot instance	| bid if available (spare servers), may terminate with 2 minute notice	|
-| dedicated host| physical servers for clients to use	|
+| Option		| Savings	|  Description	|
+|:-------------:|:---------:|---------------|
+| on demand		| -			| pay as you go, no payment for stopped or terminated instances	|
+| savings plan	| up to 66% (3 year term, all upfront)	| commitment to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, region; also applies to `Fargate` and ` Lambda`	|
+| reserved instances	| up to 72% (3 year term, all upfront)	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and applies to specific instance (does not require a consistent amount of compute usage); reserved instances can be sold in the market; standard and convertible  (choose instance type and size) 	|
+| spot instance	| up to 90%	| bid if available (spare servers in an AZ), may terminate with a 2 minute notice; if bit is higher than the spot price, client pays the lower; once spot is lost, VM can be terminated, hibernated or stopped	|
+| dedicated host| -			| physical servers for clients to use	|
+
+`Spot fleet` - client specifies number of VMs, and they are launched, only if
+all are available. `Spot block` - client specifies the minimum duration, and VM
+is launched, only if it is guarantied to run for that amount of time.
+
+Reserved instances also offers scheduled option. _Instance size flexibility_
+(applies only to Linux VMs) allows applying large VMs reservation to 2 medium
+sized VMs or about 50% of extra large VM.
 
 Reserved instances vs savings plan comparison:
 + [cloudhealthtech](https://www.cloudhealthtech.com/blog/reserved-instances-vs-aws-saving-plans)
 + [gorillastack](https://www.gorillastack.com/blog/cost-optimization/aws-savings-plans-reserved-instances/)
+
+If `EBS` is attached, it AWS still charges for it, even if VM is stopped or
+terminated. Charges also apply for any data transfer out of region.
 
 ---
 
