@@ -20,6 +20,7 @@ multiple AZs. Provides general purpose SSD and IOPS SSD options for volume.
 `Aurora` - most managed relational database option (compatible with MySQL and
 PostgreSQL). Provides data replication (6 locations), up to 15 read replicas,
 continuous backup to `S3`, point-in-time recovery (from a specific period).
+Generally faster and cheaper than MySQL and PostreSQL.
 
 `RDBMS` (Relational Database Management System)
 
@@ -30,9 +31,21 @@ Some supported databases provide:
 + automatic backups and snapshots
 
 Configuration choices:
-+ instance type
++ instance type (general purpose, memory optimized, or burstable performance)
 + storage type
 + network setup
+
+### Pricing
+
+Pricing points:
++ instance type and size
++ storage size
++ data transfer out between AZs and regions
++ backup storage
+
+Payment options:
++ on-demand
++ reserved instances - 1 or 3 year term (up to 69% saving)
 
 # Dynamo Database
 
@@ -61,6 +74,24 @@ Configuration choices:
 	+ default (provisioned) - specify anticipated amounts of write/reads and
 	  pay monthly amount no matter if actual numbers are the same; autoscaling
 	+ on-demand - pay on operations
+
+### Pricing
+
+__On-demand__ model charges for data reads and writes at the end of a month.
+
+__Provisioned capacity__ model allows clients to purchase read and write
+capacity beforehand. If application uses all available stock, AWS throttles
+further requests, until more capacity is purchased. __Reserved capacity__ is
+available as 1 or 3 year term commitment.
++ write capacity unit (WCU) - 1KB per second
++ read capacity unit (RCU) - 4KB strongly consistent read per second; amount
+	to purchase depends on desired level of consistency (from less to more):
+	eventual, strong, transactional
+
+Global secondary indexes need their own capacity units. Global tables also need
+additional capacity units.
+
+Storage is charged at a GB per month basis.
 
 # Redshift
 
