@@ -130,7 +130,8 @@ blacklisting traffic.
 
 Private connection (as opposed to internet) from `VPC` to AWS services, f.e.
 `DynamoDB`. By default, traffic from resources in `VPC` to other AWS services
-goes through public internet (`IGW`).
+goes through public internet (`IGW`). By using `VPC Endpoint` costs are reduced
+by elimitating egress traffic.
 
 Create `Endpoint`:
 1. select `VPC` and AWS service to connect to
@@ -336,6 +337,11 @@ Content Delivery Network (CDN) service.
 
 Caches data closer to customers (in `Edge location` facilities). Edge locations
 also run `Route 53` (DNS service).
+
+Charges for retrieval fee and HTTP requests. Generally cheaper than `S3` fees.
+For customer facing bucket deploy `CloudFront` that will get requests objects
+(no associated costs for requests between `CloudFront` and `S3`) and cache them
+for future requests.
 
 Provide public access to `S3` bucket through `CloudFront` distribution:
 1. Create `CloudFront` origin access identity
