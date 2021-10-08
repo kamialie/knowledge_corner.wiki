@@ -3,6 +3,11 @@
 # Content
 
 + [EC2](#elastic-compute-cloud)
+	+ [pricing models](#pricing-models)
+	+ [Spot instance](#spot-instance)
+	+ [auto scaling](#auto-scaling-group)
+	+ [CloudWatch agent](#cloudwatch-agent)
+	+ [CLI](#ec2-cli)
 + [Elastic Beanstalk](#elastic-beanstalk)
 + [Lambda](#lambda)
 + [Other services](#other-services)
@@ -10,11 +15,6 @@
 # Elastic Compute Cloud
 
 Virtual machine manager.
-
-+ [pricing models](#pricing-models)
-+ [auto scaling](#auto-scaling-group)
-+ [CloudWatch agent](#cloudwatch-agent)
-+ [CLI](#ec2-cli)
 
 `AMI` (Amazon Machine Image) - OS image that serves as a base to VM instance.
 The basic and free of charge is Amazon Linux AMI(outdated).
@@ -30,12 +30,20 @@ power and bank the rest for future use. _Burstable_ has standard (once bank
 tokens are used, falls back to baseline level) and unlimited (if no tokens are
 available, charges on-demand pricing) modes of operation.
 
-[Instance types](https://aws.amazon.com/ec2/instance-types/):
+[Instance types](https://aws.amazon.com/ec2/instance-types/), [comparison tool](https://instances.vantage.sh/):
 + general purpose
-+ compute optimized
-+ memory optimized
++ compute optimized - batch processing, media transcoding, HPC, scientific
+  modeling, machine learning, gaming servers
++ memory optimized - databases, distributed web scale cache stores, real-time
+  processing of big unstructured data
 + accelerated computing (f.e. GPU, good for machine learning)
-+ storage optimized
++ storage optimized - high frequency OLTP (online transaction processing)
+  systems, databases, distributed file systems, data warehousing apps
+
+Instance type naming convention (f.e. `m5.2xlarge`):
++ `m` - instance class
++ `5` - generation (AWS improves it over time)
++ `2xlarge` - size
 
 Root device (storage) types:
 + Instance store - hard disk on host; all data is lost, if VM is stopped or
@@ -56,30 +64,57 @@ command (extra layer, bla-bla).
 To enable access to other AWS resources, attach roles with corresponding
 permissions (`Actions->Instance settings->Attach/Replace IAM Role`) to VM.
 
+`EC2 User Data` - bootstrap script (runs as root).
+
 ### Pricing models
 
-| Option		| Savings	|  Description	|
-|:-------------:|:---------:|---------------|
-| on demand		| -			| pay as you go, no payment for stopped or terminated instances	|
-| savings plan	| up to 66% (3 year term, all upfront)	| commitment to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, region; also applies to `Fargate` and ` Lambda`	|
-| reserved instances	| up to 72% (3 year term, all upfront)	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and applies to specific instance (does not require a consistent amount of compute usage); reserved instances can be sold in the market; standard and convertible  (choose instance type and size) 	|
-| spot instance	| up to 90%	| bid if available (spare servers in an AZ), may terminate with a 2 minute notice; if bit is higher than the spot price, client pays the lower; once spot is lost, VM can be terminated, hibernated or stopped	|
-| dedicated host| -			| physical servers for clients to use	|
-
-`Spot fleet` - client specifies number of VMs, and they are launched, only if
-all are available. `Spot block` - client specifies the minimum duration, and VM
-is launched, only if it is guarantied to run for that amount of time.
-
-Reserved instances also offers scheduled option. _Instance size flexibility_
-(applies only to Linux VMs) allows applying large VMs reservation to 2 medium
-sized VMs or about 50% of extra large VM.
+| Option		| Savings	|  Use case	| Description	|
+|:-------------:|:---------:|-----------|---------------|
+| on demand		| on demand	| short-term, uninterrupted workloads	| pay as you go (per second after the first minute for Linux and Windows, per hour for the rest), no payment for stopped or terminated instances	|
+| savings plan	| up to 66% (3 year term, all upfront)	| -	| commitment to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, region; also applies to `Fargate` and ` Lambda`	|
+| reserved instances	| up to 75% (3 year term, all upfront)	| steady-state apps, f.e. databases	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and applies to specific instance (does not require a consistent amount of compute usage); reserved instances can be sold in the market; standard and convertible  (choose instance type and size) 	|
+| spot instance	| up to 90%	| batch jobs, data analysis, image processing, distributed workloads	| bid if available (spare servers in an AZ), may terminate with a 2 minute notice; if bit is higher than the spot price, client pays the lower; once spot is lost, VM can be terminated, hibernated or stopped	|
+| dedicated host| on demand, with reservation up to 70%	| compliance requirements, server-bound software licences	| physical servers with EC2 capacity fully dedicated to the client; allocated for 3 year reservation	|
+| dedicated instance	| -			| -	| dedicated instance, but may share hardware with other instances in the same account	|
 
 Reserved instances vs savings plan comparison:
 + [cloudhealthtech](https://www.cloudhealthtech.com/blog/reserved-instances-vs-aws-saving-plans)
 + [gorillastack](https://www.gorillastack.com/blog/cost-optimization/aws-savings-plans-reserved-instances/)
 
+Reserved instances also offers scheduled option. _Instance size flexibility_
+(applies only to Linux VMs) allows applying large VMs reservation to 2 medium
+sized VMs or about 50% of extra large VM.
+
 If `EBS` is attached, it AWS still charges for it, even if VM is stopped or
 terminated. Charges also apply for any data transfer out of region.
+
+---
+
+### Spot instance
+
+Spot instance is launched via `Spot request`:
++ maximum price
++ desired number of instances
++ launch specifications
++ request type
+	+ one-time
+	+ persistent
++ validity (from, until)
+
+Canceling a `Spot request` does not terminate instances. First, cancel
+request, then terminate associated instances.
+
+`Spot fleet` - a set of `Spot` and, optionally `On-Demand` instances. Specify
+possible launch pools: number of instances, type, OS, AZ, etc. AWS chooses best
+fitting pool and launches it. `Spot block` - specify the minimum duration (1 to
+6 hours). AWS launches instances, only if it is guarantied to run for that
+amount of time (in rare cases can still be interrupted).
+
+`Spot` instance allocation strategies:
++ lowest price - generally short workload, cheapest pool
++ diversified - distributed across all pools, best for long workload, great for
+  availability
++ capacity optimized - pool with the optimal capacity
 
 ---
 
