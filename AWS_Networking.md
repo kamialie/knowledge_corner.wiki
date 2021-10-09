@@ -95,20 +95,22 @@ Destination:
 
 ## Security group and ACL
 
-AWS creates default security group for new VPC.
+AWS creates default security group for new `VPC`. `SG` is locked down to a
+given `VPC` it is created in.
 
 [Security group](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_SecurityGroups.html)
 allows all outbound and denies all inbound traffic by default. Works at the
 instance level; one instance can belong to multiple security groups. Rules are
-only permissive. `SG` is stateful - response traffic is allowed, if initial
-connection is allowed. Good practice to maintain separate security group for
-SSH access. `time out` response most likely means it is a `SG` issue, while
-`connection refused` means it is an application issue. Other `SG`s can be
-referenced as a source when setting a `SG` - that means instances that have
-that `SG` attached are authorized to access newly created `SG`.
+only permissive. Rules can reference IP address or range or another `SG`. `SG`
+is stateful - response traffic is allowed, if initial connection is allowed.
+Good practice to maintain separate security group for SSH access. `time out`
+response most likely means it is a `SG` issue, while `connection refused` means
+it is an application issue. Other `SG`s can be referenced as a source when
+setting a `SG` - that means instances that have that `SG` attached are
+authorized to access newly created `SG`.
 
 [Network ACL](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html)
-(Access Control List) - optional security for VPC that acts as a firewall for
+(Access Control List) - optional security for `VPC` that acts as a firewall for
 one or more subnets. Sits between subnet and route table. Default `ACL` allows
 both inbound and outbound traffic, while custom `ACL` by default denies both
 inbound and outbound traffic. Non-matching traffic is denied by explicit deny
@@ -131,7 +133,7 @@ blacklisting traffic.
 Private connection (as opposed to internet) from `VPC` to AWS services, f.e.
 `DynamoDB`. By default, traffic from resources in `VPC` to other AWS services
 goes through public internet (`IGW`). By using `VPC Endpoint` costs are reduced
-by elimitating egress traffic.
+by eliminating egress traffic.
 
 Create `Endpoint`:
 1. select `VPC` and AWS service to connect to
@@ -367,6 +369,8 @@ Provide public access to `S3` bucket through `CloudFront` distribution:
 ---
 
 ### Edge locations
+
+Also called AWS Point of Presence.
 
 Global network of servers outside of regions used to support content delivery
 (`CloudFront`). Traditionally supports static content delivery, but now also
