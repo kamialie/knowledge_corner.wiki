@@ -23,15 +23,56 @@ STS - Security Token Service.
 Each account has only one root user, which has full access to all AWS
 resources.
 
-| Object	| Description	|
-|:---------:|---------------|
-| Users		| users or services with unique name or identifier; can belong to multiple groups	|
-| Federated users	| existing enterprise users; identity management solution must support SAML 2.0 or one of the AWS's federation samples	|
-| Group		| collection of users; one or more policies can be attached to a group	|
-| Role		| set of permissions for making AWS service requests; are not associated with users or groups, but rather assumed by trusted entities like users, applications or AWS services (for example, EC2); one or more policies can be attached to a role; external users can access an AWS account using federated identities from corporate directories (Active Directory) or websites (facebook); all previous permissions are abandoned; best practice to use is for granting temporary access	|
-| Policy	| documents that explicitly lists permissions; can be assigned to user, group, role, or resource; in case of conflicting policies the least access is preferred	|
+IAM objects:
++ [user](#user)
++ [group](#group)
++ [role](#role)
++ [policy](#policy)
+
+`Credentials Report` - list of all account's users and the status of their
+credentials.
+
+`Access Advisor` - shows service granted permissions and usage at user, group,
+role, or policy level. Shows only the current state. Tracks for 365 days. Good
+for identifying unused and unnecessary policies.
+
+By default, full access IAM user doesn't have access to billing information on
+the account. This can be enabled by root in _My account_ settings.
+
+### User
+
+User object represents a user or service with unique name or identifier. It can
+belong to multiple groups.
+
+__Federated users__	are existing enterprise users, f.e. Active Directory or
+Facebook. Identity management solution must support SAML 2.0 or one of the
+AWS's federation samples.
+
+---
+
+### Group
+
+Group object is a collection of users (can not contain other groups). One or
+more policies can be attached to a group.
+
+---
+
+### Role
+
+Role object	contains a set of permissions in the form of attached policies and
+a list of entities that can assume it, f.e. users, AWS service, etc.
+
+When an entity assumes a role All previous permissions are abandoned. Best
+practice is to use roles to grant temporary access.
+
+---
 
 ### Policy
+
+Policy object is a JSON	document that explicitly lists permissions. It can be
+assigned to user, group, role, or resource (`Inline policy`, modifies resource
+and can not be reused). In case of conflicting policies the least access is
+preferred.
 
 `Amazon Resource Name` (ARN) - unique name that every resource has. Missing
 parameters are assumed to be defaults (f.e. arn:aws:ec2:::instance/instance-id)
@@ -44,16 +85,13 @@ Structure:
 | NotAction	| explicitly matches any actions except specified ones	|
 | Resource	| list of resources within services	|
 | NotResource	| allow effect will work on all resources, except listed ones, while deny will affect all services that are not listed	|
-| Condition	| optional, can require MFA, IP range, time, etc	|
+| Condition	| optional, can require MFA, IP range, time, etc; consists of key (not case-sensitive) and value (case-sensitive)	|
 
 Policy types:
 + identity-based
 + resource-based
 + organization service control
 + ACL
-
-`Inline policy` is directly attached to a resource (modifies resource) and can
-not be reused. F.e. user, group, S3 bucket.
 
 Managed policy versioning can save up to 5 versions. If maximum is reached, one
 has to be removed explicitly. Newer version becomes the default (can be changed
@@ -68,10 +106,6 @@ policy for the chosen service
 + action summary - list of resources and associated conditions that apply to
 the chosen action
 
-Access Advisor - IAM feature to access policy usage at user, group, role, or
-policy level. Shows only the current state. Tracks for 365 days. Overall tool
-is good for identifying unused and unnecessary policies.
-
 [Policy simulator](https://policysim.aws.amazon.com) - users have to have
 appropriate permissions to use simulator. Can edit policies inside simulator
 without affecting actual environment!
@@ -84,12 +118,9 @@ Condition operators (not all):
 + `StringLike`
 + `StringNotLike`
 
-Policy condition consists of key (not case-sensitive) and value
-(case-sensitive).
-
 Permission boundary is an advance IAM feature that sets a limit on the maximum
 that a user or role can have. Can only be in a form of managed policy.
-Principals final permissions are identified by overlapping of actual policies
+Principal's final permissions are identified by overlapping of actual policies
 and boundary.
 
 # Key Management Service
