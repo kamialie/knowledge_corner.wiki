@@ -3,9 +3,11 @@
 # Content
 
 + [EC2](#elastic-compute-cloud)
-	+ [pricing models](#pricing-models)
+	+ [AMI](#amazon-machine-image)
+	+ [Placement groups](#placement-groups)
+	+ [Auto scaling](#auto-scaling-group)
+	+ [Pricing models](#pricing-models)
 	+ [Spot instance](#spot-instance)
-	+ [auto scaling](#auto-scaling-group)
 	+ [CloudWatch agent](#cloudwatch-agent)
 	+ [CLI](#ec2-cli)
 + [Elastic Beanstalk](#elastic-beanstalk)
@@ -15,9 +17,6 @@
 # Elastic Compute Cloud
 
 Virtual machine manager.
-
-`AMI` (Amazon Machine Image) - OS image that serves as a base to VM instance.
-The basic and free of charge is Amazon Linux AMI(outdated).
 
 `EC2`'s general resource configuration consists of choosing vCPUs, memory,
 storage, and network. There are also extra options, such as GPU, FPGA, and
@@ -46,8 +45,8 @@ Instance type naming convention (f.e. `m5.2xlarge`):
 + `2xlarge` - size
 
 Root device (storage) types:
-+ Instance store - hard disk on host; all data is lost, if VM is stopped or
-  terminated
++ `Instance store` - hard disk on host; all data is lost, when VM is stopped or
+  terminated (ephemeral)
 + `EBS` - network drive
 
 Tenancy option:
@@ -66,16 +65,70 @@ permissions (`Actions->Instance settings->Attach/Replace IAM Role`) to VM.
 
 `EC2 User Data` - bootstrap script (runs as root).
 
+`EC2 Hibernate` - VM stop option, which preserves RAM (so that app on VM can
+start up faster). Under the hood RAM is dumped to root `EBS` (therefore must be
+encrypted). Use cases are long-running processing or services that take time to
+initialize. Is not supported on all instance families.
+
+vCPU configuration represents a thread that is running on CPU, therefore,
+multiple threads can be on a single CPU, providing more vCPUs. Number of cores
+and threads per core can be changed in launch configuration (see available
+options).
+
+Capacity reservation can be used to ensure availability. Billed at the time of
+planned date. Requests are made per AZ. Can be combined with
+`Reserved Instances` and `Savings Plan`.
+
+### Amazon Machine Image
+
+Customizable OS image for VM instances.
+
+Region level resource, however, can be copied over regions.
+
+The basic and free of charge is Amazon Linux AMI(outdated).
+
+---
+
+### Placement groups
+
+Specify how instances should be launched.
+
+Available strategies are:
++ cluster - low-latency	group in a single AZ (same hardware); best network
+  performance, but high risk of simultaneous failure; can be used for BigData
+  job
++ spread - each instance is placed on distinct rack; can span across multiple
+  AZs with a region; max 7 instances per AZ per group; used for  critical
+  applications to avoid simultaneous failure
++ partition - instances are groups as partitions that are placed on distinct
+  racks; can span across multiple AZs with a region; max 7 instances per AZ per
+  group; partition information is available as VM metadata; use cases are
+  Kafka, Cassandra, and so on
+
+---
+
+### Auto scaling group
+
+Defines min, max, and desired number of instances. Performs health checks on
+each instance. Exists within one or more AZs in a single region. Works with
+on-demand and spot instances. Launch template defines instance configuration.
+
+Auto scaling types:
++ dynamic - respond to changing demand
++ predictive - scheduled spin up of the right number of instances
+
+---
+
 ### Pricing models
 
 | Option		| Savings	|  Use case	| Description	|
 |:-------------:|:---------:|-----------|---------------|
-| on demand		| on demand	| short-term, uninterrupted workloads	| pay as you go (per second after the first minute for Linux and Windows, per hour for the rest), no payment for stopped or terminated instances	|
-| savings plan	| up to 66% (3 year term, all upfront)	| -	| commitment to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, region; also applies to `Fargate` and ` Lambda`	|
-| reserved instances	| up to 75% (3 year term, all upfront)	| steady-state apps, f.e. databases	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and applies to specific instance (does not require a consistent amount of compute usage); reserved instances can be sold in the market; standard and convertible  (choose instance type and size) 	|
-| spot instance	| up to 90%	| batch jobs, data analysis, image processing, distributed workloads	| bid if available (spare servers in an AZ), may terminate with a 2 minute notice; if bit is higher than the spot price, client pays the lower; once spot is lost, VM can be terminated, hibernated or stopped	|
-| dedicated host| on demand, with reservation up to 70%	| compliance requirements, server-bound software licences	| physical servers with EC2 capacity fully dedicated to the client; allocated for 3 year reservation	|
-| dedicated instance	| -			| -	| dedicated instance, but may share hardware with other instances in the same account	|
+| On-demand		| on demand	| short-term, uninterrupted workloads	| pay as you go (per second after the first minute for Linux and Windows, per hour for the rest), no payment for stopped or terminated instances	|
+| Savings Plan	| up to 66% (3 year term, all upfront)	| -	| commitment to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, region; also applies to `Fargate` and ` Lambda`	|
+| Reserved Instances	| up to 75% (3 year term, all upfront)	| steady-state apps, f.e. databases	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and applies to specific instance (does not require a consistent amount of compute usage); reserved instances can be sold in the market; standard and convertible  (choose instance type and size) 	|
+| Spot Instance	| up to 90%	| batch jobs, data analysis, image processing, distributed workloads	| bid if available (spare servers in an AZ), may terminate with a 2 minute notice; if bit is higher than the spot price, client pays the lower; once spot is lost, VM can be terminated, hibernated or stopped	|
+| Dedicated Host| on demand, with reservation up to 70%	| compliance requirements, server-bound software licences	| physical servers with EC2 capacity fully dedicated to the client; allocated for 3 year reservation	|
+| Dedicated Instance	| -			| -	| dedicated instance, but may share hardware with other instances in the same account	|
 
 Reserved instances vs savings plan comparison:
 + [cloudhealthtech](https://www.cloudhealthtech.com/blog/reserved-instances-vs-aws-saving-plans)
@@ -115,18 +168,6 @@ amount of time (in rare cases can still be interrupted).
 + diversified - distributed across all pools, best for long workload, great for
   availability
 + capacity optimized - pool with the optimal capacity
-
----
-
-### Auto scaling group
-
-Defines min, max, and desired number of instances. Performs health checks on
-each instance. Exists within one or more AZs in a single region. Works with
-on-demand and spot instances. Launch template defines instance configuration.
-
-Auto scaling types:
-+ dynamic - respond to changing demand
-+ predictive - scheduled spin up of the right number of instances
 
 ---
 
