@@ -4,6 +4,8 @@ to provide authentication of credentials sent over the network.
 # Content
 
 + [EBS](#elastic-block-store)
+	+ [Volume types](#volume-types)
+	+ [Snapshots](#snapshots)
 + [EFS](#elastic-file-system)
 + [S3](#simple-storage-service)
 	+ [Storage classes](#storage-classes)
@@ -18,7 +20,7 @@ to provide authentication of credentials sent over the network.
 
 # Elastic Block Store
 
-High performace block storage.
+High performance network block storage.
 
 [EBS volumes](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ebs-volumes.html)
 are virtual hard drives (block-level storage volumes) that can be attached
@@ -27,29 +29,53 @@ to a changed block, and no full re-upload is needed, as in object storage.
 Multiple `EBS`s can be attached to one instance. `EBS` volume is an AZ level
 resource, thus, `EC2` must be in the same AZ to be able to attach it. Volume
 grows and shrinks based on amount of data stored. Replicated in multiple AZs in
-a region.
+a region. `EC2` launch configuration contains `Delete on Termination` option,
+which removes attached `EBS` - by default, set to __true__ for root volume, and
+__false__ for additional volumes. Paying for provisioned capacity, even if not
+all of it is in use.
 
-AWS allows to take incremental
-[snapshots](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EBSSnapshots.html)
-of the `EBS` volumes that serve as a backup, if `EBS` gets corrupted. Charged
-per GB per month. `EBS fast snapshot restore` is available for extra cost.
+`IOPS` - I/O Operations per Second
 
-Storage types:
-+ SSD (IOPS optimized)
-	+ provisioned (highest performance)
-	+ general purpose 
-+ HDD (throughput optimized)
-	+ cold HDD storage (less frequently accessed data)
-	+ throughput optimized data (frequently accessed data)
+As of early 2020 `EBS` can be connected to up to 16 `EC2`s at the same time.
+Requires special kind of file system to handle concurrent write operations.
+Some restrictions apply:
++ can not be a boot volume
++ `EC2` instances must be in the same AZ
++ `EC2` instances must be based on Nitro system instance types
+
+### Volume types
+
+Only SSD options are available as root volumes.
+
+| Disk type	| Option	| Family	| Description	|
+|:---------:|:----------|:---------:|---------------|
+| SSD		| general purpose	| gp	| balances price and performance, 2 generation are available: `gp2` has linked IOPS and throughput, while `gp3` can scale each independently	|
+| SSD		| provisioned		| io	| highest performance, great for apps that need more than 16k IOPS, database workloads and critical business apps; supports `EBS` multi-attach; over 32k IOPS are available on `Nitro EC2`	|
+| HDD		| throughput optimized	| st	| frequently accessed, throughput-intensive workloads, use cases are BigData, Data Warehousing, etc	|
+| HDD		| cold				| sc	| lowest cost, less frequently accessed data	|
 
 SSD is generally good for transactional workload involving frequent read/write
 operations. HDD is good for streaming workloads that require optimized
 throughput.
 
-As of early 2020 can be connected to up to 16 EC2s. Some restrictions apply:
-+ can not be a boot volume
-+ EC2 must be in the same AZ
-+ instances must be based on nitro system instance types
+---
+
+### Snapshots
+
+Volume backup.
+
+AWS allows to take incremental
+[snapshots](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/EBSSnapshots.html)
+of the `EBS` volumes that serve as a backup, if `EBS` gets corrupted. Charged
+per GB per month. `EBS fast snapshot restore` is available for extra cost.
+Snapshot is a region level resource - volume from a snapshot can be created in
+any AZ within a region. Also snapshot can be copied over to any other region.
+Snapshot encryption setting is same as volume encryption setting..
+
+To encrypt unencrypted volume, create a snapshot, then encrypt the snapshot by
+copying it and setting encryption to `true`, and finally create a volume from
+encrypted snapshot. It is also possible to set encryption while creating a
+volume from unencrypted snapshot.
 
 # Elastic File System
 
@@ -61,21 +87,38 @@ Provides shared access to data - multiple instances can access (read/write)
 `EFS` at the same time. Automatically scales up or down. Provides configurable
 lifecycle data rules. Can be accessed through `Direct Connect` as well. Data is
 stored across multiple AZs within a region. Payment is based on the amount of
-data stored (elastic). 
+data stored (elastic). Use cases are content management, web serving,
+Wordpress.
+
+`Security Group` is attached to `EFS` to control incoming connections. Enable
+ingress on `NFS` port (2049).
 
 `FSx` - fully managed native Windows file system.
 
 Storage classes:
 + standard
-+ infrequent access
++ infrequent access - lower prices to store, but with retrieval fee
+
+Lifecycle management can move data between classes based on N days of last
+access.
 
 Performance options:
-+ general purpose
-+ max I/O - scales for high level of throughput, good for parallel access
++ general purpose (default)
++ max I/O - scales for high level of throughput, parallel access; best use for
+  BigData, media processing
 
 Throughput options:
-+ bursting - manages spikes
-+ provisioned - consistent high throughput
++ bursting (default) - manages spikes
++ provisioned - consistent high throughput, client requests throughput value
+  regardless of storage size
+
+---
+
+### Manual attachment
+
+1. Install `amazon-efs-utils` package
+2. Create directory
+3. Mount using command given in AWS Console (by DNS)
 
 # Simple Storage Service
 
