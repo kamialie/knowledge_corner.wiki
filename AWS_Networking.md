@@ -24,7 +24,7 @@ Classless Inter-Domain Routing (CIDR) is IP range based on network masks.
 For public networking `Internet Gateway` must be present in the `VPC`. Custom
 `VPC` doesn't come with `IGW`, thus, needs to be created by the user. Route
 table should point to the `IGW`. Internet connectivity requirements:
-+ `IGW` must be attached to VPC
++ `IGW` must be attached to `VPC`
 + instances must have either public or elastic IP
 + subnet route table must point to the `IGW`
 + ACL and security groups rules must be configured to allow in/out traffic
@@ -35,12 +35,12 @@ associated with a route table (only one). Multiple subnets can use a single
 route table.
 
 `Virtual Private Gateway` - is used to establish VPN connection with resources
-inside VPC.
+inside `VPC`.
 
 `VPC peering` is enabling resources (instance-to-instance) from one `VPC` to
 communicate with resources in another `VPC`. Possible between accounts too.
 Must not have overlapping IP ranges. Inter-region peering does not support
-IPv6. An instance in one VPC can't use `IGW`, NAT gateway, `Virtual Private
+IPv6. An instance in one `VPC` can't use `IGW`, NAT gateway, `Virtual Private
 Gateway` and other peering in another `VPC`.
 
 AZs have names and IDs. ID uniquely identifies an availability zone, while
@@ -50,18 +50,11 @@ names can differ between accounts.
 intermediate `VPC`, which accepts VPN connections from remote site(s) and
 forwards to the target `VPC`(s).
 
-Elastic Network Interface (ENI) represents a virtual network card. In AWS
-Management Console and in AWS documentation referred as network interface. Can
-be created by the user and get attached or detached from `EC2`. Each instance
-has a default _primary network interface_, which can not be detached. One
-instance can have multiple ENIs. Security groups are actually attached to
-`ENI`. `ENI` is a single AZ resource like `EC2` and subnet.
-
-VPC connections
+`VPC` connections
 + internet gateway
 + VPN
 + direct connect
-+ transit gateway - connects 2 VPCs or on-prem network
++ transit gateway - connects 2 `VPC`s or on-prem network
 
 ```shell
 # Query info on subnet given its CIDR block
@@ -74,12 +67,22 @@ $ aws ec2 create-vpc --cidr-block <cidr_block>
 $ aws ec2 create-subnet --vpc-id <vpc_id> --cidr-block <cidr_block> --availability-zone <availability_zone>
 ```
 
+## Elastic Network Interface
+
+Virtual network card. In AWS Management Console and in AWS documentation also
+referred as `network interface`.
+
+Can be created by the user and get attached or detached from `EC2`. Each
+instance has a default _primary network interface_, which can not be detached.
+One instance can have multiple `ENI`s. Security groups are actually attached to
+`ENI`. `ENI` is a single AZ resource like `EC2` and subnet.
+
 ## Monitoring
 
 Flow (5 tuple) - unidirectional stream of packets that share a common source IP
 and port, destination IP and port, and protocol.
 
-VPC flow logging creates one record for each flow in an approximate 10-minute
+`VPC` flow logging creates one record for each flow in an approximate 10-minute
 window (no real time). Log status (the last field in log entry) can be __OK__
 (no problems), __NODATA__ (no traffic), __SKIPDATA__ (error, some flows weren't
 logged).
@@ -90,8 +93,8 @@ private IP address of `VPC` resources. No logs are captures for DNS, DHCP, NLB,
 or 169.254.196.x traffic.
 
 Destination:
-+ CloudWatch log group
-+ S3 bucket
++ `CloudWatch Log Group`
++ `S3` bucket
 
 ## Security group and ACL
 
@@ -156,8 +159,8 @@ Encrypted IPsec connection over internet.
 
 Can be implemented as `Virtual Private Gateway` or `Transit gateway`.
 
-`Virtual Private Gateway` establishes a VPN tunnel with only one VPC and doesn't
-scale well.
+`Virtual Private Gateway` establishes a VPN tunnel with only one `VPC` and
+doesn't scale well.
 
 ## Transit gateway
 
@@ -241,11 +244,14 @@ region. Overall similar to `CloudFront`, thus, uses cases are:
 
 `EIP` is allocated per account and can be kept as long as it is needed. Bound
 to `ENI` (which is connected to an instance) and can be moved to another `ENI`.
+Only 5 per account (can be increased).
 
 When `EIP` is assigned to an instance, its already existing public address gets
 replaced. Incurs charge when not associated with running instance. AWS owned
 IP address is bound to a single AWS region and can not be moved (also address
 is picked randomly by AWS).
+
+Generally bad practice, DNS resolution should be used instead.
 
 ```shell
 # List existing addresses
