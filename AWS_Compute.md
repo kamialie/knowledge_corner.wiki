@@ -171,6 +171,60 @@ amount of time (in rare cases can still be interrupted).
 
 ---
 
+### Auto Scaling Group
+
+Free of charge, pay only for underlying resources being launched.
+
+Attributes:
++ Launch configuration
+	+ `AMI` and instance type
+	+ `EC2` User Data
+	+ `EBS` volumes
+	+ `Security Groups`
+	+ SSH key pair
++ min/desired/max size
++ network and subnets information
++ load balancer information
++ scaling policies
+
+Scaling can be triggered by `CloudWatch` alarms. Alarm can monitor any metrics,
+f.e. average CPU (metrics are computed as average across all instances). It is
+also possible to add custom metrics that application exposes, such as number of
+connected users.
+
+`ASG` rules are various metrics that can be set directly in a group, such as
+average CPU, number of requests, etc. `ASG` also supports scheduled scaling.
+
+Scaling policies:
++ dynamic
+	+ target tracking - most easy for setup; f.e. set desired average CPU to
+	  40% - automatically creates `CloudWatch` alarms
+	+ simple - execute scaling action based on `CloudWatch` alarm; specify
+	  action and capacity units or percent of the group
+	+ step - similar to `simple`, but perform scaling action in steps
++ predictive - scaling based on AWS continuous forecast, which is based on
+  historical metrics data. Good metric to scale on are __CPUUtilization__,
+  __RequestCountPerTarget__, __Average Network In/Out__.
++ scheduled actions - change size settings on schedule
+
+Scaling cooldown is a time period after scaling event, when `ASG` will not add
+or terminate additional instance to allow metrics to stabilize. Default is 300
+seconds.
+
+Termination policies:
++ default - find AZ with most number of instances and delete the one with
+  oldest launch configuration
+
+Lifecycle hooks allow additional steps to be performed, while instance is in
+_pending_ or _terminating_ state.
+
+Launch configuration is now legacy and is getting replaced by launch template.
+Configuration has to be recreated on any change, while template can be
+versions, create parameter subsets to be inherited and re-used, and allows
+provisioning of both `On-Demand` and `Spot` instances.
+
+---
+
 ### CloudWatch agent
 
 `CloudWatch` provides some default metrics for monitoring `EC2`, but agent
