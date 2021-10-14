@@ -1,22 +1,19 @@
 # Networking
 
+X.509 (SSL/TLS)
+
+SNI (Server Name Indication) - solves the problem of loading multiple
+certificates onto one web server to serve multiple websites. Requires client to
+indicate the hostname of the target server in the initial SSL/TLS handshake -
+server will find the correct certificate or return the default one.
+
 # Contents
 
-+ [Learning resources](#learning-resources)
-+ [Certification](#certification)
 + [Standards](#standards)
 + [VLAN](#vlan)
 + [Tools](#tools)
-
-
-# Learning resources
-
-+ [Introduction to networking](https://www.youtube.com/watch?v=cNwEVYkx2Kk&list=PLDQaRcbiSnqF5U8ffMgZzS7fq1rHUI3Q8)
-+ [Networking series](https://www.practicalnetworking.net/series/)
-
-# Certification
-
-+ [CompTIA Network+](https://www.comptia.org/certifications/network)
++ [Certification](#certification)
++ [Learning resources](#learning-resources)
 
 # Standards
 
@@ -396,3 +393,12 @@ $ netstat -tulp
 ## traceroute
 
 `-n` saves time by disabling nameserver address-to-name lookup
+
+# Certification
+
++ [CompTIA Network+](https://www.comptia.org/certifications/network)
+
+# Learning resources
+
++ [Introduction to networking](https://www.youtube.com/watch?v=cNwEVYkx2Kk&list=PLDQaRcbiSnqF5U8ffMgZzS7fq1rHUI3Q8)
++ [Networking series](https://www.practicalnetworking.net/series/)
