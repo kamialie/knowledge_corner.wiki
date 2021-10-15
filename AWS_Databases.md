@@ -1,9 +1,13 @@
 # Content
 
 + [RDS](#relational-database-service)
+	+ [Aurora](#aurora)
 + [DynamoDB](#dynamo-database)
 + [Redshift](#redshift)
 + [Database Migration Service](#database-migration-service)
++ [ElastiCache](#elasticache)
+	+ [Redis](#redis)
+	+ [Memcached](#memcached)
 + [Other services](#other-services)
 
 EC2 installation can be used if client needs control over environment or if
@@ -12,28 +16,86 @@ used.
 
 # Relational Database Service
 
-AWS supports MySQL, PostgreSQL, MariaDB, Oracle Database, Microsoft SQL
-Server, and Aurora. Provides automated patching, backups, redundancy, failover,
-and disaster recovery. Launches into VPC and supports deployments across
-multiple AZs. Provides general purpose SSD and IOPS SSD options for volume.
+Supports MySQL, PostgreSQL, MariaDB, Oracle Database, Microsoft SQL Server, and
+`Aurora`.
 
-`Aurora` - most managed relational database option (compatible with MySQL and
-PostgreSQL). Provides data replication (6 locations), up to 15 read replicas,
-continuous backup to `S3`, point-in-time recovery (from a specific period).
-Generally faster and cheaper than MySQL and PostreSQL.
-
-`RDBMS` (Relational Database Management System)
-
-Some supported databases provide:
-+ multi-AZ
+Managed service features:
++ automated provisioning, OS patching
++ continuous backups
++ monitoring dashboards
 + read replicas
-+ encryption
-+ automatic backups and snapshots
++ multi-AZ setup
++ scaling capability both vertical and horizontal
++ storage options - general purpose or IOPS SSD
 
-Configuration choices:
-+ instance type (general purpose, memory optimized, or burstable performance)
-+ storage type
-+ network setup
+Storage Auto Scaling - automatically increases storage dynamically. Maximum
+storage threshold must be set. Scaling is triggered when:
++ free storage is less than 10%
++ low storage lasts at least 5 minutes
++ 6 hours passed since last modification
+
+### Replication
+
+`RDS` can have up to 5 read replicas in the same AZ, different AZ or different
+region. No network costs, if replica is within the same region. Replication is
+__ASYNC__, which provides eventual read consistency. Application must update
+connection string to leverage read replicas. Can be used for additional
+reporting or analytical application that makes just read requests.
+
+---
+
+### Multi-AZ
+
+Used for disaster recovery. Application is provided with one DNS name that
+supports automatic failover. __SYNC__ replication is used with a standby
+database in a different AZ (both writes must happen for a request to be
+successful). Read replica can be set up as multi-AZ for disaster recovery.
+
+Multi-AZ can be enabled afterwards and does not require no downtime - primary
+database creates a snapshot, which is then restored in the new standby
+database, after which databases get in sync.
+
+---
+
+### Backup
+
+Automatically enabled:
++ daily full backup (during maintenance window)
++ transaction logs (every 5 minutes)
+
+Retention is 7 days by default, but can be set up to 35 days.
+
+Backup can be triggered manually by user (database snapshot), in which can
+retention can be set to any value.
+
+---
+
+### Security
+
+Encryption at rest can be set for both master and read replicas using `KMS` -
+must be defined at launch time. If master is not encrypted, read replicas can
+not be encrypted. Transparent Data Encryption (TDE) is available for Oracle and
+SQL Server.
+
+Snapshot's encryption setting is the same as the database's. However,
+unencrypted snapshot can be copied over to encrypted snapshot. To encrypt a
+database, restore new database from the encrypted snapshot, migrate application
+to new instance and delete old one.
+
+Encryption in transit is done via SSL. To enforce SSL:
++ PostgreSQL - set `rds.force_ssl` to 1 in `RDS` Console (parameter group)
++ MySQL - run the following command
+	```sql
+	GRANT USAGE ON *.* TO 'mysqluser'@'%' REQUIRE SSL;
+	```
+
+`Security Groups` are used to control traffic in/out of database.
+
+`IAM` authentication allows user credentials to be managed through `IAM` users
+and roles. Works with PostgreSQL and MySQL. Authentication token (lifetime of
+15 minutes) obtained from `RDS` is used instead of password to access database.
+
+---
 
 ### Pricing
 
@@ -46,6 +108,41 @@ Pricing points:
 Payment options:
 + on-demand
 + reserved instances - 1 or 3 year term (up to 69% saving)
+
+## Aurora
+
+`Aurora` - most managed relational database option (compatible with MySQL and
+PostgreSQL). Provides data replication (6 locations across 3 AZs), up to 15
+read replicas (one master node taking write requests), continuous backup to
+`S3`, point-in-time recovery (from a specific period).  Generally faster and
+cheaper (at scale, initially more expensive for about 20% than RDS) than MySQL
+and PostreSQL. Storage automatically grows in increments of 10GB up to 128TB.
+
+Provides writer DNS endpoint (that points to the master) and reader endpoint
+(connection load balancing).
+
+Read replicas can have an auto-scaling.
+
+Read replicas can have instances of different types. Custom endpoint can be
+created to only connect to a subset of replicas. Reader endpoint is generally
+not used after defining custom endpoints.
+
+Serverless option includes automated instantiation and auto-scaling based on
+actual usage. Good for infrequent, intermittent or unpredictable workloads.
+
+Multi-master feature allows every node to do R/W operation (immediate failover
+for write node). Client is provided with multiple connections, so than another
+one can be used in case of failure.
+
+Global Aurora provides up to 5 secondary (read-only) regions (up to 16 read
+replicas per region), while only primary region is able to serve write
+requests. Replication lag is less than 1 second. In case of failure another
+region can be promoted to primary.
+
+Integrated with ML services: `SageMakes` and `Comprehend`. Enables adding
+ML-based predictions via SQL queries.
+
+Backtrack feature - restore data at any point of time without using backups.
 
 # Dynamo Database
 
@@ -122,6 +219,44 @@ Can also be used for development and test database migrations (copy production
 data for testing), database consolidation (many dbs into one), continuous
 database replication.
 
+# ElastiCache
+
+Caching layer for databases - Memcached or Redis flavor.
+
+Patterns:
++ lazy loading - all read data is cached, can become stale
++ write through - add or update data when it is written to database
++ session store - store temporary data with TTL
+
+Uses cases:
++ stateless application - save user session data
++ reduce read intensive load from database - check cache first, if data is
+  there (cache hit), retrieve it, if not (cache miss), retrieve from database
+  and save in cache
+
+## Redis
+
+Features:
++ multi-AZ with auto-failover
++ read replicas
++ data durability using AOF persistence
++ backup and restore
++ SSL
+
+`Sorted sets` - guarantees uniqueness and element ordering; each time new
+element is added is it ranked in real time. Applications can avoid implementing
+ordering logic and use Redis's feature.
+
+`Auth` - enable password/token authentication.
+
+## Memcached
+
+Features:
++ multi-node architecture with sharing of data
++ multi-threaded
+
+Provides SASL-based authentication..
+
 # Other services
 
 Database solutions:
@@ -132,7 +267,6 @@ Database solutions:
 + [SimpleDB](#simpledb)
 
 Database acceleration solutions:
-+ [ElastiCache](#elasticache)
 + [DAX](#dynamodb-accelerator)
 
 ### DocumentDB
@@ -174,12 +308,6 @@ Limitation com compared to `DynamoDB`:
 + storage up to 10 GB
 + limited request capacity
 + managing partitioning for additional space is on customer
-
----
-
-### ElastiCache
-
-Caching layer for databases - Memcached or Redis flavor.
 
 ---
 
