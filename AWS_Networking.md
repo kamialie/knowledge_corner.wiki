@@ -12,6 +12,9 @@
 	+ [EIP](#elastic-ip)
 	+ [ACM](#amazon-certificate-manager)
 	+ [Route 53](#route-53)
+		+ [Record types](#record-types)
+		+ [Routing policies](#routing-policies)
+		+ [Health check](#health-check)
 + [Other services](#other-services)
 
 # Virtual Private Cloud
@@ -249,7 +252,7 @@ from client - 50% for 2 AZs.
 ### Classic LB
 
 Shown as deprecated and is not recommended to be used. Supports HTTP/S, TCP.
-Provides HTTP or TCP based healthchecks, and fixed external hostname. Doesn't
+Provides HTTP or TCP based health checks, and fixed external hostname. Doesn't
 support IPv6.
 
 ---
@@ -387,13 +390,9 @@ create it.
 
 ## Route 53
 
-AWS DNS solution. Also provides private DNS.
-
-Able to control traffic flow.
-+ latency routing (to the region with lowest latency)
-+ geographical routing (to the nearest region)
-+ health based routing
-+ round robin routing
+Fully managed and _authoritative_ (customer can update records) DNS solution
+and Domain Registrar. The only AWS service with 100% availability SLA. `53`
+references the traditional DNS port.
 
 Functions:
 + domain registration
@@ -401,24 +400,102 @@ Functions:
 + health check for wep app
 + auto naming of service discovery
 
+Provides both public and private (can be resolved only within VPC) hosted
+zones. $0.50 per month per hosted zone.
+
+### Record types
+
+Supported record types:
++ A
++ AAAA
++ CNAME
++ NS
++ CAA, DS, NAPTR, PTR, SOA, TXT, SPF, SRV
+
+Each record contains the following information/attributes:
++ domain/subdomain name (example.com)
++ record type (A, AAAA, etc)
++ value (IP address)
++ routing policy (how `Route53` should respond to queries)
++ TTL (in DNS resolvers)
+
+__Alias__ is an extension to DNS functionality. Maps a hostname to a AWS
+resource (A/AAAA). Recognizes changes in IP address. Works both for root and
+non-root domains, as opposed to __CNAME__ (only for non-root). TTL is
+automatically set by `Route53`. Can not be set to `EC2` DNS name. Requests are
+free of charge.
+
+---
+
+### Routing policies
+
+Define how `Route53` responds to DNS queries.
+
+| Name	| Health check	| Description	| Use case	|
+|:-----:|---------------|---------------|-----------|
+| Simple	| not available	| typically, route to a single resource; multiple values can be specified, in which case client randomly chooses one; _alias_ should be pointed only to one AWS resource | -	|
+| Weighted	| available	| (active-active redundancy) controls % of requests that goes to each target; traffic percentage is calculate by dividing target weight by sum of all weights (total doesn't have to be 100), weight of 0 means no traffic, all equal to 0 - all targets receive equal amount of traffic; DNS records must have the same name and type | load balancers in multiple regions, testing new version of application	|
+| Latency	| available with fail over option	| routes to the target with lowest latency (between users and AWS region); specify which region IP belongs to, as AWS does not evaluate that | provide lowest latency to clients	|
+| Failover	| mandatory for primary endpoint, optional for secondary	| (active-passive redundancy) whenever primary endpoint is not healthy, point to the secondary endpoint		| high availability	|
+| Geolocation	| available	| route based on user location, specified as continent, country or US state - most precise location is selected; _default_ record must exist for non-matching requests	| website localization, restricted content distribution |
+| Multiple-value	| available (used as filter to return only healthy entries)	| routing traffic to multiple resources (`Route53` returns multiple values) | client-side load balancing	|
+
+`Geoproximity` routing is based on the location of users and resources. Allows
+shifting traffic to resources based on bias - more traffic (1 to 99), less
+traffic (-1 to -99). Resources can be AWS (specify region) or non-AWS
+(specify longitude, latitude). Available as part of advanced feature - `Route53
+Traffic Flow`.
+
 Active-active redundancy means in normal circumstances both replicas handle
-requests. Weighted resource records are used to distribute traffic between
-multiple sets based on record's weight.
+requests.
 
 Active-passive (active-standby) redundancy means secondary replica does not
 serve any user requests unless first (primary) one fails. Pilot light and warm
 standby are possible architectures that implement active-passive redundancy.
 
-Create a record set:
-1. Route53 -> Hosted zones -> Select hosted zone -> Create record
-2. Select alias and choose the desired service (Load Balancer might take some
-   time to pop up)
-3. Redundancy strategy, select routing policy
-	+ Weighted (active-active) - assign weight for each record
-	+ Failover (active-passise) - assign primary and secondary records
+---
 
-`Route53` health checks can be assigned directly to endpoints (EC2) when no
-load balancer is used to ensure that given instance is healthy.
+### Health check
+
+Health checkers are global and located outside VPC. Multiple checkers (about
+15) send requests to endpoint - above 18% successful request is considered
+healthy (2xx and 3xx responds).
+
+Health checks are integrated with `CloudWatch` as metrics.
+
+#### Endpoint
+
+Send requests to applications, server or other AWS resources.
+
+Configurations:
++ healthy/unhealthy threshold
++ interval - 30 or 10 seconds
++ HTTP/S or TCP
++ locations of health checkers
++ can be set up to read the received message - first 5120 bytes will be read
+
+Firewall rules must accept incoming requests from `Route53` health checkers.
+
+Can be used directly with `EC2`s, if no load balancer is used, or with load
+balancers in multiple-regions. In general, a way to set up an automatic DNS
+failover.
+
+#### Calculated
+
+Calculated health check combines the results of multiple health checks (up to
+256) into single one. Can be combined with __OR__, __AND__ or __NOT__
+operators.
+
+It is also possible to specify how many children health checks have to pass to
+make parent check pass.
+
+#### CloudWatch alarm
+
+Health checks can be based on `CloudWatch` alarm - when alarm is trigged,
+health is considered unhealthy.
+
+Can be used to check resources in private subnets or on-prem, since `Route53`
+health checkers are located outside client `VPC` globally.
 
 # Other services
 
