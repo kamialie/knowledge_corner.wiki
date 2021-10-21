@@ -72,6 +72,9 @@ Disable triggers:
 trigger: none
 ```
 
+Trigger path filter in UI - start with `/` to specify based on root. Wildcards
+are not supported.
+
 ### Variables
 
 [Docs](https://docs.microsoft.com/en-us/azure/devops/pipelines/process/variables?view=azure-devops&tabs=yaml%2Cbatch)
