@@ -51,3 +51,50 @@ architecture.
 | basic	| simple architecture keeps all data (metadata, raw data, summary data) in the middle between data sources and end users. Summaries are pre-computed common expensive and long-running operation results	|
 | with a staging area	| data is cleaned and processed from data sources before it's put into warehouse; can be done programatically, altough many DWs use staging area	|
 | with a staging area and data marts	| further customization using data marts to separate data betwen end users based on line of business or other criterias	|
+
+## Single-layer
+
+Also called virtual DWH, is not frequently used in practice. The goal is to
+minimize the amount of data stored, which is achieved by removing data
+redundancies. Main weakness is absense of separation between analytical and
+transactional processing (queries affect regular transactional activities).
+Good approach if analytical needs are restricted and data volume is huge.
+
+## Two-layer
+
+Source layer is separate from DWH and represents heterogeneous source of data
+(transactional databases, flat files, etc).
+
+Data warehouse layer that contains all information.
+
+Additional layers: data staging layer mainly represents ETL tools and prepares
+data (remove inconsistencies, gaps, redundancies) to be merged into one common
+schema; data marts contains smaller version of data designed for specific need;
+analysis layer represents end users and tools making requests to data marts.
+
+## Three-layer
+
+Same as two-layer with reconciled data layer (operational data store) between DWH
+and source layers. Acts as a layer containing integrated, consisten, correct,
+current and detailed data. DWH is then loaded from reconciled data.
+
+## Independent data marts
+
+Multiple data marts	are separately designed and built in nonintegrated fashion.
+DWH as a central unit does not exist. Good approach as a preparation step before
+moving towards enterprise-wide warehouse solution or when organizational
+divisions are loosely coupled.
+
+## hub-and-spoke
+
+No DWH as a central unit. Data marts are fed directly from reconciled layer.
+Users mainly interact with marts, but occasionally query reconciled	layer. 
+
+# Books
+
++ "Building the Data Warehouse" Bill Inmon, updated in 2002, top-down approach;
+enterprise has one DWH and data marts source info from it, in DWH data is stored
+in 3NF
++ "The Data Warehouse Toolkit" Ralph Kimball, later updated with data marts,
+bottom-up approach; DWH is conglomerate of all data marts, info is always stored
+in the dimentional model
