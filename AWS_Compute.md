@@ -260,10 +260,26 @@ $ curl http://169.254.169.254/latest/meta-data/
 
 # Elastic Beanstalk
 
-Platform for scaling and deploying web apps and services; given code and
-configuration settings, `Beanstalk` deploys the resources necessary to perform:
-capacity adjustment, load balancing, automatic scaling, app health monitoring
-(free); `EC2` customization is available.
+Managed service that provides a platform (single interface) for deploying and
+scaling web apps and services.
+
+Client is responsible for code and configuration settings, while `Beanstalk`
+manages necessary resources for deploying and running the application: capacity
+adjustment, load balancing, automatic scaling, app health monitoring (free),
+etc.
+
+`Beanstalk` is free as a service - pay only for underlying resources.
+
+Application is a collection of `Beanstalk` components with configurations.
+Application version is iteration of application. Environment is a collection of
+components running a particular application version (only one at a time is
+possible).
+
+Environment tiers:
++ web server environment - traditional web application with load balancer
+  exposed to clients
++ worker environment - exposed `SQS` queue receives tasks, while workers
+  pull them
 
 # Lambda
 
