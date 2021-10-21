@@ -1,6 +1,3 @@
-Kerberos is a network authentication protocol that uses secret-key cryptography
-to provide authentication of credentials sent over the network.
-
 # Content
 
 + [EBS](#elastic-block-store)
@@ -10,9 +7,11 @@ to provide authentication of credentials sent over the network.
 + [S3](#simple-storage-service)
 	+ [Storage classes](#storage-classes)
 	+ [Glacier](#glacier)
+	+ [Encryption](#encryption)
 	+ [Access permissions](#access-permissions)
 	+ [Versioning](#versioning)
 	+ [Lifecycle](#lifecycle)
+	+ [Website](#website)
 	+ [Buckets management](#buckets-management)
 	+ [Monitoring](#monitoring)
 	+ [Costs](#costs)
@@ -124,43 +123,32 @@ Throughput options:
 
 General purpose object storage.
 
-Each object consists of data and metadata (can add custom metadata at the time
-object is stored). Also each object has a unique key that identifies it within
-a bucket. By default all buckets are private. Available in a single region,
-chosen at the time of creation. The name must be unique throughout Amazon.
-Offers eventual consistency for overwrite __PUTS__ (updated) and __DELETES__.
-
 Use cases:
 + infrastructure hosting video, photo, music
 + data backup and storage for other services (`EBS` snapshots, `AMI` templates);
   `EBS` snapshots are saved to `S3` by default
-+ host web site static content
++ static web site hosting
 + app installers that clients can download
 
-Data in transit is automatically encrypted (TLS).
+Bucket name must be unique throughout Amazon. Can not contain uppercase letters
+and underscores, can not be an IP address, must be 3-63 characters long and
+must start with a letter or digit.
 
-Data at rest encryption can be performed by AWS or client (client encrypts data
-before sending to `S3` - managed tools being used). AWS encryption can be set
-on a particular object or while bucket. `S3` can leverage Amazon S3-managed
-keys (SSE-S3) or AWS KMS-managed (SSE-KMS) keys to encrypt objects. KMS-managed
-keys offers fine-grained access control and management of the key. Objects that
-existed before bucket encryption was enabled will not be encrypted (because AWS
-encrypts data before sending it to `S3`) - pre-existing objects would need to
-be encrypted individually. If cross-region replication is enabled and source
-bucket is encrypted using SSE-S3 or SSE-KMS, the replica bucket will use the
-same encryption (if source has no encryption, replica can still enable its
-own). Replication doesn't include existing objects. Deletion is not propagated.
+Each object also has a unique key, which is a full path to the object.
+Therefore, there is no concept of directories. Object consists of data and
+metadata (custom metadata can be added when object is being stored). Max size
+of a single object is 5TB; files over 5GB must be uploaded via `Multi-Part
+Upload`.
 
-Features:
-+ encryption
-+ access management
-+ lifecycle management
-+ query-in-place
+By default all buckets are private. Available in a single region, chosen at the
+time of creation. `S3` offers strong consistency for __PUT__ (new or overwrite)
+and __DELETE__ requests - subsequent read or list requests immediately receive
+the latest versions.
 
 `S3 Transfer Acceleration` enables fast, easy and secure file transfers over
 long distances. Uses `CloudFront` - first, data arrives to edge location, then
 uses optimized network path to reach `S3`. Additional charges apply. Only bucket
-owner can enable transfer acceleration on the bucket; the name of the bucket
+owner can enable `Transfer Acceleration` on the bucket; the name of the bucket
 must be DNS compliant and do not contain periods. As soon as it is enabled,
 clients can use accelerate endpoint - `<bucker_name>.s3-accelerate.amazonaws.com`.
 
@@ -222,36 +210,73 @@ Glacier Deep Archive
 
 ---
 
+### Encryption
+
+`S3` exposes HTTP and HTTPS endpoints for uploading files.
+
+AWS encryption can be set on a particular object or whole bucket (as default
+option). Objects that existed before bucket encryption was enabled will not be
+encrypted, because AWS encrypts data before sending it to `S3` - pre-existing
+objects would need to be encrypted individually.
+
+Encryption at rest options (__SSE__ - Server Side Encryption):
+| Name	| Encryption Key	| Description	|
+|:-----:|-------|---------------|
+| __SSE-S3__	| `S3` managed	|	|
+| __SSE-KMS__	| `KMS` managed	| provides fine-grained access to the key and audit trail	|
+| __SSE-C__	| Customer managed	| key is created and managed by customer outside of AWS and must be provided in every request header - save or download; not available in AWS Console	|
+| Client side	| Customer manager	| objects are encrypted by client before being sent to `S3`	|
+
+`x-amz-server-side-encryption` header is used to specify encryption type and
+key for HTTP requests. HTTPS is required for __SSE-C__ option.
+
+__CMK__ - Customer Master Key.
+
+If cross-region replication is enabled and source bucket is encrypted using
+__SSE-S3__ or __SSE-KMS__, the replica bucket will use the same encryption (if
+source has no encryption, replica can still enable its own). Replication
+doesn't include existing objects. Deletion is not propagated.
+
+---
+
 ### Access permissions
 
 Folder is also an object in `S3`, thus, requires same permissions as normal
 objects.
 
-Bucket (and objects inside) permissions can be granted by identity (IAM)
-policy, bucket policy or ACLs. Bucket policy specifies allowed actions for
-principles on a bucket level. ACLs can be specified on bucket or object level.
-Least privileged access is granted in the event of conflicts. 
+Bucket (and objects inside) permissions can be granted by identity, `IAM`,
+policy, resource (bucket) policy or ACLs. Bucket policy specifies allowed
+actions for principles on a bucket level (allows multi-account access setup).
+ACLs can be specified on bucket or object level. Least privileged access is
+granted in the event of conflicts.
 
-Grand anonymous access to bucket object:
+Grand anonymous access to object:
 + grand read permissions to everyone using object's ACL
 + add bucket policy statement granting everyone `GetObject` permission against
   the object
+
+`Block Public Access` setting is used to explicitly deny any public
+permissions. Can be set on bucket or account level.
+
+Pre-signed URLs are limited in time and can be used to grant access to
+authorized users.
 
 ---
 
 ### Versioning
 
-Preserves and stores every version of objects. Can be enabled only on bucket
-level. Delete action in default view create a _delete marker_ object as latest,
-while original object is still there. Deleting a _delete marker_ effectively
-restores the object. Overwriting an object creates a new object with its own
-unique ID. Deleting version in version view deletes corresponding object.
+Preserves and stores every version of objects. Can be enabled only at the
+bucket level. _Delete_ action in default view creates a _delete marker_ object
+as the _latest_ version, while original object still remains. Deleting a
+_delete marker_ effectively restores the object. Overwriting an object creates
+a new object with its own unique `versionID`. Deleting version in version view
+deletes corresponding object.
 
-Once versioning is enabled it can only be suspended (meaning older version are
-still kept in the bucket, but can be explicitly deleted). New uploads are going
-to overwrite latest version.
+Once versioning is enabled it can only be suspended (meaning older versions are
+still kept in the bucket, but can be explicitly deleted). New uploads overwrite
+latest version.
 
-In CLI the oldest version is specified by `versionID` equal to null.
+Non-versioned object has a `versionID` equal to _null_.
 
 ---
 
@@ -269,6 +294,41 @@ When versioning is enabled, expiration action marks a current version as
 deleted. From that date it becomes non-current version. When non-current
 version expiration date comes, the object is completely deleted. Expiration
 number of days must be higher than corresponding transition days.
+
+---
+
+### Website
+
+`S3` can host static websites. Exposed URL is either
+`<bucket_name>.s3-website-<aws_region>.amazonaws.com` or
+`<bucket_name>.s3-website.<aws_region>.amazonaws.com`
+
+If bucket doesn't have public permissions, `403` error is returned. To enable
+public access disable `Block Public Access` settings and add a bucket policy
+with `GetObject` permission to all principals.
+
+If a client does a cross-origin request on `S3` bucket, CORS headers need to be
+enabled. Specific or all origins (`*`) can be allowed. Example below (insert
+Origin URL without slash at the end):
+```json
+[
+	{
+		"AllowedHeaders": [
+			"Authorization"
+		],
+		"AllowedMethods": [
+			"GET"
+		],
+		"AllowedOrigins": [
+			"<origin_url>"
+		],
+		"ExposeHeaders: [],
+		"MaxAgeSeconds": 3000
+	}
+]
+```
+
+More on [CORS in AWS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/cors.html)
 
 ---
 
