@@ -252,8 +252,9 @@ $ aws ec2 run-instances --subnet-id <subnet_id> --image-id <ami> --instance-type
 $ aws ec2 terminate-instances --instance-ids <instance_id>
 ```
 
-Metadata is accessible inside an instance in the following URL(can also append
-individual tag to access the value):
+Metadata is accessible inside an instance in the following URL. Append path to
+see metadata contents. Append slash, if path is a placeholder for other paths
+and values.
 ```shell
 $ curl http://169.254.169.254/latest/meta-data/
 ```
