@@ -18,6 +18,11 @@
 	+ [Event Notifications](#event-notifications)
 	+ [Costs](#costs)
 	+ [Athena](#athena)
++ [Snow](#snow)
++ [Storage Gateway](#storage-gateway)
+	+ [File](#file-gateway)
+	+ [Volume](#volume-gateway)
+	+ [Tape](#tap-gateway)
 + [Other services](#other-services)
 
 # Elastic Block Store
@@ -81,7 +86,8 @@ volume from unencrypted snapshot.
 
 # Elastic File System
 
-Fully managed NFS file system, designed for Linux workloads (regional resource).
+Fully managed POSIX NFS file system, designed for Linux workloads (regional
+resource).
 
 [How it works](https://docs.aws.amazon.com/efs/latest/ug/how-it-works.html)
 
@@ -94,8 +100,6 @@ Wordpress.
 
 `Security Group` is attached to `EFS` to control incoming connections. Enable
 ingress on `NFS` port (2049).
-
-`FSx` - fully managed native Windows file system.
 
 Storage classes:
 + standard
@@ -121,6 +125,26 @@ Throughput options:
 1. Install `amazon-efs-utils` package
 2. Create directory
 3. Mount using command given in AWS Console (by DNS)
+
+# FSx
+
+For Windows - fully managed native Windows file system. Supports SMB protocol,
+Windows NTFS, ACLs, user quotas, and integrates with Active Directory. Built on
+SSD. Can be accessed from on-prem, and be configured to Multi-AZ. Data can also
+be backed up to `S3`.
+
+For Lustre (Linux and cluster) - parallel distributed file system for
+large-scale computing. Fits well for machine learning, HPC, video processing,
+and so on. Has great integrations with `S3` - bucket can be read as a file
+system, results can be written to bucket.
+
+In both options capacity is provisioned beforehand.
+
+File system deployment options:
++ Scratch - temporary storage, data is not replicated; offers high burst (x6
+  faster); good for short term processing
++ Persistent - long-term storage, data is replicated within same AZ; good for
+  long-term processing, sensitive data
 
 # Simple Storage Service
 
@@ -448,28 +472,78 @@ Serverless query service for analyzing data in `S3` (built on Presto). Uses
 standard SQL for queries. Charges for the amount of data scanned. Files can be
 in CSV, JSON, ORC, Avro and Parquet.
 
+# Snow
 
-# Other services
+Portable devices used to _collect and process data at edge_ and/or _migrate
+data into or out_ of AWS.
 
-+ [Storage gateway](#storage-gateway)
-+ [DataSync](#datasync)
+_Edge computing_ is running `EC2` and `Lambda` (using `IoT Greengrass`).
+`Snowcone` and `Snowball` can be used both for data migration and as a local
+compute and storage device, for example, for remote locations with internet
+access. 1 or 3 year term is available for _edge computing_.
 
-### Storage gateway
+Data can only be transferred to `S3` (thus, devices have `S3` compatible
+storage). `OpsHub` is a software to install on-prem to manage Snow Family
+device. To order a device create a job in AWS Console. Back shipment is
+tracked via `SNS`, text messages or in the Console.
+
+`Snowcone` features 2 CPUs, 4 GB of memory, and 8 TB of usable storage. Can be
+physically sent back to AWS or used to transfer data via `DataSync` - gather
+data from remote location, bring to data center, then transfer data to AWS.
+Recommended for up to 24TB data migrations.
+
+`Snowball` features multiple options and is recommended for up to PBs of data
+migrations. Up to 15 nodes can be set together (cluster) to increase total
+storage size.
++ storage optimized (80 TB, 40 vCPUs, 80 GiB) - large scale data-migration
++ compute optimized (42 TB, 52 vCPUs, 208 GiB) - machine learning, video
+analysis, analytics
+
+`Snowmobile` - bigger scale `Snowball`, shipping container, on a truck!!! (up to
+100 petabytes of data)
+
+# Storage gateway
 
 Provides connection between on-premises storage with AWS storage solutions (on
 premises VM acts as a gate between AWS and corporate users).
 
-+ file based - files are stored as objects in `S3` (one-to-one representation),
-  asynchronously updated; local latency, local cache
-+ volume based - operates with blocks of files, acting as virtual hard disk
-  (`EBS` snapshots)
-	+ stored volume - complete copy on premises, sending incremental backups to
-	  AWS
-	+ cached volume - recently accessed data on-premises, complete copy on AWS
-+ tape based - `Glacier` family, enables tape backup processes to store to
-  cloud on virtual tapes
+All types of gateways assume on-prem server installation. Hardware appliance is
+also available - order physical server from Amazon. `EC2` can also be set up as
+a gateway.
+
+### File gateway
+
+Files are stored in `S3` (one-to-one representation), and are asynchronously
+updated. Configured buckets are accessible using NFS and SMB protocols.
+Supports __Standard__, __Standard-IA__, and __One zone IA__ storage classes.
+
+Bucket access is granted through `IAM` roles used by File Gateway. Can be
+integrated with Active Directory to manage on-prem authentication.
+
+Provides local latency and cache. Could be used to extend on-prem NFS.
 
 ---
+
+### Volume gateway
+
+Provides block storage (block of files) using iSCSI protocol, acting as a
+virtual hard disk (`EBS` snapshots).
++ Cached - recently accessed data resides on-prem, complete copy on AWS
++ Stored - complete copy on premises, sending incremental backups to AWS
+
+---
+
+### Tape gateway
+
+Data is backed to `Glacier` (Virtual Tape Library) using tape-based processes
+(and iSCSI interface).
+
+---
+
+# Other services
+
++ [DataSync](#datasync)
++ [Transfer Family](#transfer-family)
 
 ### DataSync
 
@@ -478,3 +552,17 @@ Automated data transfer service.
 Uses agent deployed as a VM in local network. Integrates with `S3`, `EFS`, `FSx
 for Windows File Server`. Uses AWS custom protocol and optimizations. Charges
 per GB transferred.
+
+---
+
+### Transfer Family
+
+Fully-managed service for transferring data into or out of `S3` or `EFS` using
+FTP protocol (supports FTP, FTPS, and SFTP).
+
+Authentication can be set using authentication systems, like LDAP, AD,
+`Cognito`, or other custom solution. Users and credentials can be be stored an
+managed directly within the service. Access to `S3` or `EFS` is done vie `IAM`
+role assumed by transfer service.
+
+Charged per provisioned endpoint per hour + data transfers in GB.
