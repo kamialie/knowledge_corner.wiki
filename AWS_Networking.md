@@ -15,6 +15,8 @@
 		+ [Record types](#record-types)
 		+ [Routing policies](#routing-policies)
 		+ [Health check](#health-check)
+	+ [CloudFront](#cloudfront)
+	+ [Global Accelerator](#global-accelerator)
 + [Other services](#other-services)
 
 # Virtual Private Cloud
@@ -336,16 +338,6 @@ Has 2 options:
 + dedicated - physical connection that terminates at `Direct Connect` location
 + hosted - "Last-mile" connection is provided by a `Direct Connect` partner
 
-`Global Accelerator` - networking service that sends your user's traffic
-through AWS's global network infrastructure, improving network performance by
-60%. Utilizes `Edge locations` and uses IP based resolution instead of DNS.
-Provides 2 anycast IPv4 addresses that aren't tied to any AWS region.
-Connection to Global accelerator then can be forwarded to resource in any AWS
-region. Overall similar to `CloudFront`, thus, uses cases are:
-+ non-HTTP protocol
-+ static IP is required
-+ instance failover (best fail-tolerance)
-
 ## Elastic IP
 
 `EIP` is allocated per account and can be kept as long as it is needed. Bound
@@ -497,11 +489,127 @@ health is considered unhealthy.
 Can be used to check resources in private subnets or on-prem, since `Route53`
 health checkers are located outside client `VPC` globally.
 
+## CloudFront
+
+Content Delivery Network (CDN) service. Traditionally supports static content
+delivery, but now also supports dynamic content with intelligent caching.
+
+Caches data closer to clients (in `Edge location` facilities). Integrates with
+`Shield` and `WAF`, provides DDoS protection. Forwards original request along
+with query strings and headers to the origin and caches response before sending
+to the client.
+
+Charges for retrieval and HTTP requests. Generally cheaper than `S3` fees. For
+customer facing bucket deploy `CloudFront` that will get requested objects (no
+associated costs for requests between `CloudFront` and `S3`) and cache them for
+future requests.
+
+### Origins
+
++ `S3` bucket - `CloudFront` distributes and cache files; can also be used as
+  ingress to upload files to `S3`.
++ HTTP origin:
+	+ `ALB` or `EC2`, `SG` must accept requests from `CloudFront` IPs.
+	+ `S3` static website
+	+ any other HTTP backend
+
+`S3` can restrict access only to `CloudFront` through `OAI`, Origin Access
+Identity, similar to a role.
+
+_Multiple Origins_ feature allows routing to different origins based on path.
+
+_Origin group_ consists of one primary and one secondary origin. Provides HA
+and failover.
+
+_Geo Restriction_ - restrict who can access distribution (country is determined
+via 3rd party Geo-IP database):
++ whitelist - allow access only if a client is in one of the countries in the
+  list of approved countries
++ blacklist - deny access only if a client is in one of the countries in the
+  list of banned countries
+
+---
+
+### Signed URL/Cookie
+
+Distribute premium shared content. Access is granted via path and can work with
+any origin.
+
+_Signed URL_ gives access to individual files, while _signed cookies_ give
+access to multiple files.
+
+Policy rules:
++ expiration date
++ IP ranges that can access it
++ _Trusted signers_ (which AWS accounts can create sign URLs)
+
+---
+
+### Pricing
+
+`Edge locations` have different pricing (per GB) depending on location. More
+data transferred - lower the price per GB.
+
+Number of `Edge locaitons` can be reduced for cost reduction. Configured
+through Prices Classes:
++ All - all regions
++ 200 - most regions, but most expensive ones are excluded (100 + Africa and
+  East)
++ 100 - least expensive regions (generally North America and Europe)
+
+---
+
+### Field Level Encryption
+
+Encrypt specified fields to add extra security on top of HTTPS. Uses asymmetric
+encryption. Client specifies which field(s) to encrypt (up to 10) in POST
+request, which is done at `Edge location`.
+
+---
+
+### Examples
+
+Provide public access to `S3` bucket through `CloudFront` distribution:
+1. Create `CloudFront` Origin Access Identity
+2. Create a bucket policy granting read-only access to bucket objects (object
+   __CanonicalUser__ from `CloudFront` origin access identity)
+	```json
+	{
+	    "Statement": [
+	        {
+	            "Effect": "Allow",
+	            "Principal": {
+	                "CanonicalUser": "..."
+	            }
+	            "Action": "s3:GetObject",
+	            "Resource": "arn:aws:s3:::bucket-name/*"
+	        }
+	    ]
+	}
+	```
+3. Create a distribution - specify `S3` bucket's domain, and `CloudFront`
+   origin access Id
+
+## Global Accelerator
+
+Networking service that sends user's traffic through AWS's global network
+infrastructure, improving network performance by 60%.
+
+Utilizes `Edge locations` and uses IP based resolution instead of DNS.
+Provides 2 Anycast IPv4 addresses that send traffic to the closest `Edge
+Location`. Connection can be then forwarded to a resource in any AWS region.
+Works with `EIP`, `EC2`, `ALB`, `NLB` - public or private. Health checks are
+available.
+
+Overall similar to `CloudFront`, thus, uses cases are:
++ non-HTTP protocol - gaming (UDP), IoT (MQTT), or voice over IP
++ static IP is required
++ instance failover (best fail-tolerance)
+
 # Other services
 
 + [API Gateway](api-gateway)
 + [AWS Outposts](aws-outposts)
-+ [CloudFront](cloudfront)
 + [Edge locations](edge-locations)
 
 ### API Gateway
@@ -519,48 +627,11 @@ Fully operational mini region inside customer's building.
 
 ---
 
-### CloudFront
-
-Content Delivery Network (CDN) service.
-
-Caches data closer to customers (in `Edge location` facilities). Edge locations
-also run `Route 53` (DNS service).
-
-Charges for retrieval fee and HTTP requests. Generally cheaper than `S3` fees.
-For customer facing bucket deploy `CloudFront` that will get requests objects
-(no associated costs for requests between `CloudFront` and `S3`) and cache them
-for future requests.
-
-Provide public access to `S3` bucket through `CloudFront` distribution:
-1. Create `CloudFront` origin access identity
-2. Create a bucket policy granting read-only access to bucket objects (object
-   __CanonicalUser__ from `CloudFront` origin access identity
-	```json
-	{
-		"Statement": [
-			{
-				"Effect": "Allow",
-				"Principal": {
-					"CanonicalUser": "..."
-				}
-				"Action": s3:GetObject",
-				Resource: "arn:aws:s3:::bucket-name/*"
-			}
-		]
-	}
-	```
-3. Create a distribution - specify `S3` bucket's domain, and `CloudFront`
-   origin access Id
-
----
-
 ### Edge locations
 
-Also called AWS Point of Presence.
+Also called `AWS Point of Presence`.
 
-Global network of servers outside of regions used to support content delivery
-(`CloudFront`). Traditionally supports static content delivery, but now also
-dynamic content with intelligent caching. It is also possible to restrict
-delivery of content to certain areas.
+Global network of servers outside of regions. `CloudFront`, `Route53`, and
+`Global Accelerator` leverage `Edge locations`.
 
 Lambda at edge.
