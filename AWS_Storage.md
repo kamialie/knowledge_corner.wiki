@@ -7,14 +7,17 @@
 + [S3](#simple-storage-service)
 	+ [Storage classes](#storage-classes)
 	+ [Glacier](#glacier)
-	+ [Encryption](#encryption)
-	+ [Access permissions](#access-permissions)
-	+ [Versioning](#versioning)
 	+ [Lifecycle](#lifecycle)
+	+ [Versioning](#versioning)
+	+ [Encryption](#encryption)
+	+ [Replication](#replication)
+	+ [Access permissions](#access-permissions)
 	+ [Website](#website)
 	+ [Buckets management](#buckets-management)
-	+ [Monitoring](#monitoring)
+	+ [Logging and Monitoring](#logging and monitoring)
+	+ [Event Notifications](#event-notifications)
 	+ [Costs](#costs)
+	+ [Athena](#athena)
 + [Other services](#other-services)
 
 # Elastic Block Store
@@ -138,7 +141,7 @@ Each object also has a unique key, which is a full path to the object.
 Therefore, there is no concept of directories. Object consists of data and
 metadata (custom metadata can be added when object is being stored). Max size
 of a single object is 5TB; files over 5GB must be uploaded via `Multi-Part
-Upload`.
+Upload` (recommended for over 100MB).
 
 By default all buckets are private. Available in a single region, chosen at the
 time of creation. `S3` offers strong consistency for __PUT__ (new or overwrite)
@@ -152,34 +155,55 @@ owner can enable `Transfer Acceleration` on the bucket; the name of the bucket
 must be DNS compliant and do not contain periods. As soon as it is enabled,
 clients can use accelerate endpoint - `<bucker_name>.s3-accelerate.amazonaws.com`.
 
+`S3 Byte-Range Fetches` parallelizes GET requests by requesting specific byte
+range. In case a specific range failed, only that range can be requested one
+more time. Speeds up download. Can also be used to get a specific part of a
+large file, for example head of the file.
+
+`S3 Select` (also `S3 Glacier Select`) allows client to retrieve less data by
+performing _server side filtering_. Uses SQL, aggregations are not available.
+Results in fast client side application performance and less costs (less
+traffic from `S3`).
+
+`Glacier Vault Lock` adopts a WORM (Write Once Read Many) model. With a lock
+policy in place once data is written it can not be modified or deleted (also
+policy itself).
+
+`S3 Object Lock` has a similar functionality (versioning must be
+enabled).
+
+Object retention settings:
++ Retention Period - lock object for a specified amount of time
++ Legal Hold - no expiration date
+
+Modes:
++ Governance - users can't modify or delete an object version or alter it's
+  lock unless they have special permissions
++ Compliance - locked object can not be deleted or altered by any user
+  including root, retention mode can not be changed and retention period can
+  not be shortened
+
 ### Storage classes
 
 [Docs](https://aws.amazon.com/s3/storage-classes/)
 
-+ frequently accessed objects
-+ infrequently accessed objects
-Storage classes
-| Name	| Description	| AZs	| Min Storage duration	| Min billable object size	| Costs	|
+| Name	| Description	| AZs	| Min Storage duration (days)	| Min billable object size	| Costs	|
 |:-----:|---------------|:-----:|:---------------------:|:-------------------------:|-------|
-| Standard (default)	| frequently accessed data	| >= 3	| -	| -	| charged based on object size	|
-| Standard-IA	| long-lived, infrequently accessed data	| >=3	| 30 days	| 128KB	| charged based on object size and retrieval (per GB)	|
-| One Zone-IA	| long-lived, infrequently accessed, non-critical  data	| >= 1	| 30 days	| 128KB	| charged based on object size and retrieval (per GB)	|
-| Glacier	|  archiving data, long-term backup	| >= 3	| 90 days	| 40KB	| charged based on object size and retrieval (per GB)	|
-| Glacier Deep Archive	|  the least expensive option, even longer retrieval time than __Glacier__	| >= 3	| 180	| 40KB	| charged based on object size and retrieval (per GB)	|
-| Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can then move to archive and deep archive tiers	| >= 3	| 30 days	| -	| charge for transition and monitoring per object	|
+| Standard (default)	| frequently accessed data	| >=3	| -	| -	| charged based on object size	|
+| Standard-IA	| long-lived, infrequently accessed data - disaster recovery data, backups	| >=3	| 30 | 128KB	| charged based on object size and retrieval (per GB)	|
+| One Zone-IA	| long-lived, infrequently accessed, non-critical  data	| 1	| 30 | 128KB	| charged based on object size and retrieval (per GB)	|
+| Glacier	|  archive data, long-term backup	| >=3	| 90 | 40KB	| charged based on object size and retrieval (per GB)	|
+| Glacier Deep Archive	|  the least expensive option, even longer retrieval time than __Glacier__	| >=3	| 180	| 40KB	| charged based on object size and retrieval (per GB)	|
+| Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can then move to archive and deep archive tiers	| >=3	| 30 | -	| transition and monitoring fee per 1000 objects per month	|
 
-Data retrieval options:
-+ expedited (in a matter of minutes) for a premium price
-+ standard (1-5 hours)
-+ bulk () - even cheaper than standard
-
-Data usage analytics is an extra paid feature.
+All classes except `Standard` and `Intelligent-Tiering` have associated cost
+for retrieval per GB.
 
 ---
 
 ### Glacier
 
-`S3 Glacier` stores archives (base unit of `Glacier`) in vaults (containers).
+`S3 Glacier` stores archives (base unit of `Glacier`, up to 40TB) in vaults (containers).
 Vault can be created in AWS Console and requires name and region to be
 specified (name must be unique within a region). However, files can not be
 uploaded or downloaded through Console, and must be done programmatically (CLI,
@@ -189,10 +213,6 @@ upload). One `Glacier` bucket can have multiple vaults, each vault can have
 multiple archives. Archive gets an auto-generated ID and can also get optional
 description at the upload time. Retrieval is done through request.
 
-Minimum storage duration:
-+ `Glacier` 90 days
-+ `Glacier Deep Archive` 180 days
-
 `Glacier` data retrieval has 3 options, which differ in retrieval speeds (make a
 request, wait for completion notification, download data):
 + expedited - 1-5 minutes, less that 250 MB
@@ -201,12 +221,53 @@ request, wait for completion notification, download data):
 
 `Glacier Deep Archive` data retrieval:
 + standard - within 12 hours
-+ bulk - with 48 hours
++ bulk - within 48 hours
 
-Data stored in Glacier is immutable. Query is possible across the data without
+Data stored in `Glacier` is immutable. Query is possible across the data without
 retrieval.
 
-Glacier Deep Archive
+---
+
+### Lifecycle
+
+Lifecycle configuration rules transition objects between classes or delete
+them. __Standard__ is the default storage class. Lifecycle transitioning does
+not work on objects that are less than 128KB. Rules can be applied to a
+specific prefix or tags.
+
++ transition actions move objects to another class (based on creation time or
+  based on usage, which is provided only by `Intelligent-Tiering`)
++ expiration actions delete objects based on creation time
+
+When versioning is enabled, expiration action marks a current version as
+deleted. From that date it becomes non-current version. When non-current
+version expiration date comes, the object is completely deleted. Expiration
+number of days must be higher than corresponding transition days.
+
+`S3 Analytics` (paid feature) helps to determine when to transition objects
+from __Standard__ to __Standard-IA__. Report is updated daily. Can be used to
+set up or improve lifecycle rules.
+
+---
+
+### Versioning
+
+Preserves and stores every version of objects. Can be enabled only at the
+bucket level. _Delete_ action in default view creates a _delete marker_ object
+as the _latest_ version, while original object still remains. Deleting a
+_delete marker_ effectively restores the object. Overwriting an object creates
+a new object with its own unique `versionID`. Deleting version in version view
+deletes corresponding object.
+
+Once versioning is enabled it can only be suspended (meaning older versions are
+still kept in the bucket, but can be explicitly deleted). New uploads overwrite
+latest version.
+
+Non-versioned object has a `versionID` equal to _null_.
+
+`MFA delete` setting requires MFA authentication on versioning settings and
+permanently deleting object version actions. Can be enabled through CLI, SDK or
+API.
 
 ---
 
@@ -231,6 +292,21 @@ Encryption at rest options (__SSE__ - Server Side Encryption):
 key for HTTP requests. HTTPS is required for __SSE-C__ option.
 
 __CMK__ - Customer Master Key.
+
+---
+
+### Replication
+
+Versioning must be enabled in source and destination buckets. Replication is
+asynchronous, can be same or different region, and even in different accounts.
+Only new objects are replicated once setting is enabled. Delete markers can be
+optionally replicated as well, version deletion is not replicated. Replication
+_chaining_ (1 to 2 to 3) is not possible.
+
+Use cases:
++ same region - log aggregation, live replication between prod and test
+  environments
++ different region - compliance, low latency access
 
 If cross-region replication is enabled and source bucket is encrypted using
 __SSE-S3__ or __SSE-KMS__, the replica bucket will use the same encryption (if
@@ -259,41 +335,17 @@ Grand anonymous access to object:
 permissions. Can be set on bucket or account level.
 
 Pre-signed URLs are limited in time and can be used to grant access to
-authorized users.
+authorized users. Can be generated using SDK or CLI. Default expiration is 1
+hour. Users given the pre-signed URL inherit permissions of the user, who
+created it. Can be used if the list of users that need access, change
+frequently or to grant temporary access.
+```shell
+$ aws s3 presign s3://<bucket_name>/<path_to_object> --expires-in <seconds>
+--region <region>
 
----
-
-### Versioning
-
-Preserves and stores every version of objects. Can be enabled only at the
-bucket level. _Delete_ action in default view creates a _delete marker_ object
-as the _latest_ version, while original object still remains. Deleting a
-_delete marker_ effectively restores the object. Overwriting an object creates
-a new object with its own unique `versionID`. Deleting version in version view
-deletes corresponding object.
-
-Once versioning is enabled it can only be suspended (meaning older versions are
-still kept in the bucket, but can be explicitly deleted). New uploads overwrite
-latest version.
-
-Non-versioned object has a `versionID` equal to _null_.
-
----
-
-### Lifecycle
-
-Lifecycle configuration rules can transition objects to less expensive class,
-archive or delete them. __Standard__ is the default storage class. Lifecycle
-transitioning does not work on objects that are less than 128KB.
-
-+ transition actions move objects to another class (based on time, based on
-  usage is provided only by intelligent-tiering)
-+ expiration actions delete expired objects
-
-When versioning is enabled, expiration action marks a current version as
-deleted. From that date it becomes non-current version. When non-current
-version expiration date comes, the object is completely deleted. Expiration
-number of days must be higher than corresponding transition days.
+# In case there are errors while generating URL
+$ aws configure set default.s3.signature_version s3v4
+```
 
 ---
 
@@ -312,19 +364,19 @@ enabled. Specific or all origins (`*`) can be allowed. Example below (insert
 Origin URL without slash at the end):
 ```json
 [
-	{
-		"AllowedHeaders": [
-			"Authorization"
-		],
-		"AllowedMethods": [
-			"GET"
-		],
-		"AllowedOrigins": [
-			"<origin_url>"
-		],
-		"ExposeHeaders: [],
-		"MaxAgeSeconds": 3000
-	}
+    {
+        "AllowedHeaders": [
+            "Authorization"
+        ],
+        "AllowedMethods": [
+            "GET"
+        ],
+        "AllowedOrigins": [
+            "<origin_url>"
+        ],
+        "ExposeHeaders": [],
+        "MaxAgeSeconds": 3000
+    }
 ]
 ```
 
@@ -347,12 +399,32 @@ applied to; objects inside bucket do not inherit bucket tags.
 
 ---
 
-### Monitoring
+### Logging and Monitoring
+
+Server access logging settings sets up another `S3` bucket to log all action in
+the original bucket. [Log format](https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html).
+Can by later analyzed by 3rd party tools or `Athena`. Enabling this setting
+automatically updates _log bucket_ ALCs to include original bucket's log
+delivery group with write permissions.
+
 
 `CloudWatch` collected metrics:
-+ daily storage metrics for buckets - BucketSizeBytes, NumberOfObjects (free,
-  once per day)
-+ request metrics - f.e. GetRequests, PostRequests, AllRequests, etc (not free)
++ daily storage metrics for buckets - `BucketSizeBytes`, `NumberOfObjects`
+  (free, once per day)
++ request metrics - f.e. `GetRequests`, `PostRequests`, `AllRequests`, etc (not
+  free)
+
+---
+
+### Event Notifications
+
+Notifies about specific action being performed on objects. Object name
+filtering (prefix and suffix) is supported. Targets can be `SQS`, `SNS` or
+`Lambda`.
+
+If 2 writes are performed on the same non-versioned file, it is possible that
+only one event notification will be generated. Enable versioning to ensure
+every write generates an event notification.
 
 ---
 
@@ -363,6 +435,19 @@ applied to; objects inside bucket do not inherit bucket tags.
 + API cost for operation on files - charged per request (read & write); write
   is 10 times more expensive
 + data transfer outside AWS region - charged per GB
+
+In general, bucket owner pays both for storage and for data transfer associated
+with the bucket. `Requester Pays` option makes the requester pay the costs for
+data transfer. The requester must be authenticated in AWS.
+
+---
+
+### Athena
+
+Serverless query service for analyzing data in `S3` (built on Presto). Uses
+standard SQL for queries. Charges for the amount of data scanned. Files can be
+in CSV, JSON, ORC, Avro and Parquet.
+
 
 # Other services
 
