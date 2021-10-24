@@ -1,0 +1,230 @@
+# Content
+
++ [SQS](simple-queue-service)
+	+ [Message visibility timeout](message-visibility-timeout)
+	+ [DLQ](dead-letter-queue)
+	+ [Delay queue](delay-queue)
++ [SNS](simple-notification-service)
++ [Kinesis](Kinesis)
+	+ [Data Stream](data-stream)
+	+ [Data Firehose](data-firehose)
+	+ [Data Analytics](data-analytics)
+	+ [Video Stream](video-stream)
++ [Amazon MQ](amazon-mq)
+
+# Simple Queue Service
+
+Sends, stores, and receives messages between software components. _Standard_
+type guarantees at least one delivery, but order is not preserved.
+
+Provides unlimited throughput and number of messages in a queue. Default
+retention is 4 days, maximum is 14. Message size is up to 256KB.
+
+Producer sends message to `SQS`. Consumers poll messages from `SQS` (up to 10
+messages at a time) and deletes them from the queue. Multiple producers and
+consumers are possible.
+
+Encryption at rest can be configured using `KMS`. `SQS` access can be
+configured through `IAM` policies and `SQS` access policy (resource policy -
+allows cross-account access).
+
+`CloudWatch` queue length metric (`ApproximateNumberOfMessages`) can be used to
+trigger scaling in `ASG` (consumers) - custom metric, queue length / # of
+instances.
+
+---
+
+### Message visibility timeout
+
+Time period, when a message that has been polled by one consumer is not visible
+for others. If message is not deleted within that time period, it becomes
+visible again, "is placed again in the queue". Default to 30 seconds.
+`ChangeMessageVisibility` API can be used to extend _visibility timeout_, for
+example, if consumer knows, it needs more time for processing.
+
+---
+
+### Dead letter queue
+
+A threshold (`MaximumReceives`) can be set on how many times a message can go
+back to the queue. Once it's hit, a message is placed in DLQ, basically a
+different `SQS` queue. Make sure to analyze failed messages, as they will
+expire as normal messages do - set a big retention setting.
+
+---
+
+### Delay queue
+
+Delay messages, up to 15 minutes, so that consumers don't see it immediately.
+Default is 0 seconds. Can be set at queue or message (`DelaySeconds` parameter)
+level.
+
+---
+
+### FIFO
+
+Enforces message ordering. As a result has a limited throughput - 300 msg/s
+without batching, 3000 msg/s with. Also guarantees exactly once processing.
+Name must end with `.fifo`.
+
+`Group ID` can be used to group together similar messages. Only one consumer
+can be configured per group.
+
+---
+
+### Examples
+
+Decoupled frontend-backend applications, for example, image processing - queue
+between frontend that handles client requests and backend that processes
+requests.
+
+Request-response system - producer places a requests with message ID and
+response queue name into first queue, while consumers places a response with
+the same message ID to the queue that producer had specified. This pattern is
+implemented by `SQS Temporary Queue` client, which leverages virtual queues
+instead of creating/deleting them.
+
+
+# Simple Notification Service
+
+Pub/sub service.
+
+Producer sends messages to one topic, which can have multiple receivers. Up to
+10 million subscriptions per topic, up to 100000 topics per account.
+
+Subscribers:
++ `SQS`
++ HTTP/S (with delivery retries)
++ `Lambda`
++ Email
++ SMS
++ Mobile notification
++ `Kinesis`
+
+Publish options:
++ topic - create topic, add subscription(s), publish to topic (SDK)
++ direct - create platform app, create a platform endpoint, publish to platform
+  endpoint (mobile apps SDK, works with Google GCM, Apple APNS, Amazon ADM,
+  etc)
+
+Encryption at rest can be configured using `KMS`. `SNS` access can be
+configured through `IAM` policies and `SNS` access policy (resource policy -
+allows cross-account access).
+
+FIFO type enforces ordering my __Message Group ID__ and deduplication by
+__Deduplication ID__ or __Content Based Deduplication__. Only FIFO `SQS` queue
+can be set as a subscriber. Name has to end with `.fifo`.
+
+### Message filtering
+
+Described in JSON policy that is attached to subscriber. If subscriber doesn't
+have a filter policy, it receives all messages.
+
+---
+
+### Examples
+
+Fan out pattern - send one message and deliver to multiple targets. For
+example, `S3 Event` for a prefix can only have one rule - use `SNS` to deliver
+notification to multiple receivers.
+
+# Kinesis
+
+Collects, processes and analyzes streaming data in real-time. App logs,
+metrics, IoT telemetry data, etc.
+
++ KPL - Kinesis Producer Library
++ KCL - Kinesis Consumer Library
+
+### Data Stream
+
+Capture, process, and store data streams.
+
+One stream is made of multiple _shards_. Each _shard_ has a throughput of 1MB/s
+or 1000 msg/s. Shards can be added or removed later on; more shards increase
+stream's total throughput. Producer creates and sends a _record_ that consists
+of _partition key_ and _data blob_ (up to 1MB). `Kinesis` creates a _record_
+with the same _partition key_, adds a _sequence number_ and sends it to
+consumers. Only one consumer can be configured per shard.
+
+_Partition key_ is used to determine where _record_ is going to go (which
+shard). Same _partition key_ guarantees same shard.
+
+Producers:
++ SDK, KPL
++ Kinesis agent
+
+Consumers:
++ SDK, KCL
++ `Lambda`
++ `Kinesis Data Firehose`
++ `Kinesis Data Analytics`
+
+Consumption options:
++ shared - 2MB/s per shard for all consumers (pull mode)
++ enhanced - 2MB/s per shard per consumer (push mode)
+
+Billing is based on number of shards. Retention can be set from 1 (default) to
+365 days and allows data reprocessing (replay). Data in `Kinesis` is immutable.
+
+---
+
+### Data Firehose
+
+Load data streams into AWS data stores. Fully managed, automatically scaled,
+serverless. Also called Delivery Stream.
+
+Receives data (up to 1MB), applies optional transformation via `Labmda`
+formatting  and writes data to destination in batches (near real-time - 60
+minimum latency for non full batches or minimum 32MB of data). Backup bucket
+can be set up to send all or failed data. Billing is based on data going
+through.
+
+Producers:
++ SDK, KPL
++ `Kinesis` agent
++ `Kinesis Data Stream`
++ `CloudWatch`
++ `AWS IoT`
+
+Destinations:
++ AWS
+	+ `S3`
+	+ `Redshift` (copy through `S3`)
+	+ `ElasticSearch`
++ 3rd party (and more)
+	+ Datadog
+	+ Splunk
+	+ MongoDB
++ custom HTTP endpoint
+
+---
+
+### Data Analytics
+
+Real-time data analytics with SQL or Apache Flink. Fully managed,
+automatically scaled, serverless. Can create streams out of queries. Generally
+used for time-series analytics, real-time dashboards and metrics.
+
+Data sources:
++ `Kinesis Data Stream`
++ `Kinesis Data Firehose`
+
+Destinations:
++ `Kinesis Data Stream`
++ `Kinesis Data Firehose`
+
+---
+
+### Video Stream
+
+Capture, process, and store video streams.
+
+# Amazon MQ
+
+Managed Apache ActiveMQ. Runs on a dedicated machine. Has both `SQS` and `SNS`
+features.
+
+HA with failover is available. Set up `EFS` as backend storage and deploy
+active and standby `MQ` brokers in different AZs. In failure event attach `EFS`
+to standby.
