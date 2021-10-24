@@ -12,6 +12,9 @@
 	+ [CLI](#ec2-cli)
 + [Elastic Beanstalk](#elastic-beanstalk)
 + [Lambda](#lambda)
++ [ECS](#elastic-container-service)
++ [Fargate](#fargate)
++ [EKS](#elastic-kubernetes-service)
 + [Other services](#other-services)
 
 # Elastic Compute Cloud
@@ -290,19 +293,88 @@ Use cases:
 + stream processing
 + data processing
 
-# Other services
+# Elastic Container Service
 
-+ [LightSail](#lightsail)
-+ [ECS](#elastic-container-service)
-
-### LightSail
-
-Preconfigured OSs, web apps, and development stacks. Popular choices are
-Wordpress, Windows OS, Ubuntu, Node.js.
-
-### Elastic Container Service
+Container management service.
 
 Use cases:
 + long running apps
 + batch processing
 + microservices
+
+Containers are defined in _task_ definition. _Tasks_ can be run individually or
+as part of a _service_, which can manage multiple _tasks_ simultaneously.
+
+_Tasks_ can be invoked by `EventBridge`.
+
+Can be integrated with `EFS` for persistent multi-AZ shared storage.
+
+### Launch configuration
+
+`ECS` launch type - client manages and provisions the infrastructure (`EC2`
+instances). `ECS` agent is launched on agents (use preconfigured `AMI`) and
+gets registered with `ECS` cluster.
+
+If _task_ is launch without a specific port, it is assigned a random port on
+`EC2` instance. `ALB` can still forward traffic to _tasks_ in a group by
+registering with a _service_ and using _dynamic port_ mapping. That means any
+port must be allowed on `EC2` instance for incoming traffic from `ALB`.
+
+`Fargate` launch type - containers are launched on the platform. Each task gets
+its own unique `ENI`, thus, unique IP. For load balancing `ENI` security group
+must allow traffic on exposed port for `ALB`.
+
+---
+
+### Security
+
+__Instance profile__ (role) is used by `ECS` agent to make calls to `ECS`, send
+container logs to `CloudWatch`, pull image from `ECR`, fetch secrets from
+`Secrets Manager` or `SSM Parameter Store`.
+
+`ECS` __Task Role__ are attached directly to task providing specific
+permissions required for application. Best practice to create a separate role
+for different services. Role is defined in _task definition_.
+
+---
+
+### Scaling
+
+_Service_ scaling changes number of _tasks_ in the cluster. `Service CPU Usage`
+`CloudWatch` metric can be used to trigger scaling - to add or remove _task_.
+
+`EC2` launch type also provides optional `ESC Capacity Provider`, which
+launches additional instances, if there are not enough resources - `EC2`
+instances scaling.
+
+---
+
+### Rolling updates
+
+`ECS` version update can control how much _tasks_ can be started and stopped,
+and in which order. Represented with 2 settings (actual running capacity is
+100%):
++ minimum healthy percent - if less than 100%, allows `ECS` terminate some
+  portion of current version
++ maximum percent - indicates how many __tasks__ with the new version can be
+  launched
+
+# Fargate
+
+Serverless platform for running containers. AWS runs containers based on
+CPU/RAM requirements.
+
+# Elastic Kubernetes service
+
+Manager Kubernetes cluster.
+
+Supports `EC2` and `Farget` deployment options.
+
+# Other services
+
++ [LightSail](#lightsail)
+
+### LightSail
+
+Preconfigured OSs, web apps, and development stacks. Popular choices are
+Wordpress, Windows OS, Ubuntu, Node.js.
