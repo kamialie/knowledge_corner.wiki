@@ -3,6 +3,11 @@
 + [RDS](#relational-database-service)
 	+ [Aurora](#aurora)
 + [DynamoDB](#dynamo-database)
+	+ [Keys and indexes](#keys-and-indexes)
+	+ [Streams](#dynamodb-streams)
+	+ [Global Tables](#global-tables)
+	+ [Pricing](#pricing)
+	+ [DAX](#dynamodb-accelerator)
 + [Redshift](#redshift)
 + [Database Migration Service](#database-migration-service)
 + [ElastiCache](#elasticache)
@@ -146,49 +151,95 @@ Backtrack feature - restore data at any point of time without using backups.
 
 # Dynamo Database
 
-Non-relational, NoSQL database.
+Fully managed, serverless, automatically scalable, non-relational, NoSQL
+database.
 
-Serverless, automatically scalable.
+Exposes _tables_ to client. Maximum item size - 400KB.
 
-Distinctive features:
-+ flexible structure
-+ less complex queries
-+ low latency
+Supported types:
++ scalar - string, number, binary, boolean, null
++ document - list, map
++ set - string set, number set, binary set
 
-Supported features
+Supported features:
 + transactions
 + global tables
 + encryption
 + evolving schema
 + integrations with Lambda
 
-Configuration choices:
-+ partition key - used to to store data on different nodes (affects
-  performance); the goal is to choose keys that would evenly distribute all
-  data
-+ secondary indexes
-+ capacity modes
-	+ default (provisioned) - specify anticipated amounts of write/reads and
-	  pay monthly amount no matter if actual numbers are the same; autoscaling
-	+ on-demand - pay on operations
+TTL feature automatically deletes items after an expiry timestamp, which is
+set as one of the attributes.
+
+Transaction feature allows updating 2 tables or none as part of a single write.
+
+### Keys and indexes
+
+Each table has a _primary key_, which is chosen at creation time. It can be
+made of _partition key_ and optionally _sort key_. _Partition key_ is used to
+store data on different nodes, which affects performance. The goal is to choose
+an attribute that would evenly distribute data across nodes.
+
+Secondary indexes allow to perform queries on attributes that are not part of
+_primary key_. Global Secondary Indexes (GSI), Local Secondary Indexes (LSI).
+
+---
+
+### DynamoDB Streams
+
+Ordered list of item-level modifications (create/update/delete). Records can be
+sent or read by `Kinesis Data Streams`, `Lambda` or `KCL` apps. Maximum
+retention is 24 hours.
+
+Use cases:
++ react to changes
++ analytics
++ insert into derivative tables
++ insert into `ElasticSearch`
++ implement cross-region replication
+
+---
+
+### Global tables
+
+Multiple tables in different regions with 2 way replication (Active-Active).
+`DynamoDB Streams` must be enabled.
+
+Provides low-latency access in multiple regions - apps can __READ__ and
+__WRITE__ in any region.
+
+---
 
 ### Pricing
 
-__On-demand__ model charges for data reads and writes at the end of a month.
+2 capacity modes provide different management and pricing strategies.
 
-__Provisioned capacity__ model allows clients to purchase read and write
-capacity beforehand. If application uses all available stock, AWS throttles
+_Provisioned_ (default) option allows clients to purchase read and write
+capacity beforehand.  If application uses all available stock, AWS throttles
 further requests, until more capacity is purchased. __Reserved capacity__ is
-available as 1 or 3 year term commitment.
+available as 1 or 3 year term commitment. Auto-scaling can be added to scale
+based on percentage of provisioned capacity.
 + write capacity unit (WCU) - 1KB per second
 + read capacity unit (RCU) - 4KB strongly consistent read per second; amount
-	to purchase depends on desired level of consistency (from less to more):
-	eventual, strong, transactional
+  to purchase depends on desired level of consistency (from less to more):
+  eventual, strong, transactional
++ provisioned (default) - specify number of writes/reads beforehand,
+
+_On-demand_ option automatically scales based on workload. Charges for data
+reads and writes at the end of a month.
 
 Global secondary indexes need their own capacity units. Global tables also need
 additional capacity units.
 
 Storage is charged at a GB per month basis.
+
+---
+
+### DynamoDB Accelerator
+
+In-memory cache for `DynamoDB`. Doesn't require application logic changes
+(compatible with existing `DynamoDB` APIs). TTL is 5 minutes by default.
+Generally used as individual object or query and scan cache.
 
 # Redshift
 
