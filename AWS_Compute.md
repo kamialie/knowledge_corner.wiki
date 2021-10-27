@@ -1,5 +1,7 @@
 [Compute services](https://docs.aws.amazon.com/whitepapers/latest/aws-overview/compute-services.html)
 
+[Deep dive serverless](https://aws.amazon.com/getting-started/deep-dive-serverless/)
+
 # Content
 
 + [EC2](#elastic-compute-cloud)
@@ -11,10 +13,10 @@
 	+ [CloudWatch agent](#cloudwatch-agent)
 	+ [CLI](#ec2-cli)
 + [Elastic Beanstalk](#elastic-beanstalk)
-+ [Lambda](#lambda)
 + [ECS](#elastic-container-service)
 + [Fargate](#fargate)
 + [EKS](#elastic-kubernetes-service)
++ [Lambda](#lambda)
 + [Other services](#other-services)
 
 # Elastic Compute Cloud
@@ -285,14 +287,6 @@ Environment tiers:
 + worker environment - exposed `SQS` queue receives tasks, while workers
   pull them
 
-# Lambda
-
-Use cases:
-+ backend processing
-+ event processing
-+ stream processing
-+ data processing
-
 # Elastic Container Service
 
 Container management service.
@@ -364,11 +358,71 @@ and in which order. Represented with 2 settings (actual running capacity is
 Serverless platform for running containers. AWS runs containers based on
 CPU/RAM requirements.
 
+Manages server infrastructure (cluster) for ECS or EKS.
+
 # Elastic Kubernetes service
 
 Manager Kubernetes cluster.
 
 Supports `EC2` and `Farget` deployment options.
+
+# Lambda
+
+Serverless event-driven compute service. Runs virtual functions on demand.
+Pricing is based on # of request and compute time.
+
+Use cases:
++ backend processing
++ event processing
++ stream processing
++ data processing
+
+Supported languages:
++ Node.js
++ Python
++ Java
++ C# (.NET or Powershell)
++ Go
++ Ruby
++ Custom Runtime API (open source)
+
+Lambda Container Image (must implement Lambda Runtime API)
+
+Handler - `<filename_without extention>.<function_name>`
+
+### Limits
+
+| Component	| Maximum value	| Description	|
+|:---------:|:-------------:|---------------|
+| Execution time	| 15 minutes	|	|
+| Memory	| 10 GB	| Minimum is 128MB with 1MB increments; increasing RAM also improves CPU and network	|
+| Environment variables	| 4KB	|	|
+| "Function container"	| 512MB	|  `/tmp` directory - can be used to load files at startup	|
+| Deployment file size	| 50MB	| compressed .zip	|
+| Concurrent executions	| 1000	| can be increased	|
+
+Code + dependencies (uncompressed) - 250MB
+
+---
+
+### @Edge
+
+Deploy function alongside `CloudFront` instead of a specific region. `Lambda`
+can be used to change requests and responses of `CloudFront`:
++ viewer request - modify client's request
++ origin request - modify `CloudFront`'s request
++ origin response - modify origin's response to `CloudFront`
++ viewer response - modify `CloudFront` response to client
+
+Use cases:
++ web site security and privacy
++ dynamic web app
++ search engine optimization (SEO)
++ intelligent routing across origins and data centers
++ real-time image transformation
++ A/B testing
++ authentication and authorization
++ user tracking and analytics
 
 # Other services
 
