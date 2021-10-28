@@ -1,16 +1,17 @@
 # Content
 
-+ [SQS](simple-queue-service)
-	+ [Message visibility timeout](message-visibility-timeout)
-	+ [DLQ](dead-letter-queue)
-	+ [Delay queue](delay-queue)
-+ [SNS](simple-notification-service)
-+ [Kinesis](Kinesis)
-	+ [Data Stream](data-stream)
-	+ [Data Firehose](data-firehose)
-	+ [Data Analytics](data-analytics)
-	+ [Video Stream](video-stream)
-+ [Amazon MQ](amazon-mq)
++ [SQS](#simple-queue-service)
+	+ [Message visibility timeout](#message-visibility-timeout)
+	+ [DLQ](#dead-letter-queue)
+	+ [Delay queue](#delay-queue)
++ [SNS](#simple-notification-service)
++ [Kinesis](#kinesis)
+	+ [Data Stream](#data-stream)
+	+ [Data Firehose](#data-firehose)
+	+ [Data Analytics](#data-analytics)
+	+ [Video Stream](#video-stream)
++ [Amazon MQ](#amazon-mq)
++ [SAM](#serverless-application-model)
 
 # Simple Queue Service
 
@@ -228,3 +229,10 @@ features.
 HA with failover is available. Set up `EFS` as backend storage and deploy
 active and standby `MQ` brokers in different AZs. In failure event attach `EFS`
 to standby.
+
+# Severless Application Model
+
+Framework for developing and deploying serverless applications.
+
+All configurations and resources are set in YAML file - `Lambda`, `DynamoDB`,
+etc. Can also run the setup locally!
