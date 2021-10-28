@@ -1,13 +1,17 @@
 # Contents
 
 + [VPC](#virtual-private-Cloud)
+	+ [ENI](#elastic-network-interface)
 	+ [Monitoring](#monitoring)
 	+ [Security group and ACL](#security-group-and-acl)
+	+ [Endpoint](#endpoint)
+	+ [Transit Gateway](#transit-gateway)
 + [VPN](#vpn)
 + [ELB](#elastic-load-balancing)
 	+ [CLB](#classic-lb)
 	+ [ALB](#application-lb)
 	+ [ELB](#network-lb)
+	+ [GLB](#gateway-lb)
 + [Routing and connection](#routing-and-connection)
 	+ [EIP](#elastic-ip)
 	+ [ACM](#amazon-certificate-manager)
@@ -16,7 +20,15 @@
 		+ [Routing policies](#routing-policies)
 		+ [Health check](#health-check)
 	+ [CloudFront](#cloudfront)
+		+ [Origins](#origins)
+		+ [Signed URL/Cookie](#singed-url/cookie)
+		+ [Costs](#costs)
+		+ [Field Level Encryption](#field-level-encryption)
 	+ [Global Accelerator](#global-accelerator)
+	+ [API Gateway](#api-gateway)
+		+ [Endpoint types](#endpoint-types)
+		+ [API types](#api-types)
+		+ [Security](#security)
 + [Other services](#other-services)
 
 # Virtual Private Cloud
@@ -172,11 +184,11 @@ doesn't scale well.
 
 ## Transit gateway
 
-Transit gateway can connect `VPC`s and on-prem networks - supports `Direct
-Connect`. Can also connect multiple `VPC`s together. Terminates VPN connection -
-there is no need for `Virtual Private Gateway` and can be directly connected to
-subnets. `Transit Gateway` route table controls traffic flow (can block traffic
-as well). Supports multicast. Doesn't incur charges when there are no
+`Transit Gateway` can connect `VPC`s and on-prem networks - supports `Direct
+Connect`. Can also connect multiple `VPC`s together. Terminates VPN connection
+- there is no need for `Virtual Private Gateway` and can be directly connected
+to subnets. `Transit Gateway` route table controls traffic flow (can block
+traffic as well). Supports multicast. Doesn't incur charges when there are no
 attachments.
 
 ```shell
@@ -189,7 +201,7 @@ $ aws ec2 create-transit-gateway-vpc-attachment --transit-gateway-id <transit_ga
 
 # Elastic Load Balancing
 
-Managed load balancer.
+Managed load balancer service.
 
 Operates on a regional level. Uses round-robin load balancing by default.
 
@@ -366,7 +378,7 @@ $ aws ec2 releaes-address --allocation-id <allocation_id>
 $ aws ec2 associate-address --instance-id <instance_id> --allocation-id <allocation_id>
 ```
 
-## Amazon Certificate Manager
+# Amazon Certificate Manager
 
 `ACM` issues TLS certificates to use with AWS services. Before issuing the
 certificate, user must verify that it owns the DNS records for the domain.
@@ -380,7 +392,7 @@ more reliable option. Once request is made, it is pending validation and
 expects a custom __CNAME__ entry to be present. `Route53` can automatically
 create it.
 
-## Route 53
+# Route 53
 
 Fully managed and _authoritative_ (customer can update records) DNS solution
 and Domain Registrar. The only AWS service with 100% availability SLA. `53`
@@ -489,7 +501,7 @@ health is considered unhealthy.
 Can be used to check resources in private subnets or on-prem, since `Route53`
 health checkers are located outside client `VPC` globally.
 
-## CloudFront
+# CloudFront
 
 Content Delivery Network (CDN) service. Traditionally supports static content
 delivery, but now also supports dynamic content with intelligent caching.
@@ -545,7 +557,7 @@ Policy rules:
 
 ---
 
-### Pricing
+### Costs
 
 `Edge locations` have different pricing (per GB) depending on location. More
 data transferred - lower the price per GB.
@@ -590,7 +602,7 @@ Provide public access to `S3` bucket through `CloudFront` distribution:
 3. Create a distribution - specify `S3` bucket's domain, and `CloudFront`
    origin access Id
 
-## Global Accelerator
+# Global Accelerator
 
 Networking service that sends user's traffic through AWS's global network
 infrastructure, improving network performance by 60%.
@@ -606,24 +618,89 @@ Overall similar to `CloudFront`, thus, uses cases are:
 + static IP is required
 + instance failover (best fail-tolerance)
 
-# Other services
-
-+ [API Gateway](api-gateway)
-+ [AWS Outposts](aws-outposts)
-+ [Edge locations](edge-locations)
-
-### API Gateway
+# API Gateway
 
 Fully managed API management service.
 
-Provides monitoring and metrics on API calls; supports both `VPC` and
-on-premise private applications.
+Provides monitoring and metrics on API calls. Works with both `VPC` and
+on-premise applications.
+
+Key features:
++ WebSocket protocol support
++ API versioning
++ multiple environment management
++ authentication and authorization.
++ `Swagger` and Open API for import and export
++ request and response validation
++ API response caching
++ API keys
++ request throttling
+
+Integrations:
++ `Lambda`
++ HTTP - on-prem, `ALB` and so on (rate limiting, caching, user authentication,
+  etc)
++ any AWS service API
+
+### Endpoint types
+
+_Edge-optimized_ (default) is for global clients; requests are routed through
+`Edge locations`, while API is still located (deployed) in a single region.
+
+_Regional_ is used within one region. `CloudFront` can still be deployed
+manually.
+
+_Private_ type is only accessible from VPC via interface VPC endpoint (ENI).
 
 ---
 
+### API types
+
++ HTTP
++ WebSocket
++ REST API
++ REST API private
+
+---
+
+### Security
+
+_IAM Permissions_ - authorization policy is attached to user/group in AWS.
+Leverages __Sig v4__ (credentials are placed in header). Works only for
+identities already in AWS. Provides both authentication and authorization.
+Request flow:
+1. client accesses `API Gateway`
+2. `API Gateway` contacts `IAM` and verifies received policy
+3. `IAM` returns associated policy
+4. based on policy `API Gateway` forwards request to backend
+
+_Lambda Authorizer_ (formerly _Custom Authorizers_) - uses `Lambda` function to
+validate token that is passed in request header. Function must return `IAM`
+policy. Result of authentication can be cached. Helps to use OAuth, SAML or
+other 3rd party type of authentication. Provides both authentication and
+authorization. There are associated costs with each `Lambda` invocation.
+Request flow:
+1. client accesses `API Gateway` (along with token)
+2. `API Gateway` invokes `Lambda` function
+3. function verifies the token and returned associated `IAM` policy
+4. based on policy `API Gateway` forwards request to backend
+
+_Cognito User Pools_ - user is automatically verified by `Cognito`. Only
+authenticates a user, but doesn't provide authorization. Request flow:
+1. client accesses `Cognito` and receives a token
+2. client accesses `API Gateway` (along with token)
+3. `API Gateway` contacts `Cognito` to verify token, and forwards request to
+   backend
+4. backend must implement authorization
+
+# Other services
+
++ [AWS Outposts](aws-outposts)
++ [Edge locations](edge-locations)
+
 ### AWS Outposts
 
-Fully operational mini region inside customer's building.
+Fully operational mini region inside customer's site.
 
 ---
 
@@ -634,4 +711,4 @@ Also called `AWS Point of Presence`.
 Global network of servers outside of regions. `CloudFront`, `Route53`, and
 `Global Accelerator` leverage `Edge locations`.
 
-Lambda at edge.
+`API Gateway` also can use `Edge location` alongside `Lambda at Edge`.
