@@ -2,6 +2,9 @@
 
 + [IAM](#identity-and-access-management)
 + [KMS](#key-management-service)
++ [Cognito](#cognito)
+	+ [CUP](#user-pools)
+	+ [CUP](#identity-pools)
 + [Other services](#other-services)
 
 [Service Control Policies](https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html),
@@ -135,6 +138,50 @@ this key. These UI settings actually generate a key (resource) policy.
 Principal's IAM policy is not enough to allow it to use a particular key. That
 principal should be listed in key's policy as well.
 
+# Cognito
+
+Authentication and authorization provider for web and mobile applications.
+
+Provides UI components for many platforms. Enables controlled access to AWS
+resources. Has support for identity federation (Google, Amazon, Facebook,
+Microsoft Active Directory, SALM 2.0).
+
+### User Pools
+
+Provides user directory (with user profiles) that clients can use to sign in to
+web and mobile apps. Users can also sign in through social identity provides
+(Facebook, Google, SAML 2.0, etc). Provides client a JWT upon authentication.
+
+Some features:
++ built-in, customizable UI for many platforms
++ email/phone verification
++ MFA
+
+Integrates with `API Gateway` for authentication.
+
+---
+
+### Identity Pools
+
+Also called _federated identities_, allows creating unique identities and
+federate them with identity provides, such as Facebook, Google, `Cognito User
+Pools`, SAML, etc. Then it provides temporary AWS credentials to directly
+access AWS resources.
+
+---
+
+### Sync
+
+Used to synchronize data from device to `Cognito`. Soon to be replaced by
+`AppSync`.
+
+Stores preferences, configurations, app state. Synchronizes with different
+platforms (iOS, Android, etc). Also provides offline, when client went offline
+and back online. Requires use of `Federated Identity Pool` in `Cognito`. Stores
+data in datasets (max 1MB), up to 20 datasets to synchronize.
+
+---
+
 # Other services
 
 + [Articact](#artifact)
@@ -144,7 +191,6 @@ principal should be listed in key's policy as well.
 + [HSM](#cloud-hardware-security-module)
 + [Inspector](#inspector)
 + [GuardDuty](#guardduty)
-+ [Cognito](#cognito)
 + [Secrets Manager](#secrets-manager)
 
 
@@ -215,16 +261,6 @@ to be followed.
 
 Intelligent threat detection for AWS infrastructure and resources
 (continuous monitoring of network and account activity).
-
----
-
-### Cognito
-
-Authentication and authorization provider for web an mobile applications.
-
-Provides UI components for many platforms. Enables controlled access to AWS
-resources. Has support for identity federation (Google, Amazon, Facebook,
-Microsoft Active Directory, SALM 2.0).
 
 ---
 
