@@ -9,15 +9,27 @@
 	+ [Pricing](#pricing)
 	+ [DAX](#dynamodb-accelerator)
 + [Redshift](#redshift)
+	+ [Spectrum](#spectrum)
 + [Database Migration Service](#database-migration-service)
 + [ElastiCache](#elasticache)
 	+ [Redis](#redis)
 	+ [Memcached](#memcached)
 + [Other services](#other-services)
 
-EC2 installation can be used if client needs control over environment or if
+EC2 installation can be used, if client needs control over environment or if
 particular solution isn't certified in AWS yet or if other tools are being
 used.
+
+Database overview:
+| Name	| Use case	|
+|:-----:|-----------|
+| RDS	| RDBMS / OLTP, SQL queries, transactional inserts / update / delete |
+| Aurora	| same as RDS with less maintenance, more flexibility, more performace	|
+| ElastiCache	| key/value store, frequent reads, less writes, cache for DB, web session storage	|
+| DynamoDB	| NoSQL, can replace ElastiCache (f.e. for web session storage), query only on primary, sort keys or indexes	|
+| S3	| great for big objects, static files, web hosting	|
+| Redshift	| analytics / BI / data warehouse	|
+| Redshift	| graph relationship	|
 
 # Relational Database Service
 
@@ -243,20 +255,41 @@ Generally used as individual object or query and scan cache.
 
 # Redshift
 
-Data warehousing service.
+Data warehousing service (based on PostreSQL). OLAP (Online Analytical
+processing) system.
 
 Can be used for data analytics (historical analysis as opposed to operational
 analysis). Collect data from many sources and understand relationships and
-trends in the data.
-
-`Redshift Spectrum` - enable querying of exabytes of data in `S3`.
+trends in the data. _Columnar_ storage of data (instead of rows). Massively
+Parallel Query Execution (MPP).
 
 Provides large scale analytics and queries across warehouse or data lake in `S3`.
 Can scale up to petabytes.
 
+`Redshift Enhanced VPC Routing` - COPY/UNLOAD requests from source go through
+VPC instead of public internet.
+
 Available node types (can be changes afterwards):
 + dense compute
 + dense storage (more economical)
+
+### Snapshots
+
+Does not have multi-AZ feature (deployed in a single AZ). DR can be implemented
+via incremental snapshots to `S3`. Snapshot can be restored to a new cluster.
+
+Options:
++ automated - every 8 hours or every 5GB or on schedule (set snapshot
+  retention)
++ manual - retained until manually deleted
+
+Can be configured to automatically copy snapshots (either option) to another
+region, where they can be restored to a cluster.
+
+## Spectrum
+
+Enable querying of exabytes of data directly in `S3`. Must have `Redshift`
+cluster available.
 
 # Database Migration Service
 
@@ -316,9 +349,7 @@ Database solutions:
 + [QLDB](#quantum-ledger-database)
 + [Managed Blockchain](#managed-blockchain)
 + [SimpleDB](#simpledb)
-
-Database acceleration solutions:
-+ [DAX](#dynamodb-accelerator)
++ [OpenSearch](#opensearch)
 
 ### DocumentDB
 
@@ -362,6 +393,6 @@ Limitation com compared to `DynamoDB`:
 
 ---
 
-### DynamoDB Accelerator
+### OpenSearch
 
-DynamoDB native caching layer.
+Managed ElasticSearch. Comes with Kibana and LogStash forming ELK stack.
