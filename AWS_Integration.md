@@ -10,6 +10,7 @@
 	+ [Data Firehose](#data-firehose)
 	+ [Data Analytics](#data-analytics)
 	+ [Video Stream](#video-stream)
++ [EventBridge](#eventbridge)
 + [Amazon MQ](#amazon-mq)
 + [SAM](#serverless-application-model)
 
@@ -220,6 +221,21 @@ Destinations:
 ### Video Stream
 
 Capture, process, and store video streams.
+
+# EventBridge
+
+Receives events from data sources and sends them to targets with optional
+routing rules and filters or creates events on schedule (cron). Can intercept
+any API call with `CloutTrail` integration. Events are in the from of JSON
+payload.
+
+_Event buses_ can be accessed from different accounts. Types:
++ default - created by AWS (links with legacy `CloudWatch Events`)
++ partner - receive event from 3rd party services (Zendesk, DataDog, etc)
++ custom - created by client
+
+_Schema registry_ allows events to be structured in a certain way to make it
+predictable for receiving applications. Can be versioned.
 
 # Amazon MQ
 
