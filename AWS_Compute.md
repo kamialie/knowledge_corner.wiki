@@ -10,7 +10,6 @@
 	+ [Auto scaling](#auto-scaling-group)
 	+ [Pricing models](#pricing-models)
 	+ [Spot instance](#spot-instance)
-	+ [CloudWatch agent](#cloudwatch-agent)
 	+ [CLI](#ec2-cli)
 + [Elastic Beanstalk](#elastic-beanstalk)
 + [ECS](#elastic-container-service)
@@ -227,22 +226,6 @@ Launch configuration is now legacy and is getting replaced by launch template.
 Configuration has to be recreated on any change, while template can be
 versions, create parameter subsets to be inherited and re-used, and allows
 provisioning of both `On-Demand` and `Spot` instances.
-
----
-
-### CloudWatch agent
-
-`CloudWatch` provides some default metrics for monitoring `EC2`, but agent
-provides even more metrics.
-
-+ [quick start](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/QuickStartEC2Instance.html)
-+ [installation](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/install-CloudWatch-Agent-on-EC2-Instance.html)
-+ [configuration](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/create-cloudwatch-agent-configuration-file-wizard.html)
-
-```shell
-# Start the agent
-$ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file:/opt/aws/amazon-cloudwatch-agent/bin/config.json -s
-```
 
 ---
 
