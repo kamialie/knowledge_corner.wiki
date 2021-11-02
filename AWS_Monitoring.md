@@ -217,15 +217,19 @@ best practices, in the following categories:
 
 # Config
 
-Track compliance and configuration changes over time based on rules.
+Tracks compliance and configuration changes over time based on rules, automates
+the evaluation of recorded configurations against desired configuration. Free
+tier is not available.
 
-Keeps records of changes in `S3`. Works as a per-region service, results can be
-aggregated across regions and accounts. No free tier. Notification about
-non-compliant resources can be sent to `EventBridge`. Configuration changes and
-compliance state can be sent to `SNS`.
+Provides configuration history for resources, and keeps records of changes in
+`S3`. Works as a per-region service, but results can be aggregated across
+regions and accounts. Notifications about non-compliant resources can be sent
+to `EventBridge`. Configuration changes and compliance state can be sent to
+`SNS`.
 
-AWS managed rules or custom rules can be specified. Custom rules must be
-defined in `Lambda`.  Rules can be evaluated for each configuration change
-and/or on schedule.
+AWS managed rules or custom rules can be specified. Provides Conformance packs
+with rules for specific compliance standards. Custom rules must be defined in
+`Lambda`. Rules can be evaluated after each configuration change and/or on
+schedule.
 
 Remediation automation uses `SSM Automation Documents` to perform actions.
