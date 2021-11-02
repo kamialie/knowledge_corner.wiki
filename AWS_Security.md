@@ -5,19 +5,16 @@
 + [Cognito](#cognito)
 	+ [CUP](#user-pools)
 	+ [CUP](#identity-pools)
++ [STS](#security-token-service)
 + [Other services](#other-services)
 
-[Service Control Policies](https://docs.aws.amazon.com/IAM/latest/UserGuide/introduction.html),
-(SCP) allows to put restrictions on AWS services, resources, and individual API
-calls that users and roles can access. Can be applied to organization root,
-individual member account or OU, thus, affecting all users, groups and roles
-within an account (in contrast, IAM policies can not be applied to root
-account).
-
-`Organizational units` (OU) grouping accounts with similar business or security
-requirements. Policies can be attached to OU.
-
-STS - Security Token Service.
+Identity Federation options:
++ SAML 2.0
++ Custom Identity Broker
++ Web Identity Federation with `Cognito`
++ Web Identity Federation without `Cognito`
++ Single Sign On
++ non-SAML with AWS Microsoft AD
 
 # Identity and Access Management
 
@@ -26,7 +23,7 @@ STS - Security Token Service.
 Each account has only one root user, which has full access to all AWS
 resources.
 
-IAM objects:
+`IAM` objects:
 + [user](#user)
 + [group](#group)
 + [role](#role)
@@ -39,8 +36,8 @@ credentials.
 role, or policy level. Shows only the current state. Tracks for 365 days. Good
 for identifying unused and unnecessary policies.
 
-By default, full access IAM user doesn't have access to billing information on
-the account. This can be enabled by root in _My account_ settings.
+By default, full access `IAM` user doesn't have access to billing information
+on the account. This can be enabled by root in _My account_ settings.
 
 ### User
 
@@ -66,7 +63,8 @@ Role object	contains a set of permissions in the form of attached policies and
 a list of entities that can assume it, f.e. users, AWS service, etc.
 
 When an entity assumes a role All previous permissions are abandoned. Best
-practice is to use roles to grant temporary access.
+practice is to use roles to grant temporary access. Can be used as extra
+security inside same account or to grant cross-account access.
 
 ---
 
@@ -121,10 +119,32 @@ Condition operators (not all):
 + `StringLike`
 + `StringNotLike`
 
-Permission boundary is an advance IAM feature that sets a limit on the maximum
-that a user or role can have. Can only be in a form of managed policy.
-Principal's final permissions are identified by overlapping of actual policies
-and boundary.
+Condition objects (not all):
++ `aws:SourceIP` - client making requests
++ `aws:RequestedRegion` - target region of API request
+
+Tag based security:
+```json
+"Condition": {
+    "StringEquals": {
+	    "ec2:ResourceTag/Project": "ProjectName",
+	    "aws:PrincipalTag/Team": "TeamName",
+	}
+}
+```
+
+Enforce MFA:
+```json
+"Condition": {
+    "BoolIfExists": {"aws:MultiFactorAuthPresent": true}
+}
+```
+
+Permission boundary is an advanced `IAM` feature defines maximum permissions
+that a user or role can have (is not supported for groups). Principal's final
+permissions are identified by overlapping of actual policies and a boundary.
+
+[Policy evaluation logic](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html)
 
 # Key Management Service
 
@@ -180,19 +200,29 @@ platforms (iOS, Android, etc). Also provides offline, when client went offline
 and back online. Requires use of `Federated Identity Pool` in `Cognito`. Stores
 data in datasets (max 1MB), up to 20 datasets to synchronize.
 
----
+# Security Token Service
+
+Provides limited and temporary permissions to AWS resources. Token is valid up
+to one hour (minimum 15 minutes).
+
+Important APIs:
++ __AssumeRole__ - provide credentials within same account or cross-account
++ __AssumeRoleWithSAML__ - provide credentials for users logged in with SAML
++ __AssumeRoleWithWebIdentity__ - provide credentials for users logged in via
+  Identity Provider (not recommended, use `Cognito` instead)
++ __GetSessionToken__ - set of credentials for MFA
 
 # Other services
 
 + [Articact](#artifact)
 + [Shield](#shield)
 + [Macie](#macie)
-+ [KMS](#key-management-service)
 + [HSM](#cloud-hardware-security-module)
 + [Inspector](#inspector)
 + [GuardDuty](#guardduty)
 + [Secrets Manager](#secrets-manager)
-
++ [Directory Service](#directory-service)
++ [SSO](#single-sign-on)
 
 ### Artifact
 
@@ -224,12 +254,6 @@ Data protection powered by machine learning.
 Analyzes data stored in `S3`. Detects personal data and intellectual property.
 Provides dashboards showing how data is accessed and stored. Enables alerts, if
 unusual data access is detected.
-
----
-
-### Key Management Service
-
-Cryptographic keys management.
 
 ---
 
@@ -269,3 +293,24 @@ Intelligent threat detection for AWS infrastructure and resources
 Provides secure way to integrate credentials, API keys, tokens, etc. Native
 integration with `RDS`, `DocumendDB`, and `Redshift`. Can auto-rotate
 credentials. Possible fine-grained access control to secrets.
+
+---
+
+### Directory service
+
++ AWS Managed Microsoft AD - your own AD in AWS; can establish "trust"
+  connection with on-prem AD - users are shared between 2 instances of AD;
+  supports MFA
++ AD Connector - Directory Gateway (proxy) to redirect to on-prem AD
++ Simple AD - AD-compatible managed directory on AWS (can not join Microsoft
+  AD)
+
+---
+
+### Single Sign-On
+
+Central portal to manage SSO to multiple AWS accounts and 3rd party apps.
+Integrates with `Orginazations`, on-prem Active Directory, and supports SAML
+2.0.
+
+Provides centralized permission management and auditing (`CloudTrail`).
