@@ -2,79 +2,61 @@
 
 + [VPC](#virtual-private-Cloud)
 	+ [ENI](#elastic-network-interface)
-	+ [Monitoring](#monitoring)
-	+ [Security group and ACL](#security-group-and-acl)
+	+ [EIP](#elastic-ip)
+	+ [Peering](#peering)
 	+ [Endpoint](#endpoint)
-	+ [Transit Gateway](#transit-gateway)
++ [Security](#security)
+	+ [Security group](#security-group)
+	+ [Network ACL](#network-acl)
++ [NAT](#nat)
+	+ [NATGW](#nat-gateway)
 + [VPN](#vpn)
+	+ [VPGW](#virtual-private-gateway)
+	+ [TGW](#transit-gateway)
 + [ELB](#elastic-load-balancing)
 	+ [CLB](#classic-lb)
 	+ [ALB](#application-lb)
 	+ [ELB](#network-lb)
 	+ [GLB](#gateway-lb)
-+ [Routing and connection](#routing-and-connection)
 	+ [EIP](#elastic-ip)
-	+ [ACM](#amazon-certificate-manager)
-	+ [Route 53](#route-53)
-		+ [Record types](#record-types)
-		+ [Routing policies](#routing-policies)
-		+ [Health check](#health-check)
-	+ [CloudFront](#cloudfront)
-		+ [Origins](#origins)
-		+ [Signed URL/Cookie](#singed-url/cookie)
-		+ [Costs](#costs)
-		+ [Field Level Encryption](#field-level-encryption)
-	+ [Global Accelerator](#global-accelerator)
-	+ [API Gateway](#api-gateway)
-		+ [Endpoint types](#endpoint-types)
-		+ [API types](#api-types)
-		+ [Security](#security)
++ [ACM](#amazon-certificate-manager)
++ [Route 53](#route-53)
+	+ [Record types](#record-types)
+	+ [Routing policies](#routing-policies)
+	+ [Health check](#health-check)
++ [CloudFront](#cloudfront)
+	+ [Origins](#origins)
+	+ [Signed URL/Cookie](#singed-url/cookie)
+	+ [Costs](#costs)
+	+ [Field Level Encryption](#field-level-encryption)
++ [Global Accelerator](#global-accelerator)
++ [API Gateway](#api-gateway)
+	+ [Endpoint types](#endpoint-types)
+	+ [API types](#api-types)
+	+ [Security](#api-gateway-security)
++ [Direct Connect](#direct-connect)
 + [Other services](#other-services)
 
 # Virtual Private Cloud
 
 [What is Amazon VPC](https://docs.aws.amazon.com/vpc/latest/userguide/what-is-amazon-vpc.html).
 
-AWS default `VPC`s has /16 (65536 hosts) subnet mask. Default subnets have /20
-(4096 hosts) mask. `VPC` can span multiple AZs, but subnet is always mapped to
-a single one. One `VPC` can have multiple and different type of gateways.
+Default `VPC` has internet connectivity (internet gateway attached) and /16
+(65536 hosts) subnet mask.
 
-Classless Inter-Domain Routing (CIDR) is IP range based on network masks.
+`VPC` can span multiple `AZ`s. `AZ`s have names and IDs. ID uniquely identifies
+an `AZ`, while names can differ between accounts. `VPC` can have max 6 CIDR
+blocks - min size /28, max is /16.
 
-For public networking `Internet Gateway` must be present in the `VPC`. Custom
-`VPC` doesn't come with `IGW`, thus, needs to be created by the user. Route
-table should point to the `IGW`. Internet connectivity requirements:
-+ `IGW` must be attached to `VPC`
-+ instances must have either public or elastic IP
-+ subnet route table must point to the `IGW`
-+ ACL and security groups rules must be configured to allow in/out traffic
-
-All traffic in the `VPC` traverses a route table (implied router). AWS sets the
-first IP address in a subnet to the route table. Every subnet must be
-associated with a route table (only one). Multiple subnets can use a single
-route table.
-
-`Virtual Private Gateway` - is used to establish VPN connection with resources
-inside `VPC`.
-
-`VPC peering` is enabling resources (instance-to-instance) from one `VPC` to
-communicate with resources in another `VPC`. Possible between accounts too.
-Must not have overlapping IP ranges. Inter-region peering does not support
-IPv6. An instance in one `VPC` can't use `IGW`, NAT gateway, `Virtual Private
-Gateway` and other peering in another `VPC`.
-
-AZs have names and IDs. ID uniquely identifies an availability zone, while
-names can differ between accounts.
-
-`Transit VPC` sits between remote site(s) and `VPC`(s) and acts as an
-intermediate `VPC`, which accepts VPN connections from remote site(s) and
-forwards to the target `VPC`(s).
-
-`VPC` connections
+`VPC` connections:
 + internet gateway
 + VPN
 + direct connect
 + transit gateway - connects 2 `VPC`s or on-prem network
+
+`Reachability Analyzer` - build a network configuration model and checks the
+reachability based on configuration (does not send packets). In case of not
+reachable detect the blocking component (`SG`, `Network ACL`, etc).
 
 ```shell
 # Query info on subnet given its CIDR block
@@ -87,39 +69,202 @@ $ aws ec2 create-vpc --cidr-block <cidr_block>
 $ aws ec2 create-subnet --vpc-id <vpc_id> --cidr-block <cidr_block> --availability-zone <availability_zone>
 ```
 
+---
+
+Free of charge:
++ ingress into AZ
++ ingress into `S3`
++ between instances in the same AZ, if private IP is used
++ `S3` to `CloudFront` traffic
+
+Charged Per GB:
++ between AZs via private IP - $0.01
++ between AZs via public IP - $0.02
++ between regions - $0.02
++ `S3` to internet - $0.09
++ egress `CloudFront` - $0.85
+
+### Subnet
+
+Default subnet has /20 (4096 hosts) mask.
+
+Subnet is always mapped to a single AZ.
+
+AWS reserves 5 IP addresses in subnet (first 4 and last one).
+1. network address
+2. reserved to router
+3. reserved for AWS DNS
+4. reserved for future use
+5. broadcast address (since AWS does not support broadcast, it can not be used)
+
+---
+
+### Route table
+
+All traffic in the `VPC` traverses a route table (implied router). AWS sets the
+first IP address in a subnet to the route table. Every subnet must be
+associated with a route table (only one). Multiple subnets can use a single
+route table.
+
+---
+
+### Internet Gateway
+
+For public networking `Internet Gateway` must be present in the `VPC`. One
+`VPC` can only be attached to one `IGW` and vice versa. Custom `VPC` doesn't
+come with `IGW`.
+
+Internet connectivity requirements:
++ `IGW` must be attached to `VPC`
++ instances must have either public or elastic IP
++ subnet route table must point to the `IGW`
++ ACL and security groups rules must be configured to allow ingress and egress
+  traffic
+
+---
+
+### DNS settings
+
+_DNS resolution_, enabled by default, uses Amazon DNS server (169.254.169.253)
+or reserved IP in the VPC for DNS queries. Otherwise custom DNS server can be
+set and be used.
+
+_DNS hostnames_, enabled by default in default VPC (and disabled in custom
+VPC), assigns public hostnames, if an instance has a public IPv4. _DNS
+resolution_ must be also enabled for this setting to work.
+
+Both settings must be enabled to use Custom DNS Names in Private Hosted Zone.
+
+---
+
+### Flow logs
+
+Logs both ingress and egress traffic inside as 1 or 10 minute aggregations.
+Flow log can be set on whole `VPC` or be specified at subnet or `ENI` level.
+Logs can be sent to `CloudWatch Log Group` or `S3` bucket. Only primary private
+IP of `VPC` resources is shown. No logs are captures for DNS, DHCP, NLB, or
+169.254.196.x traffic.
+
+Flow (5 tuple) - unidirectional stream of packets that share a common source IP
+and port, destination IP and port, and protocol.
+
+Log status (the last field in log entry):
++ __OK__ - no problems
++ __NODATA__ - no traffic
++ __SKIPDATA__ - error, some flows weren't logged
+
+---
+
+### Traffic mirroring
+
+Captures, duplicates and sends `VPC` traffic data to custom endpoint for
+analysis.
+
+Traffic is captured from specified `ENI`(s) (sources) and is forwarded to
+specified targets (`ENI` or `NLB`). Source and target can be in the same or
+different `VPC` through `VPC peering`.
+
+---
+
+### Egress-only Internet Gateway
+
+`EIGW` works only with IPv6, similar to `NATGW`, which works only with IPv4 -
+allows outbound access to the internet, while preventing internet to initiate
+connection. Does not need `IGW`.
+
 ## Elastic Network Interface
 
-Virtual network card. In AWS Management Console and in AWS documentation also
-referred as `network interface`.
+Virtual network card. In AWS Management Console and in AWS documentation can
+also be referred as `network interface`.
 
 Can be created by the user and get attached or detached from `EC2`. Each
 instance has a default _primary network interface_, which can not be detached.
 One instance can have multiple `ENI`s. Security groups are actually attached to
 `ENI`. `ENI` is a single AZ resource like `EC2` and subnet.
 
-## Monitoring
+## Elastic IP
 
-Flow (5 tuple) - unidirectional stream of packets that share a common source IP
-and port, destination IP and port, and protocol.
+`EIP` is allocated per account and can be kept as long as it is needed. Bound
+to `ENI` (which is connected to an instance) and can be moved to another `ENI`.
+Only 5 per account (can be increased).
 
-`VPC` flow logging creates one record for each flow in an approximate 10-minute
-window (no real time). Log status (the last field in log entry) can be __OK__
-(no problems), __NODATA__ (no traffic), __SKIPDATA__ (error, some flows weren't
-logged).
+When `EIP` is assigned to an instance, its already existing public address gets
+replaced. Incurs charge when not associated with running instance. AWS owned
+IP address is bound to a single AWS region and can not be moved (also address
+is picked randomly by AWS).
 
-Tuning includes choosing between accept or reject packet logging or both,
-logging all `VPC`, subnet, or network interface traffic. Logs only show primary
-private IP address of `VPC` resources. No logs are captures for DNS, DHCP, NLB,
-or 169.254.196.x traffic.
+Generally bad practice, DNS resolution should be used instead.
 
-Destination:
-+ `CloudWatch Log Group`
-+ `S3` bucket
+```shell
+# List existing addresses
+$ aws ec2 describe-addresses
+# Create EIP
+# Outputs AllocationID among other info
+$ aws ec2 allocate-address
 
-## Security group and ACL
+# Release EIP
+# No output implies success
+$ aws ec2 releaes-address --allocation-id <allocation_id>
+
+# Associate with ec2
+$ aws ec2 associate-address --instance-id <instance_id> --allocation-id <allocation_id>
+```
+
+## VPC peering
+
+Privately connects 2 `VPC`s enabling resources (instance-to-instance) from one
+`VPC` to communicate with resources in another `VPC`. Route tables must be
+updated in each subnet. Must not have overlapping CIDR blocks. Inter-region peering does not support
+IPv6. Works between accounts too.
+
+An instance in one `VPC` can't use `IGW`, `NGW`, `Virtual Private Gateway` in
+another `VPC`. Peering connection is also not transitive - Peering connections
+A->B, B->C do not create a connection between A and C, must create Peering
+connection with each `VPC`. `SG`s can be referenced from peered `VPC`.
+
+## Endpoint
+
+Private connection from `VPC` to AWS services (Powered by `PowerLink`).
+
+By default, traffic from resources in `VPC` to AWS services goes through public
+internet (`IGW`). By using `VPC Endpoint` establishes direct connection to AWS
+services within AWS, thus, eliminating costs associated with egress traffic.
+
+`Endpoint` is set to a specific AWS service, f.e. `S3`. When creating a
+connection AWS automatically inserts a new entry to the specified Route table.
+AWS also attaches a policy to `Endpoint`, which controls what actions can be
+performed via that `Endpoint` (additional security/permissions layer) - doesn't
+not interfere or overwrite role policy attached to resources in `VPC`.
+
+_pl_ in route table entry created by `VPC Endpoint` service stands for `prefix
+lists`.
+```shell
+# jiew current prefix list
+$ aws ec2 describe-prefix-lists
+```
+
+Connection types:
++ interface - provisions `ENI` as an entry point; must attach `SG`; supports
+  most AWS services
++ gateway - provisions a gateway, thus, must be set as a destination point in
+  route table; supports `S3` and `DynamoDB`
+
+### Endpoint Services
+
+`PrivateLink` provides secure and scalable way to expose a service to multiple
+other `VPC`s, same or different accounts. Service is exposed via `NLB`, while
+consumer needs to set up `ENI` or `GWLB`. Connection between the two goes
+through private AWS network, `PrivateLink`.
+
+# Security
+
+It is recommended to use `SG`s for white-listing traffic and `ACL`s for
+blacklisting traffic.
+
+## Security Group
 
 AWS creates default security group for new `VPC`. `SG` is locked down to a
-given `VPC` it is created in.
+given `VPC` it is created in - can not be moved around.
 
 [Security group](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_SecurityGroups.html)
 allows all outbound and denies all inbound traffic by default. Works at the
@@ -131,6 +276,8 @@ response most likely means it is a `SG` issue, while `connection refused` means
 it is an application issue. Other `SG`s can be referenced as a source when
 setting a `SG` - that means instances that have that `SG` attached are
 authorized to access newly created `SG`.
+
+## Network ACL
 
 [Network ACL](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-network-acls.html)
 (Access Control List) - optional security for `VPC` that acts as a firewall for
@@ -148,48 +295,55 @@ Every subnet must be associated with an `ACL` (only one), if not, it is
 associated with default `ACL`. `ACL` can have multiple subnets associated with
 it.
 
-It is recommended to use `SG`s for white-listing traffic and `ACL`s for
-blacklisting traffic.
+# NAT
 
-## Endpoint
+NAT device is used to provide internet access to resources in private subnet,
+but prevent internet from initiating access.
++ NAT gateway (recommended)
++ NAT instance (runs as an instance in public subnet), must disable
+  source/destination check in `EC2`
 
-Private connection (as opposed to internet) from `VPC` to AWS services, f.e.
-`DynamoDB`. By default, traffic from resources in `VPC` to other AWS services
-goes through public internet (`IGW`). By using `VPC Endpoint` costs are reduced
-by eliminating egress traffic.
+## NAT Gateway
 
-Create `Endpoint`:
-1. select `VPC` and AWS service to connect to
-2. select Route table in specified `VPC` - AWS will insert new entry to it with
-  a chosen AWS service
+Managed service. Must be launched in public subnet (to have internet access)
+and have an `EIP` (can be selected at launch time). Route table of private
+subnet must be updated.
 
-AWS attaches a policy to `Endpoint`, which controls what actions can be
-performed via that `Endpoint` (another security/permissions layer) - doesn't
-not interfere or overwrite role policy attached to resources in `VPC`.
-
-_pl_ in route table entry created by `VPC Endpoint` service stands for `prefix
-lists`. View current prefix list with AWS CLI:
-```shell
-$ aws ec2 describe-prefix-lists
-```
+Provides single AZ resiliency. For fault tolerance deploy multiple `NATGW`s in
+different AZs.
 
 # VPN
 
-Encrypted IPsec connection over internet.
+VPN services provide encrypted IPsec connection over internet. Can be
+implemented as `Virtual Private Gateway` or `Transit gateway`.
 
-Can be implemented as `Virtual Private Gateway` or `Transit gateway`.
+`Transit VPC` sits between remote site(s) and `VPC`(s) and acts as an
+intermediate `VPC`, which accepts VPN connections from remote site(s) and
+forwards to the target `VPC`(s).
 
-`Virtual Private Gateway` establishes a VPN tunnel with only one `VPC` and
-doesn't scale well.
+## Virtual Private Gateway
+
+Establish VPN connection with resources inside `VPC`. Can connect with only one
+`VPC`. Connection is established between `VPGW` and `Customer Gateway`, which
+is set in on-prem network that could also be behind NAT device. Must enable
+__Route Propagation__ for `VPGW` in route table.
+
+### CloudHub
+
+Multiple sites that are connected via VPN to the same `VPGW` can communicate
+with each other through `CloudHub`. Dynamic routing must be set up and route
+tables must be updated.
 
 ## Transit gateway
 
-`Transit Gateway` can connect `VPC`s and on-prem networks - supports `Direct
-Connect`. Can also connect multiple `VPC`s together. Terminates VPN connection
-- there is no need for `Virtual Private Gateway` and can be directly connected
-to subnets. `Transit Gateway` route table controls traffic flow (can block
-traffic as well). Supports multicast. Doesn't incur charges when there are no
-attachments.
+Regional resource that can connect multiple `VPC`s in one or multiple accounts,
+on-prem networks with `VPC`s. Supports `Direct Connect Gateway` and VPN.
+Terminates VPN connection - there is no need for `VPGW`, and connection can be
+set directly with subnets. Can peer connect multiple `TGW`s across regions.
+Cross-account sharing is done via `Resource Access Manager`
+
+`TGW` route table controls traffic flow (can block traffic as well). Supports
+multicast. Doesn't incur charges when there are no attachments.
 
 ```shell
 # Create a Transit Gateway
@@ -332,52 +486,6 @@ Target groups:
 
 Uses __GENEVE__ protocol on port 6081.
 
-# NAT
-
-NAT device is used to provide internet access to resources in private subnet
-(but prevent internet from initiating access).
-+ NAT gateway (recommended)
-+ NAT instance (runs as an instance in your subnet)
-
-NAT gateway must be launched in public subnet (to have internet access) and have
-an elastic IP (can be selected at launch time). Route table of private subnet
-need to be updated to direct traffic to NAT gateway.
-
-# Routing and connection
-
-`Direct Connect` established dedicated access to AWS bypassing the internet.
-Has 2 options:
-+ dedicated - physical connection that terminates at `Direct Connect` location
-+ hosted - "Last-mile" connection is provided by a `Direct Connect` partner
-
-## Elastic IP
-
-`EIP` is allocated per account and can be kept as long as it is needed. Bound
-to `ENI` (which is connected to an instance) and can be moved to another `ENI`.
-Only 5 per account (can be increased).
-
-When `EIP` is assigned to an instance, its already existing public address gets
-replaced. Incurs charge when not associated with running instance. AWS owned
-IP address is bound to a single AWS region and can not be moved (also address
-is picked randomly by AWS).
-
-Generally bad practice, DNS resolution should be used instead.
-
-```shell
-# List existing addresses
-$ aws ec2 describe-addresses
-# Create EIP
-# Outputs AllocationID among other info
-$ aws ec2 allocate-address
-
-# Release EIP
-# No output implies success
-$ aws ec2 releaes-address --allocation-id <allocation_id>
-
-# Associate with ec2
-$ aws ec2 associate-address --instance-id <instance_id> --allocation-id <allocation_id>
-```
-
 # Amazon Certificate Manager
 
 `ACM` issues TLS certificates to use with AWS services. Before issuing the
@@ -467,9 +575,9 @@ healthy (2xx and 3xx responds).
 
 Health checks are integrated with `CloudWatch` as metrics.
 
-#### Endpoint
+---
 
-Send requests to applications, server or other AWS resources.
+_Endpoint_ type send requests to applications, server or other AWS resources.
 
 Configurations:
 + healthy/unhealthy threshold
@@ -484,16 +592,16 @@ Can be used directly with `EC2`s, if no load balancer is used, or with load
 balancers in multiple-regions. In general, a way to set up an automatic DNS
 failover.
 
-#### Calculated
+---
 
-Calculated health check combines the results of multiple health checks (up to
+_Calculated_ health check combines the results of multiple health checks (up to
 256) into single one. Can be combined with __OR__, __AND__ or __NOT__
 operators.
 
 It is also possible to specify how many children health checks have to pass to
 make parent check pass.
 
-#### CloudWatch alarm
+---
 
 Health checks can be based on `CloudWatch` alarm - when alarm is trigged,
 health is considered unhealthy.
@@ -663,7 +771,7 @@ _Private_ type is only accessible from VPC via interface VPC endpoint (ENI).
 
 ---
 
-### Security
+### API Gateway Security
 
 _IAM Permissions_ - authorization policy is attached to user/group in AWS.
 Leverages __Sig v4__ (credentials are placed in header). Works only for
@@ -692,6 +800,20 @@ authenticates a user, but doesn't provide authorization. Request flow:
 3. `API Gateway` contacts `Cognito` to verify token, and forwards request to
    backend
 4. backend must implement authorization
+
+# Direct Connect
+
+`Direct Connect` (`DX`) established dedicated private connection to AWS
+bypassing the internet. `Direct Connect Gateway` is used to connect customer
+network to multiple `VPC`s (even in different regions). Data in transit is not
+encrypted - need to set up VPN on top of `Direct Connect` for IPsec-encryption.
+
++ dedicated - physical connection that terminates at `Direct Connect` location
++ hosted - "Last-mile" connection is provided by a `Direct Connect` partner
+
+_High resiliency_ model establishes 1 `Direct Connect` connection with each
+on-prem location. _Maximum resiliency_ models establishes 2 `Direct Connect`
+connections with each location.
 
 # Other services
 
