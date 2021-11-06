@@ -215,6 +215,10 @@ best practices, in the following categories:
 + `RDS` public snapshots
 + service limits
 
+Full `Trusted Advisor` (available on Business and Enterprise support plans)
+also provides programmatic access using support API and the ability to set
+`CloudWatch` alarms when reaching limits.
+
 # Config
 
 Tracks compliance and configuration changes over time based on rules, automates
