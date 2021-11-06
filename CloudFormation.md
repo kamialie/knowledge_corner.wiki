@@ -1,33 +1,49 @@
-Infrastructure as a code tool (free service). Templates can be json or yaml.
-Provides drift detection to find changes in infrastructure.
+# Content
 
-Stack - collection of resources that can be created, updated, and deleted as a
-unit. Individual resources in a stack can also be managed by a user.
++ [Overview](#overview)
++ [Template sections](#template-sections)
++ [CLI](#cli)
 
-Parent stack can span one or multiple child stack (created before other
-resources). It can also reference values from child stack that the latter
-exposes as outputs in the form of key/value pairs. Outputs are also available
+# Overview
+
+Infrastructure as a code tool (free service). Templates are saved in `S3` and
+can be written in JSON or YAML.  Provides drift detection to find changes in
+infrastructure.
+
+New AWS features are often not immediately available in `CloudFormation`, but
+it `Lambda` function can be used (called) to create resources that are not
+currently supported.
+
+_Stack_ is a collection of resources that can be created, updated, and deleted
+as a unit. Resources in a stack can also be managed individually.  _Parent
+stack_ can span one or multiple _child stacks_ (created before other
+resources). It can also reference values from _child stack_ that exposes them
+as outputs in the form of key/value pairs. _StackSets_ allow to create, update,
+or delete stacks across multiple accounts and regions.
+
+
+Outputs are also available
 via `aws cloudformation describe-stack` cli command.
-
-New AWS features are often not immidiately available in CloudFormation, but it
-can use Lambda function to create resource it currently doesn't support.
-
-Templates can be written either in JSON or YAML.
 
 # Template sections
 
-+ format version - what format and values to expect
++ [Parameters](#parameters)
++ [Resources](#resources)
++ [Outputs](#outputs)
++ [Mappings](#mappings)
++ [Conditionals](#conditionals)
++ [Metadata](#metadata)
++ Format version - what format and values to expect
 	```yaml
 	AWSTemplateFormatVersion: 2010-09-09
 	```
-+ description - documentation and is visiable after execution
++ Description - documentation and is visible after execution
 	```yaml
 	Description:
 	  Simple example
 	```
-+ paramaters
 
-Only resources section is required.
+Only resources section is mandatory.
 
 ## Parameters
 
