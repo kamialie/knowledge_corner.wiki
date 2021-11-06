@@ -544,14 +544,22 @@ Data is backed to `Glacier` (Virtual Tape Library) using tape-based processes
 
 + [DataSync](#datasync)
 + [Transfer Family](#transfer-family)
++ [Backup](#backup)
 
 ### DataSync
 
 Automated data transfer service.
 
-Uses agent deployed as a VM in local network. Integrates with `S3`, `EFS`, `FSx
-for Windows File Server`. Uses AWS custom protocol and optimizations. Charges
-per GB transferred.
+Integrates with `S3`, `EFS`, `FSx for Windows File Server`. Synchronization
+runs on schedule - hourly, daily or weekly. Charges per GB transferred. Uses
+AWS custom protocol and optimizations.
+
+For on-prem to AWS setup uses `DataSync` agent deploy on VM in a local network,
+which connects to on-prem NFS or SMB server.
+
+Can also be used to synchronize data between `EFS`s in different regions -
+agent is deployed in source network, while `DataSync` endpoint is set up at
+destination.
 
 ---
 
@@ -566,3 +574,23 @@ managed directly within the service. Access to `S3` or `EFS` is done vie `IAM`
 role assumed by transfer service.
 
 Charged per provisioned endpoint per hour + data transfers in GB.
+
+---
+
+### Backup
+
+Managed service for central management and automated backups across AWS
+services. Supports cross-region and cross-account backups.
+
+Provides PITR (Point In Time Recovery), on-demand or scheduled backups,
+tag-based policies. _Backup Plan_ includes all properties such as frequency,
+backup window, transition to cold storage, retention settings.
+
+Supported services:
++ `FSx`
++ `EFS`
++ `DynamoDB`
++ `EC2`
++ `EBS`
++ `RDS` + `Aurora`
++ `Storage Gateway` (volume type)
