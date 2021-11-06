@@ -293,11 +293,34 @@ cluster available.
 
 # Database Migration Service
 
-Homogeneous migration (databases of the same type). Source can be on-prem, `EC2`,
-or `RDS`, target can be `EC2` or `RDS`.
+Migration is performed by `EC2` instance that runs `DMS` software. Multi AZ
+option deploys multiple instances, marking one primary and other(s) as
+standbys. _Endpoints_ are registered databases, which can be source or
+destination. _Replication tasks_ are assigned to a running instance and make
+use of registered _endpoints_.
 
-Heterogeneous migration (different type) first uses `Schema Conversion Tool` to
-convert source schema and code, then migrates the data.
+Sources:
++ on-prem
++ `EC2`
++ Azure SQL Database
++ `RDS` including `Aurora`
++ `S3`
+
+Targets:
++ on-prem
++ `EC2`
++ `RDS`
++ `Redshift`
++ `DynamoDB`
++ `OpenSearch`
++ `Kinesis Data Streams`
++ `DocumentDB`
+
+Migration types:
++ homogeneous - databases of the same type
++ heterogeneous - databases of different types; first `Schema Conversion Tool`
+  is used to convert source schema and code, then migration of the data takes
+  place
 
 Can also be used for development and test database migrations (copy production
 data for testing), database consolidation (many dbs into one), continuous
