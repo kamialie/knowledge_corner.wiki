@@ -246,7 +246,7 @@ HA with failover is available. Set up `EFS` as backend storage and deploy
 active and standby `MQ` brokers in different AZs. In failure event attach `EFS`
 to standby.
 
-# Severless Application Model
+# Serverless Application Model
 
 Framework for developing and deploying serverless applications.
 

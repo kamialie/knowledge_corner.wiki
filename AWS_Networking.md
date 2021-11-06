@@ -3,7 +3,7 @@
 + [VPC](#virtual-private-Cloud)
 	+ [ENI](#elastic-network-interface)
 	+ [EIP](#elastic-ip)
-	+ [Peering](#peering)
+	+ [Peering](#vpc-peering)
 	+ [Endpoint](#endpoint)
 + [Security](#security)
 	+ [Security group](#security-group)
@@ -16,9 +16,8 @@
 + [ELB](#elastic-load-balancing)
 	+ [CLB](#classic-lb)
 	+ [ALB](#application-lb)
-	+ [ELB](#network-lb)
+	+ [NLB](#network-lb)
 	+ [GLB](#gateway-lb)
-	+ [EIP](#elastic-ip)
 + [ACM](#amazon-certificate-manager)
 + [Route 53](#route-53)
 	+ [Record types](#record-types)
@@ -26,7 +25,7 @@
 	+ [Health check](#health-check)
 + [CloudFront](#cloudfront)
 	+ [Origins](#origins)
-	+ [Signed URL/Cookie](#singed-url/cookie)
+	+ [Signed URL/Cookie](#signed-urlcookie)
 	+ [Costs](#costs)
 	+ [Field Level Encryption](#field-level-encryption)
 + [Global Accelerator](#global-accelerator)
@@ -818,8 +817,8 @@ connections with each location.
 
 # Other services
 
-+ [AWS Outposts](aws-outposts)
-+ [Edge locations](edge-locations)
++ [AWS Outposts](#aws-outposts)
++ [Edge locations](#edge-locations)
 
 ### AWS Outposts
 

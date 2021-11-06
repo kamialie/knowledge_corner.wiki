@@ -77,7 +77,7 @@ Insights` allow adding log query results to dashboard.
 
 Filter results with JSON specific syntax format. F.e. see all events performed
 on `CloudWatch` log service - pass the following string in search bar:
-```json
+```
 { $.eventSource = logs.amazonaws.com }
 ```
 

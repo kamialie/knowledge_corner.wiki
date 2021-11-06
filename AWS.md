@@ -17,7 +17,6 @@
 	+ [OpsWorks](#opsworks)
 	+ [Workspaces](#workspaces)
 + [DevOps](#devops)
-+ [App integration](#app-integration)
 + [Other services](#other-services)
 + [CLI](#cli)
 + [Learning and certification](#learning-and-certification)
@@ -313,7 +312,7 @@ Integrated with Microsoft Active Directory. Support Linux and Windows.
 `CodeStar` - bootstrapping; complete continuous delivery toolchain for custom
 applications.
 
-# Other
+# Other services
 
 [Marketplace](https://aws.amazon.com/marketplace) - software from third-party
 providers.

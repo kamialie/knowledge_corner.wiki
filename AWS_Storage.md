@@ -14,7 +14,7 @@
 	+ [Access permissions](#access-permissions)
 	+ [Website](#website)
 	+ [Buckets management](#buckets-management)
-	+ [Logging and Monitoring](#logging and monitoring)
+	+ [Logging and Monitoring](#logging-and-monitoring)
 	+ [Event Notifications](#event-notifications)
 	+ [Costs](#costs)
 	+ [Athena](#athena)
@@ -22,7 +22,7 @@
 + [Storage Gateway](#storage-gateway)
 	+ [File](#file-gateway)
 	+ [Volume](#volume-gateway)
-	+ [Tape](#tap-gateway)
+	+ [Tape](#tape-gateway)
 + [Other services](#other-services)
 
 # Elastic Block Store

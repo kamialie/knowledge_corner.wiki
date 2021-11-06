@@ -1,16 +1,12 @@
 # Content
 
 + [IAM](#identity-and-access-management)
-	+ [User](#user)
-	+ [Group](#group)
-	+ [Role](#role)
-	+ [Policy](#policy)
 + [KMS](#key-management-service)
 	+ [Access management](#access-management)
 	+ [Key rotation](#key-rotation)
 + [Cognito](#cognito)
 	+ [CUP](#user-pools)
-	+ [CUP](#identity-pools)
+	+ [Identoty pools](#identity-pools)
 + [STS](#security-token-service)
 + [SSM Parameter Store](#ssm-parameter-store)
 + [Other services](#other-services)
