@@ -85,11 +85,12 @@ planned date. Requests are made per AZ. Can be combined with
 
 ### Amazon Machine Image
 
-Customizable OS image for VM instances.
+Customizable OS image for VM instances. Region level resource, however, can be
+copied over regions.
 
-Region level resource, however, can be copied over regions.
-
-The basic and free of charge is Amazon Linux AMI(outdated).
+The basic and free of charge is Amazon Linux 2 AMI. Can be downloaded as a VM
+(iso format) to run on VM software, such as VMWare, Hyper-v, etc, on-prem.
+Custom VM can also be imported to run on `EC2` or be saved for DR.
 
 ---
 
