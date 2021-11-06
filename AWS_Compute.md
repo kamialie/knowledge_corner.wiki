@@ -7,9 +7,9 @@
 + [EC2](#elastic-compute-cloud)
 	+ [AMI](#amazon-machine-image)
 	+ [Placement groups](#placement-groups)
-	+ [Auto scaling](#auto-scaling-group)
 	+ [Pricing models](#pricing-models)
 	+ [Spot instance](#spot-instance)
+	+ [ASG](#auto-scaling-group)
 	+ [CLI](#ec2-cli)
 + [Elastic Beanstalk](#elastic-beanstalk)
 + [ECS](#elastic-container-service)
@@ -83,6 +83,14 @@ Capacity reservation can be used to ensure availability. Billed at the time of
 planned date. Requests are made per AZ. Can be combined with
 `Reserved Instances` and `Savings Plan`.
 
+`EC2 Enhanced Networking` (SR-IOV) can be used to get higher bandwidth, higher
+PPS, and lower latency. Best current option is to use `Elastic Network
+Adapter` (up to 100Gpbs). `Elastic Fiber Adapter` gives even better
+performance, but works only with Linux (actually bypasses OS for connections) -
+good use for tightly coupled workloads.
+
+`Batch` service runs and manages multi-node parallel jobs.
+
 ### Amazon Machine Image
 
 Customizable OS image for VM instances. Region level resource, however, can be
@@ -109,18 +117,6 @@ Available strategies are:
   racks; can span across multiple AZs with a region; max 7 instances per AZ per
   group; partition information is available as VM metadata; use cases are
   Kafka, Cassandra, and so on
-
----
-
-### Auto scaling group
-
-Defines min, max, and desired number of instances. Performs health checks on
-each instance. Exists within one or more AZs in a single region. Works with
-on-demand and spot instances. Launch template defines instance configuration.
-
-Auto scaling types:
-+ dynamic - respond to changing demand
-+ predictive - scheduled spin up of the right number of instances
 
 ---
 
@@ -178,6 +174,9 @@ amount of time (in rare cases can still be interrupted).
 
 ### Auto Scaling Group
 
+Defines min, max, and desired number of instances. Performs health checks on
+each instance. Exists within one or more AZs in a single region. Works with
+on-demand and spot instances. Launch template defines instance configuration.
 Free of charge, pay only for underlying resources being launched.
 
 Attributes:
@@ -212,9 +211,9 @@ Scaling policies:
   __RequestCountPerTarget__, __Average Network In/Out__.
 + scheduled actions - change size settings on schedule
 
-Scaling cooldown is a time period after scaling event, when `ASG` will not add
-or terminate additional instance to allow metrics to stabilize. Default is 300
-seconds.
+_Scaling cooldown_ is a time period after scaling event, when `ASG` will not
+add or terminate additional instance to allow metrics to stabilize. Default is
+300 seconds.
 
 Termination policies:
 + default - find AZ with most number of instances and delete the one with
