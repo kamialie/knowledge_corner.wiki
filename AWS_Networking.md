@@ -462,7 +462,8 @@ Has one static IP per AZ set by AWS, and supports assigning `Elastic IP`
 (instead of static IP by AWS).
 
 `NLB` doesn't have a `SG`, thus, `EC2` instance's `SG` should allow access
-based on IP.
+based on IP. Also does not perform connection termination - target `EC2`s see
+the original client's IP.
 
 Target groups:
 + `EC2` instances
