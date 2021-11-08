@@ -146,6 +146,12 @@ File system deployment options:
 + Persistent - long-term storage, data is replicated within same AZ; good for
   long-term processing, sensitive data
 
+## FSx gateway
+
+Provides native access to `FSx for Windows File Server` with local caching of
+ferquently accessed data. Deployed on customer side (on-prem). Usefull for
+group file sharing and home directories.
+
 # Simple Storage Service
 
 General purpose object storage.
