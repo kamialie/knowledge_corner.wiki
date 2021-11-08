@@ -4,6 +4,7 @@
 	+ [Volume types](#volume-types)
 	+ [Snapshots](#snapshots)
 + [EFS](#elastic-file-system)
+	+ [Access point](#access-point)
 + [S3](#simple-storage-service)
 	+ [Storage classes](#storage-classes)
 	+ [Glacier](#glacier)
@@ -25,6 +26,8 @@
 	+ [Tape](#tape-gateway)
 + [Other services](#other-services)
 
+`IOPS` - I/O Operations per Second
+
 # Elastic Block Store
 
 High performance network block storage.
@@ -41,7 +44,8 @@ which removes attached `EBS` - by default, set to __true__ for root volume, and
 __false__ for additional volumes. Paying for provisioned capacity, even if not
 all of it is in use.
 
-`IOPS` - I/O Operations per Second
+Encrypted `EBS` volume implies encrypted data transfer between volume and
+instance.
 
 As of early 2020 `EBS` can be connected to up to 16 `EC2`s at the same time.
 Requires special kind of file system to handle concurrent write operations.
@@ -118,6 +122,13 @@ Throughput options:
 + provisioned - consistent high throughput, client requests throughput value
   regardless of storage size
 
+### Access point
+
+Application-specific entry point into `EFS`. Enables access management. Can
+enforce user identify, different root file system and subdirectories for
+clients. `IAM` policy can be used to allow application to use a specific access
+point.
+
 ---
 
 ### Manual attachment
@@ -135,8 +146,8 @@ be backed up to `S3`.
 
 For Lustre (Linux and cluster) - parallel distributed file system for
 large-scale computing. Fits well for machine learning, HPC, video processing,
-and so on. Has great integrations with `S3` - bucket can be read as a file
-system, results can be written to bucket.
+and so on. Also integrates with `S3` - bucket can be read as a file system,
+while write requests can update bucket objects.
 
 In both options capacity is provisioned beforehand.
 
@@ -194,6 +205,11 @@ performing _server side filtering_. Uses SQL, aggregations are not available.
 Results in fast client side application performance and less costs (less
 traffic from `S3`).
 
+`sync` command can be used to synchronize directories. Recursively copies files
+and directories (only if they contain one or more files) from source bucket to
+destination bucket. Also updates files, if they have different timestamps. In
+versioned bucket only current version is considered.
+
 `Glacier Vault Lock` adopts a WORM (Write Once Read Many) model. With a lock
 policy in place once data is written it can not be modified or deleted (also
 policy itself).
@@ -216,7 +232,7 @@ Modes:
 
 [Docs](https://aws.amazon.com/s3/storage-classes/)
 
-| Name	| Description	| AZs	| Min Storage duration (days)	| Min billable object size	| Costs	|
+| Name	| Description	| AZs	| Min Storage duration (days) charge	| Min billable object size	| Costs	|
 |:-----:|---------------|:-----:|:---------------------:|:-------------------------:|-------|
 | Standard (default)	| frequently accessed data	| >=3	| -	| -	| charged based on object size	|
 | Standard-IA	| long-lived, infrequently accessed data - disaster recovery data, backups	| >=3	| 30 | 128KB	| charged based on object size and retrieval (per GB)	|
@@ -224,6 +240,9 @@ Modes:
 | Glacier	|  archive data, long-term backup	| >=3	| 90 | 40KB	| charged based on object size and retrieval (per GB)	|
 | Glacier Deep Archive	|  the least expensive option, even longer retrieval time than __Glacier__	| >=3	| 180	| 40KB	| charged based on object size and retrieval (per GB)	|
 | Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can also move to archive and deep archive tiers	| >=3	| 30 | -	| transition and monitoring fee per 1000 objects per month	|
+
+Objects must be stored in _Standard_ or _Standard-IA_ for 30 days before
+transition to _Standard-IA_ or _One Zone-IA_.
 
 All classes except `Standard` and `Intelligent-Tiering` have associated cost
 for retrieval per GB.
@@ -486,9 +505,9 @@ _Edge computing_ is running `EC2` and `Lambda` (using `IoT Greengrass`).
 compute and storage device, for example, for remote locations without internet
 access. 1 or 3 year term is available for _edge computing_.
 
-Data can only be transferred to `S3` (thus, devices have `S3` compatible
-storage). `OpsHub` is a software to install on-prem to manage Snow Family
-device. To order a device create a job in AWS Console. Back shipment is
+Data can only be transferred to `S3`, Standard class (thus, devices have `S3`
+compatible storage). `OpsHub` is a software to install on-prem to manage `Snow`
+Family device. To order a device create a job in AWS Console. Back shipment is
 tracked via `SNS`, text messages or in the Console.
 
 `Snowcone` features 2 CPUs, 4 GB of memory, and 8 TB of usable storage. Can be
