@@ -422,10 +422,13 @@ support IPv6.
 
 Layer 7 (HTTP/S) load balancer that forwards traffic to applications across
 multiple instances (target groups) or multiple applications on the same machine
-(containers). Supports HTTP/2 and WebSocket, IPv4 and IPv6 . Also able to
+(containers). Supports HTTP/2 and WebSocket, IPv4 and IPv6. Also able to
 redirect HTTP to HTTPS. Client's IP is inserted as a `X-Forwarded-For` header
 (also `X-Forwarded-Port` for port and `X-Forwarded-Proto` for protocol).
 Provides fixed external hostname.
+
+_Weighted target groups_ provide traffic distribution based on the ration of
+each target group's weight to the total.
 
 Target groups:
 + `EC2` instances
@@ -459,7 +462,9 @@ based on IP. Also does not perform connection termination - target `EC2`s see
 the original client's IP.
 
 Target groups:
-+ `EC2` instances
++ `EC2` instances - if instance ID is specified, traffic is routed to primary
+  private IP in primary `ENI`, otherwise IP can be specified directly for
+  non-primary IPs
 + private IPs
 + `ALB`
 
@@ -712,8 +717,11 @@ infrastructure, improving network performance by 60%.
 Utilizes `Edge locations` and uses IP based resolution instead of DNS.
 Provides 2 Anycast IPv4 addresses that send traffic to the closest `Edge
 Location`. Connection can be then forwarded to a resource in any AWS region.
-Works with `EIP`, `EC2`, `ALB`, `NLB` - public or private. Health checks are
-available.
+Endpoints can be `EIP`, `EC2`, `ALB`, `NLB` - public or private. Health checks
+are available.
+
+_Weighted endpoints_ provide traffic distribution based on the ration of each
+endpoint's weight to the total.
 
 Overall similar to `CloudFront`, thus, uses cases are:
 + non-HTTP protocol - gaming (UDP), IoT (MQTT), or voice over IP
