@@ -106,7 +106,7 @@ States:
 + __ALARM__ - threshold breached
 
 Targets:
-+ `EC2` - stop, start, reboot,
++ `EC2` - stop, start, reboot, recover
 + Auto Scaling
 + `SNS`
 + `Systems Manager`
