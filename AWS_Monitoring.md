@@ -19,7 +19,7 @@ Application and infrastructure monitoring service.
 Enables monitoring and managing various metrics and configuring alarms based on
 metric data (f.e. resource utilization, application performance and operational
 health). Collects logs (from custom application as well), metrics, and events
-from most AWS services. Both built-in and custom metrics can be monitored in.
+from most AWS services. Both built-in and custom metrics can be monitored.
 Information can be gather from both AWS and On-prem.
 
 `CloudWatch` alarm uses topics to specify who gets the notification. Topic is
@@ -29,13 +29,6 @@ Targets:
 + resources
 + application
 + operations (combination of first 2)
-
-Configuration:
-1. Create a CloudWatch log group (similar to folder, where related logs can be
-   placed)
-2. Create IAM service role for CloudTrail
-	+ grant permission to send logs to CloudWatch logs
-	+ trust policy to allow CloudTrail to assume the role
 
 ### Metric
 
@@ -51,12 +44,14 @@ instance as custom metric.
 ---
 
 Custom metrics are pushed via __PutMetricData__ API request. Metric data up to
-2 weeks in the past or up to 2 hours ahead is also be accepted.
+2 weeks in the past or up to 2 hours ahead is also accepted.
 
 Metric _resolution_ sets frequency updates via __StorageResulution__ API
 parameter.
 + standard - 1 minute
 + high resolution (extra cost) - 1/5/10/30 seconds
+
+---
 
 ### Log
 

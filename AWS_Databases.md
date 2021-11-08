@@ -16,10 +16,6 @@
 	+ [Memcached](#memcached)
 + [Other services](#other-services)
 
-EC2 installation can be used, if client needs control over environment or if
-particular solution isn't certified in AWS yet or if other tools are being
-used.
-
 Database overview:
 | Name	| Use case	|
 |:-----:|-----------|
@@ -27,9 +23,9 @@ Database overview:
 | Aurora	| same as RDS with less maintenance, more flexibility, more performace	|
 | ElastiCache	| key/value store, frequent reads, less writes, cache for DB, web session storage	|
 | DynamoDB	| NoSQL, can replace ElastiCache (f.e. for web session storage), query only on primary, sort keys or indexes	|
-| S3	| great for big objects, static files, web hosting	|
-| Redshift	| analytics / BI / data warehouse	|
-| Redshift	| graph relationship	|
+| S3	| big objects, static files, web hosting	|
+| Redshift	| analytics, BI, data warehouse	|
+| Neptune	| graph relationship	|
 
 # Relational Database Service
 
@@ -55,9 +51,9 @@ storage threshold must be set. Scaling is triggered when:
 
 `RDS` can have up to 5 read replicas in the same AZ, different AZ or different
 region. No network costs, if replica is within the same region. Replication is
-__ASYNC__, which provides eventual read consistency. Application must update
-connection string to leverage read replicas. Can be used for additional
-reporting or analytical application that makes just read requests.
+__ASYNC__ (eventual read consistency). Application must update connection
+string to leverage read replicas. Can be used for additional reporting or
+analytical application that makes just read requests.
 
 ---
 
@@ -68,9 +64,9 @@ supports automatic failover. __SYNC__ replication is used with a standby
 database in a different AZ (both writes must happen for a request to be
 successful). Read replica can be set up as multi-AZ for disaster recovery.
 
-Multi-AZ can be enabled afterwards and does not require no downtime - primary
-database creates a snapshot, which is then restored in the new standby
-database, after which databases get in sync.
+Multi-AZ can be enabled afterwards and does not require downtime - primary
+database creates a snapshot, which is restored in the new standby database,
+then databases get in sync.
 
 ---
 
@@ -82,8 +78,8 @@ Automatically enabled:
 
 Retention is 7 days by default, but can be set up to 35 days.
 
-Backup can be triggered manually by user (database snapshot), in which can
-retention can be set to any value.
+Backup can be triggered manually by user (database snapshot), where retention
+can be set to any value.
 
 ---
 
@@ -138,7 +134,7 @@ and PostreSQL. Storage automatically grows in increments of 10GB up to 128TB.
 Provides writer DNS endpoint (that points to the master) and reader endpoint
 (connection load balancing).
 
-Read replicas can have an auto-scaling.
+Auto-scaling can be enabled for read replicas.
 
 Read replicas can have instances of different types. Custom endpoint can be
 created to only connect to a subset of replicas. Reader endpoint is generally
@@ -148,7 +144,7 @@ Serverless option includes automated instantiation and auto-scaling based on
 actual usage. Good for infrequent, intermittent or unpredictable workloads.
 
 Multi-master feature allows every node to do R/W operation (immediate failover
-for write node). Client is provided with multiple connections, so than another
+for write node). Client is provided with multiple connections, so that another
 one can be used in case of failure.
 
 Global Aurora provides up to 5 secondary (read-only) regions (up to 16 read
@@ -156,7 +152,7 @@ replicas per region), while only primary region is able to serve write
 requests. Replication lag is less than 1 second. In case of failure another
 region can be promoted to primary.
 
-Integrated with ML services: `SageMakes` and `Comprehend`. Enables adding
+Integrated with ML services: `SageMaker` and `Comprehend`. Enables adding
 ML-based predictions via SQL queries.
 
 Backtrack feature - restore data at any point of time without using backups.
@@ -178,9 +174,9 @@ Supported features:
 + global tables
 + encryption
 + evolving schema
-+ integrations with Lambda
++ integrations with `Lambda`
 
-TTL feature automatically deletes items after an expiry timestamp, which is
+TTL feature automatically deletes items after an expiration timestamp, which is
 set as one of the attributes.
 
 Transaction feature allows updating 2 tables or none as part of a single write.
@@ -235,7 +231,7 @@ based on percentage of provisioned capacity.
 + read capacity unit (RCU) - 4KB strongly consistent read per second; amount
   to purchase depends on desired level of consistency (from less to more):
   eventual, strong, transactional
-+ provisioned (default) - specify number of writes/reads beforehand,
++ provisioned (default) - specify number of writes/reads beforehand
 
 _On-demand_ option automatically scales based on workload. Charges for data
 reads and writes at the end of a month.
@@ -266,7 +262,7 @@ Parallel Query Execution (MPP).
 Provides large scale analytics and queries across warehouse or data lake in `S3`.
 Can scale up to petabytes.
 
-`Redshift Enhanced VPC Routing` - COPY/UNLOAD requests from source go through
+`Redshift Enhanced VPC Routing` - COPY/UPLOAD requests from source go through
 VPC instead of public internet.
 
 Available node types (can be changes afterwards):
@@ -359,10 +355,10 @@ ordering logic and use Redis's feature.
 ## Memcached
 
 Features:
-+ multi-node architecture with sharing of data
++ multi-node architecture with sharding of data
 + multi-threaded
 
-Provides SASL-based authentication..
+Provides SASL-based authentication.
 
 # Other services
 
@@ -409,7 +405,7 @@ NoSQL database.
 Generally used for smaller workloads. Provides flexible queries, as it is
 automatically indexes all item attributes.
 
-Limitation com compared to `DynamoDB`:
+Limitation compared to `DynamoDB`:
 + storage up to 10 GB
 + limited request capacity
 + managing partitioning for additional space is on customer

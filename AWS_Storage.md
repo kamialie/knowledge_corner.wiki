@@ -77,7 +77,7 @@ of the `EBS` volumes that serve as a backup, if `EBS` gets corrupted. Charged
 per GB per month. `EBS fast snapshot restore` is available for extra cost.
 Snapshot is a region level resource - volume from a snapshot can be created in
 any AZ within a region. Also snapshot can be copied over to any other region.
-Snapshot encryption setting is same as volume encryption setting..
+Snapshot encryption setting is same as volume encryption setting.
 
 To encrypt unencrypted volume, create a snapshot, then encrypt the snapshot by
 copying it and setting encryption to `true`, and finally create a volume from
@@ -161,11 +161,10 @@ Bucket name must be unique throughout Amazon. Can not contain uppercase letters
 and underscores, can not be an IP address, must be 3-63 characters long and
 must start with a letter or digit.
 
-Each object also has a unique key, which is a full path to the object.
-Therefore, there is no concept of directories. Object consists of data and
-metadata (custom metadata can be added when object is being stored). Max size
-of a single object is 5TB; files over 5GB must be uploaded via `Multi-Part
-Upload` (recommended for over 100MB).
+Each object has a unique key, which is a full path to the object. Object
+consists of data and metadata (custom metadata can be added when object is
+being stored). Max size of a single object is 5TB; files over 5GB must be
+uploaded via `Multi-Part Upload` (recommended for over 100MB).
 
 By default all buckets are private. Available in a single region, chosen at the
 time of creation. `S3` offers strong consistency for __PUT__ (new or overwrite)
@@ -218,7 +217,7 @@ Modes:
 | One Zone-IA	| long-lived, infrequently accessed, non-critical  data	| 1	| 30 | 128KB	| charged based on object size and retrieval (per GB)	|
 | Glacier	|  archive data, long-term backup	| >=3	| 90 | 40KB	| charged based on object size and retrieval (per GB)	|
 | Glacier Deep Archive	|  the least expensive option, even longer retrieval time than __Glacier__	| >=3	| 180	| 40KB	| charged based on object size and retrieval (per GB)	|
-| Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can then move to archive and deep archive tiers	| >=3	| 30 | -	| transition and monitoring fee per 1000 objects per month	|
+| Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can also move to archive and deep archive tiers	| >=3	| 30 | -	| transition and monitoring fee per 1000 objects per month	|
 
 All classes except `Standard` and `Intelligent-Tiering` have associated cost
 for retrieval per GB.
@@ -279,8 +278,8 @@ set up or improve lifecycle rules.
 Preserves and stores every version of objects. Can be enabled only at the
 bucket level. _Delete_ action in default view creates a _delete marker_ object
 as the _latest_ version, while original object still remains. Deleting a
-_delete marker_ effectively restores the object. Overwriting an object creates
-a new object with its own unique `versionID`. Deleting version in version view
+_delete marker_ effectively restores an object. Overwriting an object creates a
+new object with its own unique `versionID`. Deleting version in version view
 deletes corresponding object.
 
 Once versioning is enabled it can only be suspended (meaning older versions are
@@ -334,8 +333,7 @@ Use cases:
 
 If cross-region replication is enabled and source bucket is encrypted using
 __SSE-S3__ or __SSE-KMS__, the replica bucket will use the same encryption (if
-source has no encryption, replica can still enable its own). Replication
-doesn't include existing objects. Deletion is not propagated.
+source has no encryption, replica can still enable its own).
 
 ---
 
@@ -344,7 +342,7 @@ doesn't include existing objects. Deletion is not propagated.
 Folder is also an object in `S3`, thus, requires same permissions as normal
 objects.
 
-Bucket (and objects inside) permissions can be granted by identity, `IAM`,
+Bucket (and objects inside) permissions can be granted by identity, `IAM`
 policy, resource (bucket) policy or ACLs. Bucket policy specifies allowed
 actions for principles on a bucket level (allows multi-account access setup).
 ACLs can be specified on bucket or object level. Least privileged access is
@@ -425,9 +423,9 @@ applied to; objects inside bucket do not inherit bucket tags.
 
 ### Logging and Monitoring
 
-Server access logging settings sets up another `S3` bucket to log all action in
-the original bucket. [Log format](https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html).
-Can by later analyzed by 3rd party tools or `Athena`. Enabling this setting
+Server access logging settings set up another `S3` bucket to log all actions in
+the original bucket. [Log format example](https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html).
+Can be later analyzed by 3rd party tools or `Athena`. Enabling this setting
 automatically updates _log bucket_ ALCs to include original bucket's log
 delivery group with write permissions.
 
@@ -479,7 +477,7 @@ data into or out_ of AWS.
 
 _Edge computing_ is running `EC2` and `Lambda` (using `IoT Greengrass`).
 `Snowcone` and `Snowball` can be used both for data migration and as a local
-compute and storage device, for example, for remote locations with internet
+compute and storage device, for example, for remote locations without internet
 access. 1 or 3 year term is available for _edge computing_.
 
 Data can only be transferred to `S3` (thus, devices have `S3` compatible
@@ -505,7 +503,7 @@ analysis, analytics
 # Storage gateway
 
 Provides connection between on-premises storage with AWS storage solutions (on
-premises VM acts as a gate between AWS and corporate users).
+premises VM acts as a gate between AWS and on-prem).
 
 All types of gateways assume on-prem server installation. Hardware appliance is
 also available - order physical server from Amazon. `EC2` can also be set up as
@@ -554,8 +552,8 @@ Integrates with `S3`, `EFS`, `FSx for Windows File Server`. Synchronization
 runs on schedule - hourly, daily or weekly. Charges per GB transferred. Uses
 AWS custom protocol and optimizations.
 
-For on-prem to AWS setup uses `DataSync` agent deploy on VM in a local network,
-which connects to on-prem NFS or SMB server.
+For on-prem to AWS setup uses `DataSync` agent deployed on VM in a local
+network, which connects to on-prem NFS or SMB server.
 
 Can also be used to synchronize data between `EFS`s in different regions -
 agent is deployed in source network, while `DataSync` endpoint is set up at
@@ -569,11 +567,11 @@ Fully-managed service for transferring data into or out of `S3` or `EFS` using
 FTP protocol (supports FTP, FTPS, and SFTP).
 
 Authentication can be set using authentication systems, like LDAP, AD,
-`Cognito`, or other custom solution. Users and credentials can be be stored an
+`Cognito`, or other custom solution. Users and credentials can be stored and
 managed directly within the service. Access to `S3` or `EFS` is done vie `IAM`
 role assumed by transfer service.
 
-Charged per provisioned endpoint per hour + data transfers in GB.
+Charges per provisioned endpoint per hour + data transfers in GB.
 
 ---
 

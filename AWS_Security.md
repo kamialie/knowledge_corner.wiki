@@ -63,9 +63,9 @@ more policies can be attached to a group.
 ### Role
 
 Role object	contains a set of permissions in the form of attached policies and
-a list of entities that can assume it, f.e. users, AWS service, etc.
+a list of entities that can assume it, f.e. users, AWS services, etc.
 
-When an entity assumes a role All previous permissions are abandoned. Best
+When an entity assumes a role all previous permissions are abandoned. Best
 practice is to use roles to grant temporary access. Can be used as extra
 security inside same account or to grant cross-account access.
 
@@ -103,12 +103,12 @@ to previous ones). Default version can not be deleted (first make another one
 the default).
 
 Each policy has the following summary structure:
-+ policy summary - list of services and summaries of permission defined by the
-policy
-+ service summary - list of actions and summaries of permissions defined by the
-policy for the chosen service
++ policy summary - list of services and summary of permissions defined by the
+  policy
++ service summary - list of actions and summary of permissions defined by the
+  policy for the chosen service
 + action summary - list of resources and associated conditions that apply to
-the chosen action
+  the chosen action
 
 [Policy simulator](https://policysim.aws.amazon.com) - users have to have
 appropriate permissions to use simulator. Can edit policies inside simulator
@@ -130,9 +130,9 @@ Tag based security:
 ```json
 "Condition": {
     "StringEquals": {
-	    "ec2:ResourceTag/Project": "ProjectName",
-	    "aws:PrincipalTag/Team": "TeamName",
-	}
+        "ec2:ResourceTag/Project": "ProjectName",
+        "aws:PrincipalTag/Team": "TeamName",
+    }
 }
 ```
 
@@ -143,9 +143,10 @@ Enforce MFA:
 }
 ```
 
-Permission boundary is an advanced `IAM` feature defines maximum permissions
-that a user or role can have (is not supported for groups). Principal's final
-permissions are identified by overlapping of actual policies and a boundary.
+Permission boundary is an advanced `IAM` feature that defines maximum
+permissions that a user or role can have (not supported for groups).
+Principal's final permissions are identified by overlapping of actual policies
+and a boundary.
 
 [Policy evaluation logic](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html)
 
@@ -164,8 +165,8 @@ Key options:
 CMK (Customer Master Key) types:
 + symmetric (AES-256) - client never gets access to the key, only to `KMS` APIs
 + asymmetric (RSA and ECC) - public/private pairs; client can download public
-  key, but there is no access to private one - can be used when users don't
-  have access to `KMS` API
+  key, but there is no access to private one - public key can be distributed to
+  users that don't have access to `KMS` API
 
 When snapshot of any service is copied across region, new key (in the
 destination region) is specified to be used for encrypting snapshot.
@@ -272,7 +273,7 @@ Tiers:
 | Standard	| 10,000	| 4KB	|
 | Advanced	| 100,000	| 8KB	|
 
-__Standard__ tier has no costs, free storage pricing and free Standard
+__Standard__ tier has no costs, provides free storage pricing and free Standard
 Throughput (High Throughput for extra cost). __Advanced__ tier comes with an
 extra cost, storage and API requests price.
 
@@ -282,7 +283,7 @@ enforce updating or deleting it. There are 3 types of policies:
 + `ExpirationNotification` - notify (`CloudWatch Events`) about deletion
   specified amount of time before expiration date
 + `NoChangeNotification` - notify (`CloudWatch Events`) that parameter hasn't
-  change for specified amount of time after creation or last update
+  changed for specified amount of time after creation or last update
 
 ---
 

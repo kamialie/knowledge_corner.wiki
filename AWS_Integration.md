@@ -22,17 +22,17 @@ type guarantees at least one delivery, but order is not preserved.
 Provides unlimited throughput and number of messages in a queue. Default
 retention is 4 days, maximum is 14. Message size is up to 256KB.
 
-Producer sends message to `SQS`. Consumers poll messages from `SQS` (up to 10
-messages at a time) and deletes them from the queue. Multiple producers and
-consumers are possible.
+Producer sends message to `SQS`. Consumer polls messages from `SQS` (up to 10
+messages at a time) and deletes them from the queue. It is possible to have
+multiple producers and consumers.
 
 Encryption at rest can be configured using `KMS`. `SQS` access can be
-configured through `IAM` policies and `SQS` access policy (resource policy -
-allows cross-account access).
+configured through `IAM` policies and `SQS` access policy (resource policy).
+It is also possible to set up cross-account access.
 
 `CloudWatch` queue length metric (`ApproximateNumberOfMessages`) can be used to
-trigger scaling in `ASG` (consumers) - custom metric, queue length / # of
-instances.
+trigger scaling in `ASG` (consumers). Create custom metric - queue length / #
+of instances.
 
 ---
 
@@ -40,7 +40,7 @@ instances.
 
 Time period, when a message that has been polled by one consumer is not visible
 for others. If message is not deleted within that time period, it becomes
-visible again, "is placed again in the queue". Default to 30 seconds.
+visible again, "is placed again in the queue". Default is 30 seconds.
 `ChangeMessageVisibility` API can be used to extend _visibility timeout_, for
 example, if consumer knows, it needs more time for processing.
 
@@ -50,8 +50,10 @@ example, if consumer knows, it needs more time for processing.
 
 A threshold (`MaximumReceives`) can be set on how many times a message can go
 back to the queue. Once it's hit, a message is placed in DLQ, basically a
-different `SQS` queue. Make sure to analyze failed messages, as they will
-expire as normal messages do - set a big retention setting.
+different `SQS` queue.
+
+Make sure to analyze failed messages, as they will expire as normal messages do
+- set a big retention setting.
 
 ---
 
@@ -67,7 +69,7 @@ level.
 
 Enforces message ordering. As a result has a limited throughput - 300 msg/s
 without batching, 3000 msg/s with. Also guarantees exactly once processing.
-Name must end with `.fifo`.
+Queue name must end with `.fifo`.
 
 `Group ID` can be used to group together similar messages. Only one consumer
 can be configured per group.
@@ -110,10 +112,10 @@ Publish options:
   etc)
 
 Encryption at rest can be configured using `KMS`. `SNS` access can be
-configured through `IAM` policies and `SNS` access policy (resource policy -
-allows cross-account access).
+configured through `IAM` policies and `SNS` access policy (resource policy).
+It is also possible to set up cross-account access.
 
-FIFO type enforces ordering my __Message Group ID__ and deduplication by
+FIFO type enforces ordering by __Message Group ID__ and deduplication by
 __Deduplication ID__ or __Content Based Deduplication__. Only FIFO `SQS` queue
 can be set as a subscriber. Name has to end with `.fifo`.
 
@@ -176,8 +178,8 @@ Billing is based on number of shards. Retention can be set from 1 (default) to
 Load data streams into AWS data stores. Fully managed, automatically scaled,
 serverless. Also called Delivery Stream.
 
-Receives data (up to 1MB), applies optional transformation via `Labmda`
-formatting  and writes data to destination in batches (near real-time - 60
+Receives data (up to 1MB), applies optional transformation via `Lambda`
+formatting  and writes data to destination in batches (near real-time - 60 sec
 minimum latency for non full batches or minimum 32MB of data). Backup bucket
 can be set up to send all or failed data. Billing is based on data going
 through.

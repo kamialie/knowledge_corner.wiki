@@ -33,7 +33,7 @@ power and bank the rest for future use. _Burstable_ has standard (once bank
 tokens are used, falls back to baseline level) and unlimited (if no tokens are
 available, charges on-demand pricing) modes of operation.
 
-[Instance types](https://aws.amazon.com/ec2/instance-types/), [comparison tool](https://instances.vantage.sh/):
+[Instance types](https://aws.amazon.com/ec2/instance-types/) ([comparison tool](https://instances.vantage.sh/)):
 + general purpose
 + compute optimized - batch processing, media transcoding, HPC, scientific
   modeling, machine learning, gaming servers
@@ -55,14 +55,10 @@ Root device (storage) types:
 
 Tenancy option:
 + dedicated
-	+ dedicated instance - your EC2 stay on host that is only used by you
+	+ dedicated instance - your VM stays on host that is only used by you
 	(physical host may change)
 	+ dedicated host - you get physical host
 + multi-tenant
-
-Termination protection - toggle in `Actions->Instance settings->Change
- Termination Protection` that disables the confirmation button on termination
-command (extra layer, bla-bla).
 
 To enable access to other AWS resources, attach roles with corresponding
 permissions (`Actions->Instance settings->Attach/Replace IAM Role`) to VM.
@@ -72,7 +68,7 @@ permissions (`Actions->Instance settings->Attach/Replace IAM Role`) to VM.
 `EC2 Hibernate` - VM stop option, which preserves RAM (so that app on VM can
 start up faster). Under the hood RAM is dumped to root `EBS` (therefore must be
 encrypted). Use cases are long-running processing or services that take time to
-initialize. Is not supported on all instance families.
+initialize. Not supported on all instance families.
 
 vCPU configuration represents a thread that is running on CPU, therefore,
 multiple threads can be on a single CPU, providing more vCPUs. Number of cores
@@ -111,11 +107,11 @@ Available strategies are:
   performance, but high risk of simultaneous failure; can be used for BigData
   job
 + spread - each instance is placed on distinct rack; can span across multiple
-  AZs with a region; max 7 instances per AZ per group; used for  critical
+  AZs within a region; max 7 instances per AZ per group; used for  critical
   applications to avoid simultaneous failure
-+ partition - instances are groups as partitions that are placed on distinct
-  racks; can span across multiple AZs with a region; max 7 instances per AZ per
-  group; partition information is available as VM metadata; use cases are
++ partition - instances are grouped as partitions that are placed on distinct
+  racks; can span across multiple AZs within a region; max 7 instances per AZ
+  per group; partition information is available as VM metadata; use cases are
   Kafka, Cassandra, and so on
 
 ---
@@ -126,9 +122,9 @@ Available strategies are:
 |:-------------:|:---------:|-----------|---------------|
 | On-demand		| on demand	| short-term, uninterrupted workloads	| pay as you go (per second after the first minute for Linux and Windows, per hour for the rest), no payment for stopped or terminated instances	|
 | Savings Plan	| up to 66% (3 year term, all upfront)	| -	| commitment to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, region; also applies to `Fargate` and ` Lambda`	|
-| Reserved Instances	| up to 75% (3 year term, all upfront)	| steady-state apps, f.e. databases	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and applies to specific instance (does not require a consistent amount of compute usage); reserved instances can be sold in the market; standard and convertible  (choose instance type and size) 	|
-| Spot Instance	| up to 90%	| batch jobs, data analysis, image processing, distributed workloads	| bid if available (spare servers in an AZ), may terminate with a 2 minute notice; if bit is higher than the spot price, client pays the lower; once spot is lost, VM can be terminated, hibernated or stopped	|
-| Dedicated Host| on demand, with reservation up to 70%	| compliance requirements, server-bound software licences	| physical servers with EC2 capacity fully dedicated to the client; allocated for 3 year reservation	|
+| Reserved Instances	| up to 75% (3 year term, all upfront)	| steady-state apps, f.e. databases	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and applies to specific instance (does not require a consistent amount of compute usage); reserved instances can be sold in the market; standard or convertible (be able to change instance type and size) 	|
+| Spot Instance	| up to 90%	| batch jobs, data analysis, image processing, distributed workloads	| bid if available (spare servers in AZ), may terminate with a 2 minute notice; if bit is higher than the spot price, client pays the lower; once spot is lost, VM can be terminated, hibernated or stopped	|
+| Dedicated Host| on demand, with reservation up to 70%	| compliance requirements, server-bound software licences	| physical servers with `EC2` capacity fully dedicated to the client; 3 year reservation is available	|
 | Dedicated Instance	| -			| -	| dedicated instance, but may share hardware with other instances in the same account	|
 
 Reserved instances vs savings plan comparison:
@@ -139,8 +135,8 @@ Reserved instances also offers scheduled option. _Instance size flexibility_
 (applies only to Linux VMs) allows applying large VMs reservation to 2 medium
 sized VMs or about 50% of extra large VM.
 
-If `EBS` is attached, it AWS still charges for it, even if VM is stopped or
-terminated. Charges also apply for any data transfer out of region.
+If `EBS` is attached, and VM is stopped or terminated, AWS still charges for
+it. Charges also apply for any data transfer out of region.
 
 ---
 
@@ -197,13 +193,13 @@ also possible to add custom metrics that application exposes, such as number of
 connected users.
 
 `ASG` rules are various metrics that can be set directly in a group, such as
-average CPU, number of requests, etc. `ASG` also supports scheduled scaling.
+average CPU, number of requests, etc.
 
 Scaling policies:
 + dynamic
-	+ target tracking - most easy for setup; f.e. set desired average CPU to
-	  40% - automatically creates `CloudWatch` alarms
-	+ simple - execute scaling action based on `CloudWatch` alarm; specify
+	+ target tracking - easiest option for setup. F.e. set desired average CPU
+	  to 40% - automatically creates `CloudWatch` alarms
+	+ simple - execute scaling action based on `CloudWatch` alarm. Specify
 	  action and capacity units or percent of the group
 	+ step - similar to `simple`, but perform scaling action in steps
 + predictive - scaling based on AWS continuous forecast, which is based on
@@ -212,7 +208,7 @@ Scaling policies:
 + scheduled actions - change size settings on schedule
 
 _Scaling cooldown_ is a time period after scaling event, when `ASG` will not
-add or terminate additional instance to allow metrics to stabilize. Default is
+add or terminate additional instances to allow metrics to stabilize. Default is
 300 seconds.
 
 Termination policies:
@@ -222,9 +218,9 @@ Termination policies:
 Lifecycle hooks allow additional steps to be performed, while instance is in
 _pending_ or _terminating_ state.
 
-Launch configuration is now legacy and is getting replaced by launch template.
-Configuration has to be recreated on any change, while template can be
-versions, create parameter subsets to be inherited and re-used, and allows
+_Launch configuration_ is now legacy and is getting replaced by _launch
+template_. Configuration has to be recreated on any change, while template can
+have versions, create parameter subsets to be inherited and re-used, and allows
 provisioning of both `On-Demand` and `Spot` instances.
 
 ---
@@ -250,19 +246,18 @@ $ curl http://169.254.169.254/latest/meta-data/
 # Elastic Beanstalk
 
 Managed service that provides a platform (single interface) for deploying and
-scaling web apps and services.
+scaling web apps and services. Free of charge - pay only for underlying
+resources.
 
 Client is responsible for code and configuration settings, while `Beanstalk`
 manages necessary resources for deploying and running the application: capacity
 adjustment, load balancing, automatic scaling, app health monitoring (free),
 etc.
 
-`Beanstalk` is free as a service - pay only for underlying resources.
-
-Application is a collection of `Beanstalk` components with configurations.
-Application version is iteration of application. Environment is a collection of
-components running a particular application version (only one at a time is
-possible).
+_Application_ is a collection of `Beanstalk` components with configurations.
+_Application version_ is iteration of application. _Environment_ is a
+collection of components running a particular _application version_ (only one
+at a time is possible).
 
 Environment tiers:
 + web server environment - traditional web application with load balancer
@@ -289,10 +284,10 @@ Can be integrated with `EFS` for persistent multi-AZ shared storage.
 ### Launch configuration
 
 `ECS` launch type - client manages and provisions the infrastructure (`EC2`
-instances). `ECS` agent is launched on agents (use preconfigured `AMI`) and
+instances). `ECS` agent is launched on agents (uses preconfigured `AMI`) and
 gets registered with `ECS` cluster.
 
-If _task_ is launch without a specific port, it is assigned a random port on
+If _task_ is launched without a specific port, it is assigned a random port on
 `EC2` instance. `ALB` can still forward traffic to _tasks_ in a group by
 registering with a _service_ and using _dynamic port_ mapping. That means any
 port must be allowed on `EC2` instance for incoming traffic from `ALB`.
@@ -305,13 +300,13 @@ must allow traffic on exposed port for `ALB`.
 
 ### Security
 
-__Instance profile__ (role) is used by `ECS` agent to make calls to `ECS`, send
-container logs to `CloudWatch`, pull image from `ECR`, fetch secrets from
+_Instance profile_ (role) is used by `ECS` agent to make calls to `ECS`, send
+container logs to `CloudWatch`, pull images from `ECR`, fetch secrets from
 `Secrets Manager` or `SSM Parameter Store`.
 
-`ECS` __Task Role__ are attached directly to task providing specific
-permissions required for application. Best practice to create a separate role
-for different services. Role is defined in _task definition_.
+`ECS` _Task Role_ is attached directly to the task providing specific
+permissions required for application. Best practice is to create a separate
+_role_ for each service. _Role_ is defined in _task definition_.
 
 ---
 
@@ -320,20 +315,20 @@ for different services. Role is defined in _task definition_.
 _Service_ scaling changes number of _tasks_ in the cluster. `Service CPU Usage`
 `CloudWatch` metric can be used to trigger scaling - to add or remove _task_.
 
-`EC2` launch type also provides optional `ESC Capacity Provider`, which
-launches additional instances, if there are not enough resources - `EC2`
-instances scaling.
+`EC2` instances scaling launches additional instances, if there are not enough
+resources by looking at `ECS Capacity Provider` optionally provided by `EC2`
+launch type.
 
 ---
 
 ### Rolling updates
 
-`ECS` version update can control how much _tasks_ can be started and stopped,
+`ECS` version update can control how many _tasks_ can be started and stopped,
 and in which order. Represented with 2 settings (actual running capacity is
 100%):
 + minimum healthy percent - if less than 100%, allows `ECS` terminate some
   portion of current version
-+ maximum percent - indicates how many __tasks__ with the new version can be
++ maximum percent - indicates how many _tasks_ with the new version can be
   launched
 
 # Fargate
@@ -341,7 +336,7 @@ and in which order. Represented with 2 settings (actual running capacity is
 Serverless platform for running containers. AWS runs containers based on
 CPU/RAM requirements.
 
-Manages server infrastructure (cluster) for ECS or EKS.
+Manages server infrastructure (cluster) for `ECS` or `EKS`.
 
 # Elastic Kubernetes service
 
@@ -352,7 +347,7 @@ Supports `EC2` and `Farget` deployment options.
 # Lambda
 
 Serverless event-driven compute service. Runs virtual functions on demand.
-Pricing is based on # of request and compute time.
+Pricing is based on # of requests and compute time.
 
 Use cases:
 + backend processing
@@ -369,7 +364,8 @@ Supported languages:
 + Ruby
 + Custom Runtime API (open source)
 
-Lambda Container Image (must implement Lambda Runtime API)
+Lambda Container Image can be used to run code in other languages (must
+implement Lambda Runtime API).
 
 Handler - `<filename_without extention>.<function_name>`
 
@@ -384,14 +380,14 @@ Handler - `<filename_without extention>.<function_name>`
 | Deployment file size	| 50MB	| compressed .zip	|
 | Concurrent executions	| 1000	| can be increased	|
 
-Code + dependencies (uncompressed) - 250MB
+Code + dependencies (uncompressed) - max 250MB
 
 ---
 
 ### @Edge
 
 Deploy function alongside `CloudFront` instead of a specific region. `Lambda`
-can be used to change requests and responses of `CloudFront`:
+can be used to change requests and responses of `CloudFront`
 + viewer request - modify client's request
 + origin request - modify `CloudFront`'s request
 + origin response - modify origin's response to `CloudFront`

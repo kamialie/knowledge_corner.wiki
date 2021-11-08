@@ -98,15 +98,15 @@ Design principals:
 
 ### Performance efficiency
 
-The ability to use compute resource efficiently to meet requirements as demands
-changes and technologies evolve.
+The ability to use compute resources efficiently to meet requirements as
+demands change and technologies evolve.
 
 Design principals:
 + try out and experiment with new options and advanced technologies
 + go global in minutes
 + strive to use more serverless
 + find best fit for the given workload
-+ evaluate trade-offs (caching)
++ evaluate trade-offs (f.e. caching)
 
 ---
 
@@ -118,7 +118,7 @@ Design principals:
 + adopt consumption models - pay only for what is used (strive to use managed
   services and serverless)
 + measure efficiency
-+ analyze and attribute expenditure - identify system components and associate
++ analyze and attribute expenditure - identify system components and associated
   costs (leverage tags)
 
 # Migration to the cloud
@@ -146,7 +146,7 @@ can be postponed)
 
 # Disaster recovery
 
-DS strategies - increasing cost, complexity and decreasing recovery time
+DS strategies - increasing cost and complexity, decreasing recovery time
 further down:
 
 | Type	| Description	|
@@ -183,13 +183,13 @@ services within the same region (f.e. `EC2` and `S3`)
 service group or total infrastructure.
 
 `Organizations` provides [Consolidated billing](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/consolidated-billing.html)
-feature that groups multiple accounts billing info into one (by creating one
-payer account that can view and pay combined bills of all linked accounts). It
-can also apply bulk discounts and Savings Plans to multiple accounts (f.e.
-Dedicated instances or total volume used by S3). Feature is free.
+feature (free) that groups multiple accounts billing info into one (by creating
+one payer account that can view and pay combined bills of all linked accounts).
+It can also apply bulk discounts and Savings Plans to multiple accounts (f.e.
+Dedicated instances or total volume used by S3).
 
 `Total Cost of Ownership` calculator (TCO) creates a report on estimated
-savings on moving from on-premises IT to AWS cloud.
+savings on moving from on-prem to AWS.
 
 Expense types running own data center:
 + capitalized expenditure (CapEx) - upfront costs for the building, servers,
@@ -235,8 +235,8 @@ billing across all accounts (single payment method).
 Main account is _master_ account (can't be changed), while other accounts are
 _member_ accounts. _Member_ account can only be part of one organization.
 
-`Organizational units` (`OU`) are used to group multiple accounts with similar
-business or security requirements. `OU` can include other `OU`s.
+`Organizational units` (`OU`) group multiple accounts with similar business or
+security requirements. `OU` can include other `OU`s.
 
 Policies can be attached to individual members or `OU`s.
 
@@ -247,9 +247,9 @@ Policies can be attached to individual members or `OU`s.
 API calls that users and roles can access. Can be applied to organization root,
 individual member account or `OU`, thus, affecting all users, groups and roles
 within an account (in contrast, `IAM` policies can not be applied to root
-account), but does not apply to to _master_ account. Explicit __DENY__ on
-higher level (f.e. `OU`) can not be overwritten by __ALLOW__ on lower level
-(f.e. account in `OU`).
+account), but does not apply to _master_ account. Explicit __DENY__ on higher
+level (f.e. `OU`) can not be overwritten by __ALLOW__ on lower level (f.e.
+account in `OU`).
 
 ### Service Catalog
 
@@ -293,8 +293,8 @@ Puppet.
 
 ## Workspaces
 
-Managed Cloud Desktop (virtual desktop infrastructure). Payed on demand.
-Integrated with Microsoft Active Directory. Support Linux and Windows.
+Managed Cloud Desktop (Virtual Desktop Infrastructure). Payed on demand.
+Integrated with Microsoft Active Directory. Supports Linux and Windows.
 
 # DevOps
 
@@ -336,9 +336,9 @@ Flow is represented as a JSON _state machine_.
 
 Coordinates work done by multiple applications running on `EC2`.
 
-`Step Functions` is recommended for new applications, but `SWF` can be used if
-there is a need to be able to intervene in the process or return values from
-child processes to parent process.
+`Step Functions` is recommended for new applications, but `SWS` can be used, if
+there is a need to be able to intervene the process or return values from child
+processes to parent process.
 
 ## AppSync
 

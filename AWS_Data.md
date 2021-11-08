@@ -14,14 +14,14 @@ Used to prepare and transform data for analytics.
 
 # Elastic Map Reduce
 
-big-data cloud processing. Enables big-data
-processing on `EC2` and `S3`. Supports popular open-source frameworks and tools
-like Apache Spark, Apache Flink, Apache Hive, Apache Hudi, Apache Hbase,
-Presto, Hadoop. Operates in a clustered environment.
+BigData cloud processing. Enables BigData processing on `EC2` and `S3`.
+Supports popular open-source frameworks and tools like Apache Spark, Apache
+Flink, Apache Hive, Apache Hudi, Apache Hbase, Presto, Hadoop. Operates in a
+clustered environment.
 
 # Data catalog
 
-Holds catalogs of data. Data Crawler navigates through compatible databases
+Holds catalogs of data. _Data Crawler_ navigates through compatible databases
 (`S3`, `RDS`, `DynamoDB` or any JDBC compatible) and writes metadata to
 catalog. Resulting tables can be analyzed by `Athena`, `Redshift Spectrum`,
 `EMR`.
@@ -32,8 +32,8 @@ catalog. Resulting tables can be analyzed by `Athena`, `Redshift Spectrum`,
 managed ETL, supports `S3`, `EMR`, `Redshift`, `DynamoDB`, and `RDS`. Can
 integrate on-prem data stores.
 
-`Athena` - service for querying data that is in `S3`. Queries can be written in
-SQL. Charges for the amount of data scanned.
+`Athena` - service for querying data in `S3`. Queries can be written in SQL.
+Charges for the amount of data scanned.
 
 `Quicksight` - business intelligent	service enabling dynamic data dashboards.
 

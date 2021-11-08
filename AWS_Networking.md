@@ -47,15 +47,9 @@ Default `VPC` has internet connectivity (internet gateway attached) and /16
 an `AZ`, while names can differ between accounts. `VPC` can have max 6 CIDR
 blocks - min size /28, max is /16.
 
-`VPC` connections:
-+ internet gateway
-+ VPN
-+ direct connect
-+ transit gateway - connects 2 `VPC`s or on-prem network
-
-`Reachability Analyzer` - build a network configuration model and checks the
-reachability based on configuration (does not send packets). In case of not
-reachable detect the blocking component (`SG`, `Network ACL`, etc).
+`Reachability Analyzer` - builds a network configuration model and checks the
+reachability based on configuration settings (does not send packets). In case
+of feasibility issue detects the blocking component (`SG`, `Network ACL`, etc).
 
 ```shell
 # Query info on subnet given its CIDR block
@@ -80,7 +74,7 @@ Charged Per GB:
 + between AZs via private IP - $0.01
 + between AZs via public IP - $0.02
 + between regions - $0.02
-+ `S3` to internet - $0.09
++ egress `S3` - $0.09
 + egress `CloudFront` - $0.85
 
 ### Subnet
@@ -126,7 +120,7 @@ Internet connectivity requirements:
 
 _DNS resolution_, enabled by default, uses Amazon DNS server (169.254.169.253)
 or reserved IP in the VPC for DNS queries. Otherwise custom DNS server can be
-set and be used.
+set up.
 
 _DNS hostnames_, enabled by default in default VPC (and disabled in custom
 VPC), assigns public hostnames, if an instance has a public IPv4. _DNS
@@ -138,11 +132,11 @@ Both settings must be enabled to use Custom DNS Names in Private Hosted Zone.
 
 ### Flow logs
 
-Logs both ingress and egress traffic inside as 1 or 10 minute aggregations.
-Flow log can be set on whole `VPC` or be specified at subnet or `ENI` level.
-Logs can be sent to `CloudWatch Log Group` or `S3` bucket. Only primary private
-IP of `VPC` resources is shown. No logs are captures for DNS, DHCP, NLB, or
-169.254.196.x traffic.
+Logs both ingress and egress traffic as 1 or 10 minute aggregations. Flow log
+can be set on whole `VPC` or be specified at subnet or `ENI` level. Logs can be
+sent to `CloudWatch` Log Group or `S3` bucket. Only primary private IP of `VPC`
+resources is shown. No logs are captures for DNS, DHCP, NLB, or 169.254.196.x
+traffic.
 
 Flow (5 tuple) - unidirectional stream of packets that share a common source IP
 and port, destination IP and port, and protocol.
@@ -176,9 +170,9 @@ connection. Does not need `IGW`.
 Virtual network card. In AWS Management Console and in AWS documentation can
 also be referred as `network interface`.
 
-Can be created by the user and get attached or detached from `EC2`. Each
-instance has a default _primary network interface_, which can not be detached.
-One instance can have multiple `ENI`s. Security groups are actually attached to
+Can be created by user and get attached or detached from `EC2`. Each instance
+has a default _primary network interface_, which can not be detached. One
+instance can have multiple `ENI`s. Security groups are actually attached to
 `ENI`. `ENI` is a single AZ resource like `EC2` and subnet.
 
 ## Elastic IP
@@ -188,9 +182,9 @@ to `ENI` (which is connected to an instance) and can be moved to another `ENI`.
 Only 5 per account (can be increased).
 
 When `EIP` is assigned to an instance, its already existing public address gets
-replaced. Incurs charge when not associated with running instance. AWS owned
-IP address is bound to a single AWS region and can not be moved (also address
-is picked randomly by AWS).
+replaced. Incurs charges when it not associated with running instance. AWS
+owned IP address is bound to a single AWS region and can not be moved (also
+address is picked randomly by AWS).
 
 Generally bad practice, DNS resolution should be used instead.
 
@@ -213,10 +207,10 @@ $ aws ec2 associate-address --instance-id <instance_id> --allocation-id <allocat
 
 Privately connects 2 `VPC`s enabling resources (instance-to-instance) from one
 `VPC` to communicate with resources in another `VPC`. Route tables must be
-updated in each subnet. Must not have overlapping CIDR blocks. Inter-region peering does not support
-IPv6. Works between accounts too.
+updated in each subnet. Must not have overlapping CIDR blocks. Inter-region
+peering does not support IPv6. Works between accounts too.
 
-An instance in one `VPC` can't use `IGW`, `NGW`, `Virtual Private Gateway` in
+An instance in one `VPC` can't use `IGW`, `NATGW`, `Virtual Private Gateway` in
 another `VPC`. Peering connection is also not transitive - Peering connections
 A->B, B->C do not create a connection between A and C, must create Peering
 connection with each `VPC`. `SG`s can be referenced from peered `VPC`.
@@ -262,8 +256,8 @@ blacklisting traffic.
 
 ## Security Group
 
-AWS creates default security group for new `VPC`. `SG` is locked down to a
-given `VPC` it is created in - can not be moved around.
+AWS creates default security group for new `VPC`. `SG` is locked down to the
+`VPC` it was created in - can not be moved.
 
 [Security group](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_SecurityGroups.html)
 allows all outbound and denies all inbound traffic by default. Works at the
@@ -286,9 +280,9 @@ inbound and outbound traffic. Non-matching traffic is denied by explicit deny
 rule. `Star` (asterisk) rule means if traffic doesn't match any other rule, it
 is denied; this rule can not be removed. `ACL` is a list of numbered rules,
 which are applied from lowest to highest (recommended increment is 100, so that
-there is space for other rules to add later); when lower number rule is
-matching, it is immediately applied, regardless of higher numbered rules. `ACL`
-is stateless - responses for outbound traffic are subject to inbound rules.
+there is space to add more rules later); when lower number rule has matched, it
+is immediately applied, regardless of higher numbered rules. `ACL` is stateless
+- responses for outbound traffic are subject to inbound rules.
 
 Every subnet must be associated with an `ACL` (only one), if not, it is
 associated with default `ACL`. `ACL` can have multiple subnets associated with
@@ -383,7 +377,7 @@ SNI works with `ALB` and `NBL`.
 _Connection draining_ (`CLB`) or _deregistration delay_ (`ALB`, `NLB`) allows
 active connections to complete (within defined time period) before load
 balancer stops sending traffic to de-registering or unhealthy target. Time
-period can be set between 1 to 3600 seconds; default to 300 seconds. Can also
+period can be set between 1 to 3600 seconds; default is 300 seconds. Can also
 be disabled by setting value of 0.
 
 ---
@@ -428,7 +422,7 @@ support IPv6.
 
 Layer 7 (HTTP/S) load balancer that forwards traffic to applications across
 multiple instances (target groups) or multiple applications on the same machine
-(containers). Supports HTTP/2 and WebSocket; IPv4 and IPv6 . Also able to
+(containers). Supports HTTP/2 and WebSocket, IPv4 and IPv6 . Also able to
 redirect HTTP to HTTPS. Client's IP is inserted as a `X-Forwarded-For` header
 (also `X-Forwarded-Port` for port and `X-Forwarded-Proto` for protocol).
 Provides fixed external hostname.
@@ -454,7 +448,7 @@ Great for micro-services and container-based application.
 ### Network LB
 
 Layer 4 (TCP, UDP, TLS) high performance (millions of requests per second) and
-low latency (100ms vs 400ms for ALB)load balancer. Not included in AWS free
+low latency (100ms vs 400ms for ALB) load balancer. Not included in AWS free
 tier.
 
 Has one static IP per AZ set by AWS, and supports assigning `Elastic IP`
@@ -488,8 +482,8 @@ Uses __GENEVE__ protocol on port 6081.
 
 # Amazon Certificate Manager
 
-`ACM` issues TLS certificates to use with AWS services. Before issuing the
-certificate, user must verify that it owns the DNS records for the domain.
+`ACM` issues TLS certificates to use with AWS services. Before issuing a
+certificate, user must verify that he owns the DNS records for the domain.
 Certificates are region specific.
 
 Register a domain in `Route53`, double check hosted zones. Then go to `ACM` and
@@ -546,7 +540,7 @@ Define how `Route53` responds to DNS queries.
 | Name	| Health check	| Description	| Use case	|
 |:-----:|---------------|---------------|-----------|
 | Simple	| not available	| typically, route to a single resource; multiple values can be specified, in which case client randomly chooses one; _alias_ should be pointed only to one AWS resource | -	|
-| Weighted	| available	| (active-active redundancy) controls % of requests that goes to each target; traffic percentage is calculate by dividing target weight by sum of all weights (total doesn't have to be 100), weight of 0 means no traffic, all equal to 0 - all targets receive equal amount of traffic; DNS records must have the same name and type | load balancers in multiple regions, testing new version of application	|
+| Weighted	| available	| (active-active redundancy) controls % of requests that goes to each target; traffic percentage is calculated by dividing target weight by sum of all weights (total doesn't have to be 100), weight of 0 means no traffic, all equal to 0 - all targets receive equal amount of traffic; DNS records must have the same name and type | load balancers in multiple regions, testing new version of application	|
 | Latency	| available with fail over option	| routes to the target with lowest latency (between users and AWS region); specify which region IP belongs to, as AWS does not evaluate that | provide lowest latency to clients	|
 | Failover	| mandatory for primary endpoint, optional for secondary	| (active-passive redundancy) whenever primary endpoint is not healthy, point to the secondary endpoint		| high availability	|
 | Geolocation	| available	| route based on user location, specified as continent, country or US state - most precise location is selected; _default_ record must exist for non-matching requests	| website localization, restricted content distribution |
@@ -577,7 +571,7 @@ Health checks are integrated with `CloudWatch` as metrics.
 
 ---
 
-_Endpoint_ type send requests to applications, server or other AWS resources.
+_Endpoint_ type sends requests to applications, servers or other AWS resources.
 
 Configurations:
 + healthy/unhealthy threshold
@@ -603,8 +597,8 @@ make parent check pass.
 
 ---
 
-Health checks can be based on `CloudWatch` alarm - when alarm is trigged,
-health is considered unhealthy.
+Health checks can be based on `CloudWatch` alarm - when alarm is triggered,
+endpoint is considered unhealthy.
 
 Can be used to check resources in private subnets or on-prem, since `Route53`
 health checkers are located outside client `VPC` globally.
@@ -661,7 +655,7 @@ access to multiple files.
 Policy rules:
 + expiration date
 + IP ranges that can access it
-+ _Trusted signers_ (which AWS accounts can create sign URLs)
++ _Trusted signers_ (which AWS accounts can create signed URLs)
 
 ---
 
@@ -794,7 +788,7 @@ Request flow:
 4. based on policy `API Gateway` forwards request to backend
 
 _Cognito User Pools_ - user is automatically verified by `Cognito`. Only
-authenticates a user, but doesn't provide authorization. Request flow:
+authenticates user, but doesn't provide authorization. Request flow:
 1. client accesses `Cognito` and receives a token
 2. client accesses `API Gateway` (along with token)
 3. `API Gateway` contacts `Cognito` to verify token, and forwards request to
