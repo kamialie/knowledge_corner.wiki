@@ -4,6 +4,7 @@
 	+ [Message visibility timeout](#message-visibility-timeout)
 	+ [DLQ](#dead-letter-queue)
 	+ [Delay queue](#delay-queue)
+	+ [Long polling](#long-polling)
 + [SNS](#simple-notification-service)
 + [Kinesis](#kinesis)
 	+ [Data Stream](#data-stream)
@@ -62,6 +63,14 @@ Make sure to analyze failed messages, as they will expire as normal messages do
 Delay messages, up to 15 minutes, so that consumers don't see it immediately.
 Default is 0 seconds. Can be set at queue or message (`DelaySeconds` parameter)
 level.
+
+---
+
+### Long polling
+
+Optinally _wait_ for messages when there are none in the queue at the time of
+request - up to 20 seconds. Can be set up at queue level or particular request
+with __WaitTimeSeconds__ parameter.
 
 ---
 
