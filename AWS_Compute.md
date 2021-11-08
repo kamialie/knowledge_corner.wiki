@@ -65,10 +65,10 @@ permissions (`Actions->Instance settings->Attach/Replace IAM Role`) to VM.
 
 `EC2 User Data` - bootstrap script (runs as root).
 
-`EC2 Hibernate` - VM stop option, which preserves RAM (so that app on VM can
-start up faster). Under the hood RAM is dumped to root `EBS` (therefore must be
-encrypted). Use cases are long-running processing or services that take time to
-initialize. Not supported on all instance families.
+`EC2 Hibernate` - stop option, which preserves RAM (so that app on VM can start
+up faster). Requires root volume to be `EBS`. Dumps RAM to root volume, which,
+therefore, must be encrypted. Use cases are long-running processing or services
+that take time to initialize. Not supported on all instance families.
 
 vCPU configuration represents a thread that is running on CPU, therefore,
 multiple threads can be on a single CPU, providing more vCPUs. Number of cores
@@ -86,6 +86,9 @@ performance, but works only with Linux (actually bypasses OS for connections) -
 good use for tightly coupled workloads.
 
 `Batch` service runs and manages multi-node parallel jobs.
+
+`Compute Optimizer` analyzes (machine learning) historical utilization data and
+provides recommendations on performance improvement and cost reductions.
 
 ### Amazon Machine Image
 
@@ -368,6 +371,12 @@ Lambda Container Image can be used to run code in other languages (must
 implement Lambda Runtime API).
 
 Handler - `<filename_without extention>.<function_name>`
+
+By default, executes in AWS owned `VPC`, which grants it access to public
+internet, and, therefore, all public endpoints and services of AWS. Optionally
+enabled `VPC` access, if it needs to interact with private resources. This also
+makes the function a subject to routing rules. Internet access can be
+configured by routing outbound traffic to `NATGW`.
 
 ### Limits
 
