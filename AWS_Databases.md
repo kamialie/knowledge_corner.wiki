@@ -295,6 +295,8 @@ standbys. _Endpoints_ are registered databases, which can be source or
 destination. _Replication tasks_ are assigned to a running instance and make
 use of registered _endpoints_.
 
+Can also be used to continuously stream data from source to destination.
+
 Sources:
 + on-prem
 + `EC2`
