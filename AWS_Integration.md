@@ -180,6 +180,10 @@ Consumption options:
 Billing is based on number of shards. Retention can be set from 1 (default) to
 365 days and allows data reprocessing (replay). Data in `Kinesis` is immutable.
 
+_Enhanced fan-out_ feature provides each stream consumer it's own read
+throughput (default behaviour shares shard throughput evenly across all
+consumers).
+
 ---
 
 ### Data Firehose
