@@ -33,6 +33,10 @@
 + [Tools to build on AWS](https://aws.amazon.com/tools/)
 + [What's new in AWS](https://aws.amazon.com/new/)
 
+
++ [Documentation main page](https://docs.aws.amazon.com/index.html)
++ [FAQs](https://aws.amazon.com/fags/)
+
 # Architecture
 
 + [Architecture examples, diagrams and best practices](https://aws.amazon.com/architecture/)
