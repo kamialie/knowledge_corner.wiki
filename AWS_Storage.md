@@ -37,12 +37,13 @@ are virtual hard drives (block-level storage volumes) that can be attached
 to `EC2`s. Objects are stored in small blocks, thus, changes are applied only
 to a changed block, and no full re-upload is needed, as in object storage.
 Multiple `EBS`s can be attached to one instance. `EBS` volume is an AZ level
-resource, thus, `EC2` must be in the same AZ to be able to attach it. Volume
-grows and shrinks based on amount of data stored. Replicated in multiple AZs in
-a region. `EC2` launch configuration contains `Delete on Termination` option,
-which removes attached `EBS` - by default, set to __true__ for root volume, and
-__false__ for additional volumes. Paying for provisioned capacity, even if not
-all of it is in use.
+resource, thus, `EC2` must be in the same AZ to be able to attach it.
+Replicated in multiple AZs in a region. `EC2` launch configuration contains
+`Delete on Termination` option, which removes attached `EBS` - by default, set
+to __true__ for root volume, and __false__ for additional volumes. Capacity is
+provisioned (pay for chosen size).
+
+`Elastic Volume` allows changing volume type and size without detaching.
 
 Encrypted `EBS` volume implies encrypted data transfer between volume and
 instance.
@@ -58,12 +59,12 @@ Some restrictions apply:
 
 Only SSD options are available as root volumes.
 
-| Disk type	| Option	| Family	| Description	|
+| Disk type	| Option	| Family	| Max IOPS/Volume	| Description	|
 |:---------:|:----------|:---------:|---------------|
-| SSD		| general purpose	| gp	| balances price and performance, 2 generation are available: `gp2` has linked IOPS and throughput, while `gp3` can scale each independently	|
-| SSD		| provisioned		| io	| highest performance, great for apps that need more than 16k IOPS, database workloads and critical business apps; supports `EBS` multi-attach; over 32k IOPS are available on `Nitro EC2`	|
-| HDD		| throughput optimized	| st	| frequently accessed, throughput-intensive workloads, use cases are BigData, Data Warehousing, etc	|
-| HDD		| cold				| sc	| lowest cost, less frequently accessed data	|
+| SSD		| general purpose	| gp	| 16,000	|  balances price and performance, 2 generation are available: `gp2` has linked IOPS and throughput, while `gp3` can scale each independently	|
+| SSD		| provisioned		| io	| 64,000	| highest performance, great for apps that need more than 16k IOPS, database workloads and critical business apps; supports `EBS` multi-attach; over 32k IOPS are available on `Nitro EC2`	|
+| HDD		| throughput optimized	| st	| 500	| frequently accessed, throughput-intensive workloads, use cases are BigData, Data Warehousing, etc	|
+| HDD		| cold				| sc	| 250	| lowest cost, less frequently accessed data	|
 
 SSD is generally good for transactional workload involving frequent read/write
 operations. HDD is good for streaming workloads that require optimized
@@ -125,7 +126,7 @@ Throughput options:
 ### Access point
 
 Application-specific entry point into `EFS`. Enables access management. Can
-enforce user identify, different root file system and subdirectories for
+enforce user identify, different file system root and subdirectories for
 clients. `IAM` policy can be used to allow application to use a specific access
 point.
 
@@ -160,7 +161,7 @@ File system deployment options:
 ## FSx gateway
 
 Provides native access to `FSx for Windows File Server` with local caching of
-ferquently accessed data. Deployed on customer side (on-prem). Usefull for
+frequently accessed data. Deployed on customer side (on-prem). Usefull for
 group file sharing and home directories.
 
 # Simple Storage Service
@@ -191,9 +192,9 @@ the latest versions.
 `S3 Transfer Acceleration` enables fast, easy and secure file transfers over
 long distances. Uses `CloudFront` - first, data arrives to edge location, then
 uses optimized network path to reach `S3`. Additional charges apply. Only bucket
-owner can enable `Transfer Acceleration` on the bucket; the name of the bucket
-must be DNS compliant and do not contain periods. As soon as it is enabled,
-clients can use accelerate endpoint - `<bucker_name>.s3-accelerate.amazonaws.com`.
+owner can enable `Transfer Acceleration` on the bucket. Bucket name must be DNS
+compliant and do not contain periods. As soon as it is enabled, clients can use
+accelerate endpoint - `<bucker_name>.s3-accelerate.amazonaws.com`.
 
 `S3 Byte-Range Fetches` parallelizes GET requests by requesting specific byte
 range. In case a specific range failed, only that range can be requested one
@@ -205,10 +206,11 @@ performing _server side filtering_. Uses SQL, aggregations are not available.
 Results in fast client side application performance and less costs (less
 traffic from `S3`).
 
-`sync` command can be used to synchronize directories. Recursively copies files
-and directories (only if they contain one or more files) from source bucket to
-destination bucket. Also updates files, if they have different timestamps. In
-versioned bucket only current version is considered.
+`sync` command can be used to synchronize directories between buckets.
+Recursively copies files and directories (only if they contain one or more
+files) from source bucket to destination bucket. Also updates files, if they
+have different timestamps. In versioned bucket only current version is
+considered.
 
 `Glacier Vault Lock` adopts a WORM (Write Once Read Many) model. With a lock
 policy in place once data is written it can not be modified or deleted (also
@@ -232,20 +234,22 @@ Modes:
 
 [Docs](https://aws.amazon.com/s3/storage-classes/)
 
-| Name	| Description	| AZs	| Min Storage duration (days) charge	| Min billable object size	| Costs	|
-|:-----:|---------------|:-----:|:---------------------:|:-------------------------:|-------|
-| Standard (default)	| frequently accessed data	| >=3	| -	| -	| charged based on object size	|
-| Standard-IA	| long-lived, infrequently accessed data - disaster recovery data, backups	| >=3	| 30 | 128KB	| charged based on object size and retrieval (per GB)	|
-| One Zone-IA	| long-lived, infrequently accessed, non-critical  data	| 1	| 30 | 128KB	| charged based on object size and retrieval (per GB)	|
-| Glacier	|  archive data, long-term backup	| >=3	| 90 | 40KB	| charged based on object size and retrieval (per GB)	|
-| Glacier Deep Archive	|  the least expensive option, even longer retrieval time than __Glacier__	| >=3	| 180	| 40KB	| charged based on object size and retrieval (per GB)	|
-| Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can also move to archive and deep archive tiers	| >=3	| 30 | -	| transition and monitoring fee per 1000 objects per month	|
+| Name	| Description	| AZs	| Min Storage duration (days) charge	| Min billable object size	|
+|:-----:|---------------|:-----:|:---------------------:|:-------------------------:|
+| Standard (default)	| frequently accessed data	| >=3	| -	| -	|
+| Standard-IA	| long-lived, infrequently accessed data - disaster recovery data, backups	| >=3	| 30 | 128KB	|
+| One Zone-IA	| long-lived, infrequently accessed, non-critical  data	| 1	| 30 | 128KB	|
+| Glacier	|  archive data, long-term backup	| >=3	| 90 | 40KB	|
+| Glacier Deep Archive	|  the least expensive option, even longer retrieval time than __Glacier__	| >=3	| 180	| 40KB	|
+| Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can also move to archive and deep archive tiers	| >=3	| 30 | -	|
 
-Objects must be stored in _Standard_ or _Standard-IA_ for 30 days before
-transition to _Standard-IA_ or _One Zone-IA_.
+Objects must be stored in _Standard_ or _Standard-IA_ minimum for 30 days
+before transition to _Standard-IA_ or _One Zone-IA_.
 
 All classes except `Standard` and `Intelligent-Tiering` have associated cost
-for retrieval per GB.
+for retrieval per GB in addition to storing cost based on object size.
+__Intelligent-Tiering__ charges transition and monitoring fee per 1000 objects
+per month.
 
 ---
 
@@ -283,9 +287,9 @@ them. __Standard__ is the default storage class. Lifecycle transitioning does
 not work on objects that are less than 128KB. Rules can be applied to a
 specific prefix or tags.
 
-+ transition actions move objects to another class (based on creation time or
++ _transition_ actions move objects to another class (based on creation time or
   based on usage, which is provided only by `Intelligent-Tiering`)
-+ expiration actions delete objects based on creation time
++ _expiration_ actions delete objects based on creation time
 
 When versioning is enabled, expiration action marks a current version as
 deleted. From that date it becomes non-current version. When non-current
@@ -331,7 +335,7 @@ objects would need to be encrypted individually.
 Encryption at rest options (__SSE__ - Server Side Encryption):
 | Name	| Encryption Key	| Description	|
 |:-----:|-------|---------------|
-| __SSE-S3__	| `S3` managed	|	|
+| __SSE-S3__	| `S3` managed	| AWS managed	|
 | __SSE-KMS__	| `KMS` managed	| provides fine-grained access to the key and audit trail	|
 | __SSE-C__	| Customer managed	| key is created and managed by customer outside of AWS and must be provided in every request header - save or download; not available in AWS Console	|
 | Client side	| Customer manager	| objects are encrypted by client before being sent to `S3`	|
@@ -502,7 +506,7 @@ data into or out_ of AWS.
 
 _Edge computing_ is running `EC2` and `Lambda` (using `IoT Greengrass`).
 `Snowcone` and `Snowball` can be used both for data migration and as a local
-compute and storage device, for example, for remote locations without internet
+compute and storage device, for example, in remote locations without internet
 access. 1 or 3 year term is available for _edge computing_.
 
 Data can only be transferred to `S3`, Standard class (thus, devices have `S3`
