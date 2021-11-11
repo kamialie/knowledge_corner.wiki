@@ -60,7 +60,7 @@ Some restrictions apply:
 Only SSD options are available as root volumes.
 
 | Disk type	| Option	| Family	| Max IOPS/Volume	| Description	|
-|:---------:|:----------|:---------:|---------------|
+|:---------:|:----------|:---------:|:-----------------:|---------------|
 | SSD		| general purpose	| gp	| 16,000	|  balances price and performance, 2 generation are available: `gp2` has linked IOPS and throughput, while `gp3` can scale each independently	|
 | SSD		| provisioned		| io	| 64,000	| highest performance, great for apps that need more than 16k IOPS, database workloads and critical business apps; supports `EBS` multi-attach; over 32k IOPS are available on `Nitro EC2`	|
 | HDD		| throughput optimized	| st	| 500	| frequently accessed, throughput-intensive workloads, use cases are BigData, Data Warehousing, etc	|
@@ -126,7 +126,7 @@ Throughput options:
 ### Access point
 
 Application-specific entry point into `EFS`. Enables access management. Can
-enforce user identify, different file system root and subdirectories for
+enforce user identity, different file system root and subdirectories for
 clients. `IAM` policy can be used to allow application to use a specific access
 point.
 
