@@ -5,6 +5,8 @@
 	+ [Snapshots](#snapshots)
 + [EFS](#elastic-file-system)
 	+ [Access point](#access-point)
++ [FSx](#fsx)
+	+ [FSx Gateway](#fsx-gateway)
 + [S3](#simple-storage-service)
 	+ [Storage classes](#storage-classes)
 	+ [Glacier](#glacier)
