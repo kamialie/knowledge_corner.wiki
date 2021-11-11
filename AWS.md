@@ -35,7 +35,7 @@
 
 
 + [Documentation main page](https://docs.aws.amazon.com/index.html)
-+ [FAQs](https://aws.amazon.com/fags/)
++ [FAQs](https://aws.amazon.com/faqs/)
 
 # Architecture
 
