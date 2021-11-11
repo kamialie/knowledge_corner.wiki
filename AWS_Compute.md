@@ -22,10 +22,6 @@
 
 Virtual machine manager.
 
-`EC2`'s general resource configuration consists of choosing vCPUs, memory,
-storage, and network. There are also extra options, such as GPU, FPGA, and
-burstable.
-
 _Fixed_ performance offers guaranteed number of vCPUs at all times (general
 purpose m5 family). _Burstable_ performance (f.e. t3) provides baseline level
 of vCPUs with the ability to _burst_ above the baseline - use 20% of available
@@ -55,13 +51,10 @@ Root device (storage) types:
 
 Tenancy option:
 + dedicated
-	+ dedicated instance - your VM stays on host that is only used by you
-	(physical host may change)
-	+ dedicated host - you get physical host
+	+ dedicated instance - VM stays on host that is only used by you (physical
+	  host may change)
+	+ dedicated host - physical host is reserved
 + multi-tenant
-
-To enable access to other AWS resources, attach roles with corresponding
-permissions (`Actions->Instance settings->Attach/Replace IAM Role`) to VM.
 
 `EC2 User Data` - bootstrap script (runs as root).
 
@@ -134,9 +127,8 @@ Reserved instances vs savings plan comparison:
 + [cloudhealthtech](https://www.cloudhealthtech.com/blog/reserved-instances-vs-aws-saving-plans)
 + [gorillastack](https://www.gorillastack.com/blog/cost-optimization/aws-savings-plans-reserved-instances/)
 
-Reserved instances also offers scheduled option. _Instance size flexibility_
-(applies only to Linux VMs) allows applying large VMs reservation to 2 medium
-sized VMs or about 50% of extra large VM.
+_Instance size flexibility_ (applies only to Linux VMs) allows applying large
+VMs reservation to 2 medium sized VMs or about 50% of extra large VM.
 
 If `EBS` is attached, and VM is stopped or terminated, AWS still charges for
 it. Charges also apply for any data transfer out of region.
@@ -160,7 +152,7 @@ request, then terminate associated instances.
 `Spot fleet` - a set of `Spot` and, optionally `On-Demand` instances. Specify
 possible launch pools: number of instances, type, OS, AZ, etc. AWS chooses best
 fitting pool and launches it. `Spot block` - specify the minimum duration (1 to
-6 hours). AWS launches instances, only if it is guarantied to run for that
+6 hours). AWS launches instances, only if it is guarantied to run for specified
 amount of time (in rare cases can still be interrupted).
 
 `Spot` instance allocation strategies:
@@ -374,7 +366,7 @@ Handler - `<filename_without extention>.<function_name>`
 
 By default, executes in AWS owned `VPC`, which grants it access to public
 internet, and, therefore, all public endpoints and services of AWS. Optionally
-enabled `VPC` access, if it needs to interact with private resources. This also
+enable `VPC` access, if it needs to interact with private resources. This also
 makes the function a subject to routing rules. Internet access can be
 configured by routing outbound traffic to `NATGW`.
 
