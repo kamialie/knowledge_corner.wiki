@@ -105,7 +105,7 @@ States:
 + __INSUFFICIENT_DATA__ - not enough data for evaluation
 + __ALARM__ - threshold breached
 
-Targets:
+Targets (actions):
 + `EC2` - stop, start, reboot, recover
 + Auto Scaling
 + `SNS`
