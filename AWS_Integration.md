@@ -35,8 +35,6 @@ It is also possible to set up cross-account access.
 trigger scaling in `ASG` (consumers). Create custom metric - queue length / #
 of instances.
 
----
-
 ### Message visibility timeout
 
 Time period, when a message that has been polled by one consumer is not visible
@@ -53,14 +51,14 @@ A threshold (`MaximumReceives`) can be set on how many times a message can go
 back to the queue. Once it's hit, a message is placed in DLQ, basically a
 different `SQS` queue.
 
-Make sure to analyze failed messages, as they will expire as normal messages do
-- set a big retention setting.
+Make sure to analyze failed messages, as they will expire as normal messages
+do - set a big retention setting.
 
 ---
 
 ### Delay queue
 
-Delay messages, up to 15 minutes, so that consumers don't see it immediately.
+Delay messages, up to 15 minutes, so that consumers don't see them immediately.
 Default is 0 seconds. Can be set at queue or message (`DelaySeconds` parameter)
 level.
 
@@ -92,7 +90,7 @@ between frontend that handles client requests and backend that processes
 requests.
 
 Request-response system - producer places a requests with message ID and
-response queue name into first queue, while consumers places a response with
+response queue name into first queue, while consumer places a response with
 the same message ID to the queue that producer had specified. This pattern is
 implemented by `SQS Temporary Queue` client, which leverages virtual queues
 instead of creating/deleting them.
