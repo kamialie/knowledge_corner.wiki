@@ -199,9 +199,9 @@ compliant and do not contain periods. As soon as it is enabled, clients can use
 accelerate endpoint - `<bucker_name>.s3-accelerate.amazonaws.com`.
 
 `S3 Byte-Range Fetches` parallelizes GET requests by requesting specific byte
-range. In case a specific range failed, only that range can be requested one
-more time. Speeds up download. Can also be used to get a specific part of a
-large file, for example head of the file.
+range. If specific range has failed, only that range can be requested one more
+time. Speeds up download. Can also be used to get a specific part of a large
+file, for example head of the file.
 
 `S3 Select` (also `S3 Glacier Select`) allows client to retrieve less data by
 performing _server side filtering_. Uses SQL, aggregations are not available.
@@ -245,22 +245,22 @@ Modes:
 | Glacier Deep Archive	|  the least expensive option, even longer retrieval time than __Glacier__	| >=3	| 180	| 40KB	|
 | Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can also move to archive and deep archive tiers	| >=3	| 30 | -	|
 
-Objects must be stored in _Standard_ or _Standard-IA_ minimum for 30 days
+Objects must be stored in _Standard_ or _Standard-IA_ for a minimum 30 days
 before transition to _Standard-IA_ or _One Zone-IA_.
 
 All classes except `Standard` and `Intelligent-Tiering` have associated cost
 for retrieval per GB in addition to storing cost based on object size.
-__Intelligent-Tiering__ charges transition and monitoring fee per 1000 objects
+_Intelligent-Tiering_ charges transition and monitoring fee per 1000 objects
 per month.
 
 ---
 
 ### Glacier
 
-`S3 Glacier` stores archives (base unit of `Glacier`, up to 40TB) in vaults (containers).
-Vault can be created in AWS Console and requires name and region to be
-specified (name must be unique within a region). However, files can not be
-uploaded or downloaded through Console, and must be done programmatically (CLI,
+`S3 Glacier` stores archives (base unit of `Glacier`, up to 40TB) in vaults
+(containers). Vault can be created in AWS Console and requires name and region
+to be specified (name must be unique within a region). However, files can not
+be uploaded or downloaded through Console - must be done programmatically (CLI,
 SDK...) or by life-cycle rules. To upload data, first, archive is created in a
 vault, then data is uploaded to this archive (last step is to complete the
 upload). One `Glacier` bucket can have multiple vaults, each vault can have
@@ -387,9 +387,9 @@ Grand anonymous access to object:
 `Block Public Access` setting is used to explicitly deny any public
 permissions. Can be set on bucket or account level.
 
-Pre-signed URLs are limited in time and can be used to grant access to
+_Pre-signed URLs_ are limited in time and can be used to grant access to
 authorized users. Can be generated using SDK or CLI. Default expiration is 1
-hour. Users given the pre-signed URL inherit permissions of the user, who
+hour. Users given the _pre-signed URL_ inherit permissions of the user, who
 created it. Can be used if the list of users that need access, change
 frequently or to grant temporary access.
 ```shell
