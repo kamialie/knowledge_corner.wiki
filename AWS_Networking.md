@@ -85,7 +85,7 @@ Subnet is always mapped to a single AZ.
 
 AWS reserves 5 IP addresses in subnet (first 4 and last one).
 1. network address
-2. reserved to router
+2. reserved for router
 3. reserved for AWS DNS
 4. reserved for future use
 5. broadcast address (since AWS does not support broadcast, it can not be used)
@@ -281,8 +281,8 @@ rule. `Star` (asterisk) rule means if traffic doesn't match any other rule, it
 is denied; this rule can not be removed. `ACL` is a list of numbered rules,
 which are applied from lowest to highest (recommended increment is 100, so that
 there is space to add more rules later); when lower number rule has matched, it
-is immediately applied, regardless of higher numbered rules. `ACL` is stateless
-- responses for outbound traffic are subject to inbound rules.
+is immediately applied, regardless of higher numbered rules. `ACL` is stateless -
+responses for outbound traffic are subject to inbound rules.
 
 Every subnet must be associated with an `ACL` (only one), if not, it is
 associated with default `ACL`. `ACL` can have multiple subnets associated with
