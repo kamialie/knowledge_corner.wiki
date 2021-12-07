@@ -1,4 +1,5 @@
 + [Overview](#overview)
+	+ [Concepts](#concepts)
 + [Compute](#compute)
 	+ [VM](#virtual-machines)
 	+ [Container Instances](#container-instances)
@@ -6,6 +7,7 @@
 	+ [App](#app-service)
 	+ [Functions](#functions)
 	+ [Logic Apps](#logic-apps)
+	+ [Event Grid](#event-grid)
 	+ [Virtual Desktop](#virtual-desktop)
 + [Networking](#networking)
 	+ [VNet](#virtual-network)
@@ -32,7 +34,6 @@
 	+ [SQL Managed Instance](#sql-managed-instance)
 	+ [MySQL](#mysql)
 	+ [PostgreSQL](#postgresql)
-	+ [MariaDB](#mariadb)
 	+ [DMS](#database-migration-service)
 	+ [Redis](#cache-for-redis)
 + [Data](#data)
@@ -48,10 +49,6 @@
 	+ [Machine Learning](#machine-learning)
 	+ [Cognitive Services](#cognitive-services)
 	+ [Bot Service](#bot-service)
-+ [DevOps](#devops)
-	+ [DevOps Services](#devops-services)
-	+ [GitHub, GitHub Actions](#github-and-github-actions)
-	+ [DevTest Labs](#devtest-labs)
 + [Monitoring](#monitoring)
 	+ [Advisor](#advisor)
 	+ [Monitor](#monitor)
@@ -65,7 +62,7 @@
 	+ [Firewall](#firewall)
 	+ [DDoS Protection](#ddos-protection)
 + [Management](#management)
-	+ [Bluprints](#bluprints)
+	+ [Blueprints](#blueprints)
 	+ [Policy](#policy)
 	+ [Azure Portal](#azure-portal)
 	+ [PowerShell](#powershell)
@@ -82,8 +79,59 @@ SKU - stock-keeping unit
 
 [Cloud Adoption Framework](https://docs.microsoft.com/en-us/azure/cloud-adoption-framework/)
 
-[Azure updates](https://azure.microsoft.com/en-us/updates/) (new products and
++ [Azure updates](https://azure.microsoft.com/en-us/updates/) (new products and
 features lifecycle).
++ [Azure announcements](https://azure.microsoft.com/en-us/blog/topics/announcements/)
+
+`Azure Stack` allows running private and hybrid cloud models.
+
+## Concepts
+
+### Regions and Availability Zones
+
+[Geography](https://azure.microsoft.com/en-us/global-infrastructure/geographies/)
+is a discrete market, typically containing at least one or more regions.
+Addresses data residency requirements.
+
+Region is a geographical area that contains at least one physical data center.
+Not all regions have support for availability zones; if it does, there is a
+minimum of 3 zones within a region. Not all services save data in the selected
+region, more info on [data residency](https://azure.microsoft.com/en-us/global-infrastructure/data-residency/).
+
+Special regions:
++ US DoD Central, US Gov Virginia, US Gov Iowa, etc - physically and logically
+  network-isolated regions for US government and agencies
++ China East, China North, etc - partnership with 21Vianet, where Microsoft
+  doesn't directly maintain data centers
++ German Central, German Northeast - available through a data trustee model
+  (data resides only in Germany to comply with German regulations), data is
+  under control of T-System
+
+Each region is always paired with another region at least 300 miles away. F.e.
+West US is paired with East US. If one region goes down, services automatically
+fail over to its region pair. Some services offer automatic geo-redundant
+storage. Service updates are performed sequentially in region pair. In outage
+event at least one region in a pair is prioritized.
+
+Availability Zone - physically separate data center(s) within a region that are
+set up to be an isolation boundary. Connected through high-speed, private
+fiber-optic networks.
++ zonal services - specify zone on launch (VMs, manages disks, etc)
++ zone-redundant services - replication done by platform (storage, SQL
+  database, etc)
++ non-regional services
+
+---
+
+### Resource group
+
+Logical container for related resources that are combined to be managed and
+deployed as a unit. Can not be nested. All resources must be in a _resource
+group_; a single resource can be a member of only one group. Resource can
+communicate across _resource groups_, and can be deployed in different regions
+(even different than a region specified for a _group_). Deleting a resource
+group also deletes all resources within it. Authorization (RBAC) can be applied
+to a _group_.
 
 # Compute
 
@@ -108,6 +156,8 @@ with 35-day rolling window. Charged per host, independent of number of VMs on
 it.
 
 `Custom Script Extention`
+
+_Availability set_
 
 ### VM costs
 
@@ -140,9 +190,16 @@ $ az vm extension set \
 
 Container orchestration service (without provisioning VMs). 
 
+Intended for simple, small web apps, dev setups, and small scale batch
+processing.
+
 ## Kubernetes Service
 
 Managed Kubernetes service.
+
+## Container Registry
+
+Azure container registry.
 
 ## App service
 
@@ -162,6 +219,16 @@ App service styles:
 + Mobile - backend for iOS or Android. Storage, authentication (common
   providers MSA, Google, Facebook), push notifications, custom backend-logic
   in C# or Node.js. SDK support for iOS, Android, Xamarin, React
++ Containers -
+
+_App Service Plan_ defines the underlying infrastructure; no patching or
+maintenance is needed. Multiple App Services can run on a single _App Service
+Plan_. Plan type or pricing tier determines underlying VM properties and
+additional features that are available, such as auto-scaling, custom domain,
+etc.
+
+Kudu (Development Tools -> Advanced Tools) is a web site with easy access to
+environment variables, running processes, log file, console access, etc.
 
 Payment is based on compute resources used based on chosen plan. Free tier is
 available for small, low-traffic sites.
@@ -170,7 +237,8 @@ available for small, low-traffic sites.
 
 Event-driven serverless compute service.
 
-Triggered by event (API call), timer or message from another Azure service.
+Runs custom code, and is triggered by event (API call), timer or message from
+another Azure service. Supports C#, Java, JS, Python, Powershell.
 
 Can be stateless (default) or stateful (`Durable Functions`). Can run locally
 or in the cloud.
@@ -178,7 +246,7 @@ or in the cloud.
 ## Logic Apps
 
 Low-code/no-code development platform (stateful). Works as web-based designer
-that provides triggers and actions with connectors. Mostly used as
+portal that provides triggers and actions with connectors. Mostly used as
 orchestration service.
 
 Similar to `Functions`, but executes _workflows_ built from predefined logic
@@ -192,13 +260,21 @@ Oracle DB, etc. Custom connectors can also be added.
 
 Pricing is based on number of executions and connector types being used.
 
+## Event Grid
+
+Connects data sources with event handlers. Works in a subscription model.
+`Functions` and `Logic Apps` are among available handlers. Custom handler can
+be added as well. Data sources are various events inside Azure services.
+
 ## Virtual Desktop
 
 Desktop and application virtualization service. Uses reverse connect technology
-(safer than Remote Desktop Protocol).
+(safer than Remote Desktop Protocol). Client is supported on Windows, Mac,
+Android, HTML5 browser. Image for VM can be customized by choosing one from
+Marketplace or uploading new one.
 
 Session host VMs can be set up to run near apps and services that are being
-used.  Personal desktops can be provided for persistent desktops. 
+used. Personal desktops can be provided for persistent desktops.
 
 Provides centralized security management through Azure AD. Can assign RBAC and
 MFA.
@@ -230,15 +306,20 @@ propagate on-prem `BGP` to virtual networks.
 `Network virtual appliances` - specialized VM, running a firewall or performing
 wide area network optimizations.
 
-`VNet`s can be linked via _peering_, even from different regions.
+`VNet`s can be linked via _VNet peering_, even from different regions.
 
 `UDR` - user-defined routing.
+
+Default system routes are enabled by default - allow routing between subnets
+and to the internet. `UDR` usually used to filter traffic - f.e. outbound
+direct traffic from all subnets to virtual appliance subnet.
 
 ### Network Security Group
 
 `Network security groups` contain multiple inbound and outbound rules that can
 allow or block traffic based on various factors, such as source and destination
-IP, port, protocol. Traffic filtering is performed on subnet level.
+IP, port, protocol. Can be attached at subnet or network card level, and be
+linked to multiple resources simultaneously. Stateful.
 
 Rule properties:
 + name
@@ -250,10 +331,11 @@ Rule properties:
 + port range - single or range
 + action - allow or deny
 
-Azure creates set of default rules that can not be removed, but can be
+New `NSG` has a set of default rules that can not be removed, but can be
 overwritten by setting new rules with higher priorities.
 
-Every VM is associated with at least one security group. Implicit deny.
+Every VM is associated with at least one `NSG`. Implicit deny is enforced. With
+no `NSG` defined and public IP set a VM is accessible from the internet.
 
 #### Security Group CLI
 
@@ -287,11 +369,27 @@ $ az network nsg rule create \
 	--access Allow
 ```
 
+---
+
+### Application Security Group
+
+A group entity that can be used as a source or destination in `NSG`. Links to
+multiple resources allowing `NSG` to take effect on a group of resources
+instead of individual resources.
+
 ## Load Balancer
 
 ## Application Gateway
 
-Provides `WAF` (Web Application Firewall) feature.
+Web traffic load balancer (exposes public IP)
+
+Features:
++ SSL termination
++ Auto-scaling
++ Session affinity
++ HTTP header rewriting
++ Advanced routing (based on host headers, part of the URL path, etc)
++ `WAF` (Web Application Firewall)
 
 ## VPN Gateway
 
@@ -353,7 +451,28 @@ different SKU and Standard public IP (instead of Basic).
 
 ## Content Delivery Network
 
-## DDoS Protection
+Typically static content. Dynamic data is cached using Dynamic Site
+Acceleration (DSA).
+
+Origins:
++ `App Service` Web App
++ `Blob Storage`
++ Custom origin
+
+_Edge Server_ (also called Point-of-presence) is serving the content to users.
+Multiple POPs are grouped into CDN region.
+
+_CDN Endpoint_ is a URL - either custom or default provided by Azure
+`*.azureedge.net`. _CDN Profile_ is a collection of _CDN Endpoints_. Pricing is
+done on _profile_ level.
+
+DSA optimizes content delivery by leveraging the following techniques:
++ Route optimization (fastest route to origin, health checks)
++ TCP optimization (avoid "TCP slow start", persistent connections)
++ Object prefetch (_edge server_ parses HTML and serves embedded images and
+  scripts at the same time)
++ Adaptive image compression (monitors network quality and uses JPEG
+  compression to send smaller images when network speed is slower)
 
 ## Traffic Manager
 
@@ -364,6 +483,8 @@ Traffic distribution across regions.
 Dedicated high-bandwidth secure private connection to Azure (uses `BGP`). DNS
 queries, certificate revocation list checking and Azure CDN requests are still
 performed over public internet.
+
+Bandwidth options from50 Mbps to 10 Gbps; `ExpressRoute` offers 100Gbps.
 
 Provides direct access in all regions:
 + Microsoft Office 365 (accessed securely and reliably over internet, thus,
@@ -387,14 +508,44 @@ Scenario-based network monitoring and diagnoses.
 
 ## Firewall
 
+Managed stateful firewall service.
+
+Features:
++ threat intelligence
++ outbound and inbound NAT support
++ `Monitor` integration
++ traffic filtering
+
+Usually deployed in a separate subnet with NAT rules that direct all inbound
+traffic.
+
 ## Virtual WAN
 
 Unified wide area network (connect on-prem with cloud).
 
 # Storage
 
-`Azure Storage account` needs to be created to begin using storage
-services. Acts as a unique namespace for all resources within it.
+`Azure Storage account` needs to be created to begin using storage services.
+Acts as a unique namespace for all resources within it.
+
+Any storage type is redundant and HA. By default data is stored 3 times in a
+primary data center (LRS - Locally Redundant Storage). Another replication
+options are saving data in different AZs (ZRS - Zone Redundant Storage) or
+across regions (GRS - Geo Redundant Storage). Some options can be combined,
+such as GZRS - Geo Zone Redundant Storage.
+
+Data can be reached via HTTPS; each storage service (blob, file, table, queue)
+has its own endpoint - `https://<storage_account_name>.<service>.core.windows.net`.
+
+Authorization can be set up via RBAC in Azure AD (for identities in AD),
+Storage Account Keys (for access to entire account), or Shared Access
+Signatures. SAS is a security token string, which can be scoped to whole
+account, particular service, container or folder. It has validity period and
+contains set of permissions, such as read, write, update, delete, etc). SAS can
+be appended on the end of URL.
+
+`Microsoft Azure Storage Explorer` - free tool to access all storage services
+and individual data from local machine.
 
 ## Disk
 
@@ -411,14 +562,27 @@ Store up to 8TB of data for VMs.
 
 Blobs are stored in containers (mainly for organizing data).
 
+Blob types:
++ Block - text and binary data. Single blob is made of multiple blocks,
+  which optimizes uploading
++ Append - similar to _block_ type, but for appending only - ideal for logs
++ Page - random access files, 8TB max size, used for VM disks and databases,
+  frequent random read/write apps
+
 Access tiers:
 + hot - frequently accessed data
 + cool - infrequently accessed data, stored at least for 30 days
 + archive - rarely access data, stored at least for 180 days
 
-Archive access tier isn't available at account level.
+Archive access tier isn't available at account level. Tier setting can be set
+at blob level during or after upload.
 
-Tier setting can be set at blob level during or after upload.
+Other features:
++ snapshots
++ leases
++ soft delete (basically enabling recycle bin)
++ static website hosting
++ CDN, `Search` integrations
 
 ## File
 
@@ -427,6 +591,10 @@ protocols. Can be concurrently mounted by cloud VMs or on-prem.
 
 Files can be accessed via URL. Shared Access Signatures (SAS) can be used to
 grant temporary access to private assets.
+
+Cache can be set up on-prem using `File Sync`. Storage tiering can be used to
+cache frequently access data, while moving old data to Azure (leverages sync
+agent).
 
 ## Queue
 
@@ -438,21 +606,23 @@ NoSQL data storage.
 
 # Databases
 
-## Cosmos DB
-
-Globally distributed database with NoSQL support.
-
-Stores data in ARS (atom-record-sequence) format, which is then abstracted and
-exposed in a chosen API - SQL, MongoDB, Cassandra, Tables, or Gremlin.
-
 ## SQL Database
 
 Relational database based on latest stable version of Microsoft SQL Server
 database engine.
 
 Fully managed and serverless service with built-in availability, backups,
-upgrading, patching and monitoring. Can be used to relational and
+upgrading, patching and monitoring. Can be used for relational and
 non-relational data, such as graphs, JSON, spatial, and XML.
+
+Pricing models:
++ vCPU
++ DTU (Database Transaction Unit)
+
+Deployment options include single isolate instance or _elastic pool_
+(collection of databases with shared resources). _Elastic pool_ allows
+deploying multiple databases on shared resources for better utilization for
+unpredictable load.
 
 ## SQL Managed Instance
 
@@ -466,11 +636,17 @@ such as collation.
 
 Point-in-time restore up to 35 days back.
 
+Features:
++ HA
++ Dynamic scalability
++ Encryption
++ Automated patching and backup
+
 ## PostgreSQL
 
 Deployment options:
-+ single server
-+ hyperscale (citus)
++ Single server
++ Hyperscale (citus)
 
 ### Single server
 
@@ -485,11 +661,33 @@ Scales queries horizontally using sharding. Generally used for workloads around
 or exceeding 100GB. Supports multi-tenancy, real-time operational analytics,
 high throughput transactional workloads.
 
-## MariaDB
+## Cosmos DB
 
-SQL on Virtual Machine
+Globally distributed database with NoSQL support.
+
+Stores data in ARS (atom-record-sequence) format, which is then abstracted and
+exposed in a chosen API - SQL, MongoDB, Cassandra, Azure Table Storage, or
+Gremlin.
+
+Throughput and storage can be elastically scaled in any number of regions. It
+is also possible to add or remove regions.
+
+CORS can be enabled for application requests.
+
+Different set of keys are available for read/write or read only access.
 
 ## Database Migration Service
+
+_Offline_ migration means taking source database offline, while _online_
+migration means continuous synchronization.
+
+Supported sources:
++ on-prem
++ Azure
++ AWS
+
+Data Migration Assistant (DMA) is a tool that outlines compatibility issues and
+feature parity.
 
 ## Cache for Redis
 
@@ -499,7 +697,11 @@ SQL on Virtual Machine
 
 Data warehouse and analytics service (formerly SQL Data Warehouse).
 
-Data query with serverless or provisional options.
+Storage component provides on-demand SQL servers (data warehouse).
+
+`Synapse Analytics` brings together SQL technologies, Spark analytics, and
+orchestration pipelines. Provides serverless or provisioned options. Supports
+Spark languages and T-SQL.
 
 ## HDInsights
 
@@ -507,10 +709,17 @@ Fully managed open-source analytics service that can run Spark, Hadoop, Kafka,
 Hbase, Storm and machine learning services. Also supports ETL, data
 warehousing, machine learning and IoT.
 
+Provides clusters of compute nodes with on-demand scalability and auto-scale.
+
 ## Databricks
 
-Building artificial intelligence solutions. Supports Python, Scala, R, Java,
-and SQL, as well as TensorFlow, PyTorch, and scikit-learn.
+Hosted Databricks platform (Darabricks is based on Spark).
+
+Provides managed Spark clusters (also serverless option), workspace for data
+visualization (also interactive dashboards).
+
+Used for Building artificial intelligence solutions. Supports Python, Scala, R,
+Java, and SQL, as well as TensorFlow, PyTorch, and scikit-learn.
 
 ## Data Lake Analytics
 
@@ -523,23 +732,29 @@ fully managed.
 
 ## IoT Hub
 
-Central messaging hub for bi-directional communication between IoT application
-and devices. Offer monitoring.
+Platform service - central messaging hub for bi-directional communication
+between IoT application and devices. Offer monitoring.
 
 Supports multiple messaging patterns: device-to-cloud telemetry, file upload
 from device, request-reply methods. Received messages can be then routed to
 other Azure services. Provides manual or automatic remote control of connected
-devices.
+devices. Supports automatic provisioning of connected devices.
+
+Provides SDKs and API, authentication (X.509 certificates, SAS); can simulate
+devices for development.
 
 ## IoT Central
 
-Built on top of `IoT Hub` by adding dashboards that allow to connect, monitor,
-and manage IoT devices.
+Managed App Platform. Built on top of `IoT Hub` by adding dashboards that allow
+to connect, monitor, and manage IoT devices.
 
 Provides alerts and notifications, and allow pushing firmware updates. Also
-provides starter templates for common scenarios.
+provides starter industry-specific templates for common scenarios, and built-in
+devices profiles.
 
 ## Sphere
+
+Application platform.
 
 End-to-end solution that includes hardware, OS on devices and secure message
 delivery to message hub. 
@@ -570,10 +785,14 @@ deployed and used in real time data via web API.
 Pre-built machine learning models that enable apps to see, hear, speak,
 understand and more.
 
-+ language
-+ speech
-+ vision
-+ decision
++ language - Language Understanding API (LUIS, predict overall meaning and pull
+  out relevant info from natural input, mostly used in chat bots), sentiment
+  analysis, translator service
++ speech - speech-to-text/text-to-speech, speaker recognition
++ vision - process and catalog images, generate image captions, character
+  recognition, Video indexer, Face API, Form Recognizer
++ decision - anomaly API (pattern analysis), content moderator, personalizer
++ web search - Bing APIs (image, news, video, etc)
 
 `Cognitive Services Personalizer`
 
@@ -581,93 +800,92 @@ understand and more.
 
 `Bot Service` and `Bot Framework` are platforms for creating virtual agents.
 Used to interact with humans, and uses `Cognitive Services` behind the scenes.
+`Bot Framework` provides SDK and visual Composer (installable desktop app).
+Solution can be deployed to `App Service` or `Function App`.
 
 `QnA Maker` - pre-packed virtual assistant solution, available in Marketplace.
 
 # Management
 
+_Subscription_ - groups together user account and resources created by them.
+Each _subscription_ has limits and usage quotas on various services - allows to
+separate billing and apply different access control in different subscriptions.
+A _subscription_ has a trust relationship with `Active Directory`. New
+subscription is generally needed if there is a concern with exceeding limits,
+trust with existing subscription owners, resource provider (each Azure service
+has its own resource provider) scope, or if administration can be delegated
+using RBAC.
+
+_Account_ is used for contact information and billing. New _subscription_ is
+associated with an _account_.
+
 _Management group_ - manage access, policy and compliance of multiple
 _subscriptions_. All _subscriptions_ inherit conditions applied to a group. All
 subscriptions within a single management group must trust the same Azure AD
-tenant.
+tenant. Can be nested.
 
 Single directory can support 10,000 _management groups_. Maximum 6 levels of
 depth, excluding root and _subscription_ levels. _Management group_ or
 _subscription_ can only have one parent.
 
-_Subscription_ - groups together user account and resources created by them.
-Each _subscription_ has limits and usage quotas on various services - allows to
-separate billing and apply different access control in different subscriptions.
-
 One billing report can be created per subscription. _Subscription_ is a
 deployment boundary. Every _subscription_ is associated with Azure AD tenant.
 
-_Resource group_ - logical container for related resources that are combined
-to be managed and deployed as a unit. All resources must be in a _resource
-group_; a single resource can be a member of only one group; _resource groups_
-can not be nested. Deleting a resource group also deletes all resources within
-it.  Authorization (RBAC) can be applied to a group.
-
----
-
-Region is a geographical area that contains at least one physical data center.
-
-Special regions:
-+ US DoD Central, US Gov Virginia, US Gov Iowa, etc - physically and logically
-  network-isolated regions for US government and agencies
-+ China East, China North, etc - partnership with 21Vianet, where Microsoft
-  doesn't directly maintain data centers
-
-Each region is always paired another region at least 300 miles away. F.e. West
-US is paired with East US. If one region goes down, services automatically fail
-over to its region pair. Some services offer automatic geo-redundant storage.
-
-Availability zone - physically separate data centers within a region (made up
-of one or multiple data centers), which is set up to be an isolation boundary.
-Connected through high-speed, private fiber-optic networks. Not all regions
-support AZ.
-+ zonal services - specify zone on launch (VMs, manages disks, etc)
-+ zone-redundant services - replication done by platform (storage, SQL
-  database, etc)
-+ non-regional services
-
-Minimum 3 zones within a region.
-
----
-
-_Resource lock_ prevent accidental deletion.
-
-Levels:
+_Resource lock_ prevent accidental deletion. Available types:
 + __CanNotDelete__ - authorized users can view and modify resource, but can not
   delete it without first removing the lock
 + __ReadOnly__ - authorized users can read resource, but not modify or delete;
   same as applying __Reader__ role
 
-## Bluprints
+## Resource Manager
 
-Defines a set of resources that are required, f.e. certain resource lock must
-exist.
+Deployment and management service. All client requests (Portal, CLI, SDK, etc)
+are made to `Resource Manager`, which then forwards them to corresponding
+service within Azure.
 
-Supports versioning.
+Receives any request related to resources from all sources, authenticates and
+authorizes the request, then send it to Azure service to take action. Provides
+monitoring of deployed groups. Resources can be organized using tags.
 
-_Artifact_ - each component in blueprint definition; can have 0, 1 or more
+`Azure Resource Management template` (ARM template) - JSON file (declarative
+templates) that contains a definition of resources to be created. Can include
+`PowerShell` and `CLI` scripts. Saved templates are located in `Templates`
+service (library).
+
+New functionality presented through API is available in portal within 180 days.
+
+## Blueprints
+
+Deployment orchestration of resource templates and artifacts. Maintains
+relationship with deployed resources (immediately takes effect when changes are
+applied). Supports versioning.
+
+_Artifact_ - each component in _blueprint_ definition; can have 0, 1 or more
 parameters (configurations).
-
 + role assignments
 + policy assignments
-+ Resource Manager templates
++ ARM templates
 + resource groups
+
+Can be used to define a set of resources that are required (f.e. certain
+resource lock must exist).
 
 ## Policy
 
-Create, assign, manage policies that control or audit resources. Can define individual policies or _initiatives_ (group of policies). Non-compliant
-resources are either highlighted; can also prevent creating non-compliant
-resources. In some cases can automatically remediate non-compliant resources.
-Integrates with `Azure DevOps`. Policy takes place within a specific scope (
-management group, single subscription or a resource group), and is inherited by
-all children within that scope; specific subscope can be excluded.
+Policy management service (create, assign, manage).
+
+A _policy_ is collection of rules; _initiative_ is a group of policies.
+_Policy_ or _initiative_ is assigned to a specific scope (_management group_,
+single _subscription_ or _resource group_), and is inherited by all children
+within that scope; specific subscope can be excluded.
+
+A _policy_ can highlight already existing non-compliant resources and also
+prevent creating them. In some cases can automatically remediate non-compliant
+resources. Integrates with `Azure DevOps`.
 
 ## Azure portal
+
+[Home page](https://portal.azure.com/)
 
 ## PowerShell
 
@@ -681,19 +899,15 @@ Available in `Cloud Shell`.
 
 Same functionality as in `PowerShell`, but in Bash.
 
-## Resource Manager
+```shell
+# Opens browser session
+$ az login
 
-Deployment and management service.
-
-Receives any request related to resources from all sources, authenticates and
-authorizes the request, then send it to Azure service to take action. Provides
-monitoring of deployed groups. Resources can be organized using tags.
-
-`Azure Resource Management template` (ARM template) - JSON file (declarative
-templates) that contains a definition of resources to be created. Can include
-`PowerShell` and `CLI` scripts.
-
-New functionality presented through API is available in portal within 180 days.
+# Print in table format
+$ az <command_with_parameters> --out table
+# Specify desired columns
+$ az resource list --resource-group <group_name> --out table --query "[].{name:name, Type:type}"
+```
 
 ## Active Directory
 
@@ -716,25 +930,15 @@ more granular configuration of AD MFA through `Conditional Access policies`.
 `Conditional Access` allows or denies access to resources based on identity
 _signals_ (who the user is, where the user is, and what device the user is
 using).
++ IP location info
++ Risk analysis
++ Device info
++ Application being accessed
 
-# DevOps
+## AD Domain Services
 
-## DevOps Services
-
-+ Repos
-+ Boards
-+ Pipelines
-+ Artifacts
-+ Test Plans
-
-## GitHub and GitHub Actions
-
-## DevTest Labs
-
-Lab environment management service.
-
-Builds, sets up, and tears down compute services for testing environment
-on-demand. Resources are specified via ARM template.
+Provides more features from Active Directory Domain Services on-prem, such as
+NTLM and Kerberos support, group policies, trust relationships, etc.
 
 # Monitoring
 
@@ -755,14 +959,12 @@ Can set up notifications to alert on new recommendations.
 ## Monitor
 
 Platform for collecting, analyzing, visualizing, and taking actions based on
-metrics and logs.
+metrics and logs. Works with Azure and on-prem resources.
 
 ## Service Health
 
 Personalized view of the health of Azure services, regions and resource that
 client uses.
-
-`status.azure.com` shows only major global issues.
 
 After an outage, official incident reports are issued, root cause analysis
 (RSAs).
@@ -772,6 +974,10 @@ Event types:
 + planned maintenance - possible impacts, in rare cases schedule maintenance
 + health advisories - service retirements, breaking changes; announced
   beforehand
+
+Alerts can be created to inform on specified service issue, security or health
+advisory, maintenance event. Alerts are sent to _action group_, which among
+other things configures target - email, sms, push notification (`Mobile App`).
 
 # Security
 
@@ -786,6 +992,12 @@ Union of permissions is granted to the actor, when multiple roles are assigned.
 Role is applied to a single user, group or special identity types used by
 services applications - service principal and managed identity.
 
+Built-in roles (can grand access at subscription, resource group or individual
+resource level):
++ Owner - full control over resource
++ Contributor - everything except managing permissions
++ Reader - view everything, but can't make any changes
+
 ## Security Center
 
 Security monitoring service that provides visibility across all services, both
@@ -799,13 +1011,21 @@ Features:
 + potential inbound attack detection and analysis
 + just-in-time network port access
 
+Pricing tiers:
++ Free
++ Standard (all features)
+
+PaaS products already include `Security Center` monitoring. For non-Azure
+services (including VMs) deploy monitoring agent.
+
 _Workflow automation_ is an automatic response to security alert or
 recommendation, which uses `Logic Apps` and `Security Center` connectors.
 
 ## Sentinel 
 
-SIEM (Security Information and Event Management) system. Uses intelligent
-security analysis and threat analysis.
+SIEM (Security Information and Event Management) and SOAR (Security
+Orchestration Automated Response) system. Uses intelligent security analysis
+and threat analysis.
 
 Capabilities:
 + collect data at scale - users, devices, apps, infrastructure
@@ -814,14 +1034,23 @@ Capabilities:
 + orchestrate and automate common tasks
 
 Microsoft and 3rd party tools can be connected through available connectors.
-Other sources that use the Common Event Format (CEF) messaging standar, syslog
+Other sources that use the Common Event Format (CEF) messaging standard, syslog
 or REST API are also supported.
 
-_Built in analytics_ use templates designed by Microsoft that can also be
+_Built in analytics_ uses templates designed by Microsoft that can also be
 customized. Some templates use machine learning behaviour analytics.
 
 _Custom analytics_ are rules created by client to search for specific criteria
 in environment.
+
+## Advanced Threat Protection
+
+Monitors and analyzes user activity to identify suspicious activity and events.
+Works with both cloud and on-prem.
++ Reconnaissance attacks
++ Compromised credentials
++ Lateral movements
++ Domain dominance
 
 ## Monitor Workbooks
 
@@ -838,6 +1067,10 @@ Capabilities:
 + manage SSL/TLS certificates both for cloud and on-prem
 + store secrets backed by HSMs
 
+Tiers:
++ Standard
++ Premium (includes support for HSM backed keys)
+
 ## Firewall
 
 Network security service that helps protect resource in `VNet`s - between each
@@ -845,7 +1078,8 @@ other, the internet and on-prem networks (stateful).
 
 Integrates with `Monitor` to enable logging and analytics.
 
-Typically deployed on in central `VNet` to control general network access.
+Typically deployed on in central `VNet` to control general network access. Must
+be attached to a subnet named `AzureFirewallSubnet`.
 
 Configurations:
 + apps rules that define FQDNs that can be accessed from a subnet
@@ -856,15 +1090,23 @@ Configurations:
 
 ## DDoS Protection
 
+DDoS mitigation for networks and apps. Always on.
+
 Provides _Basic_ and _Standard_ tiers. _Basic_ tier is automatically enabled
 for free, and provides always-on traffic monitoring and real-time mitigation of
-common network-level attacks. _Standard_ tier provides additional capabilities
-related to `VNet` resources.
+common network-level attacks. _Standard_ tier provides real time metrics, post
+attack reports and other additional capabilities related to `VNet` resources -
+comes with a monthly fee and usage based.
 
 _Standard_ tier can prevent the following types of attacks:
 + volumetric - flooding network layer with seemingly legitimate traffic
 + protocol - exploiting vulnerabilities in the layers 3 and 4
 + resource-layer (app layer) - works with `WAF`
+
+## Information Protection
+
+Used to classify documents and emails. Applies labels to documents - can be done
+automatically, manually or be recommended to users.
 
 # Compliance
 
@@ -915,13 +1157,14 @@ resource created in Azure account belongs to a _subscription_. Billing is first
 aggregation at a _subscription_ level. Multiple subscriptions can be used to
 organize multiple environments, follow organizational structure, etc.
 _Subscriptions_ also have limits with particular services.
-+ free trial - 12 months popular services for free, credit for first 30 days
++ free trial - 12 months popular services for free, $200 for first 30 days
   for other services, 25 services always free
 + pay-as-you-go - attach debit/credit card; apply volume discounts and prepaid
   invoicing
 + member offers - Visual Studio, Microsoft Partner Network, Microsoft for
   Startup, Microsoft Imagine members and subscribers could be eligible for for
   credits and reduced rates on Azure
++ student - $100 to use in 12 months
 
 Multiple _subscriptions_ can be organized into _invoice sections_, which appear
 as a line item in the final monthly invoice. _Billing profiles_ can include multiple
@@ -937,10 +1180,13 @@ Purchase options:
 Spending limits.
 
 Support plans:
++ Basic - available to all Azure accounts, free
 + Developer - non-critical workloads, 1 business day response time 
 + Standard - production workloads, 1 hour repose for critical cases
 + Professional Direct - business-critical workloads, 1 hour response +
   priority, proactive technical support 
++ Premier - customer specific architectural support, TAM, Azure Event
+  Management (for additional fee)
 
 [TCO Calculator](https://azure.microsoft.com/en-us/pricing/tco/calculator/)
 
