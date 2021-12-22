@@ -98,7 +98,7 @@ Not all regions have support for availability zones; if it does, there is a
 minimum of 3 zones within a region. Not all services save data in the selected
 region, more info on [data residency](https://azure.microsoft.com/en-us/global-infrastructure/data-residency/).
 
-Special regions:
+Special regions (require separate accounts for access):
 + US DoD Central, US Gov Virginia, US Gov Iowa, etc - physically and logically
   network-isolated regions for US government and agencies
 + China East, China North, etc - partnership with 21Vianet, where Microsoft
@@ -129,9 +129,9 @@ Logical container for related resources that are combined to be managed and
 deployed as a unit. Can not be nested. All resources must be in a _resource
 group_; a single resource can be a member of only one group. Resource can
 communicate across _resource groups_, and can be deployed in different regions
-(even different than a region specified for a _group_). Deleting a resource
-group also deletes all resources within it. Authorization (RBAC) can be applied
-to a _group_.
+(even different than a region specified for a _resource group_). Deleting a
+resource group also deletes all resources within it. Authorization (RBAC) can
+be applied to a _resource group_.
 
 # Compute
 
@@ -148,12 +148,12 @@ to tens, hundreds, or thousands of VMs. Starts pool of VMs, installs
 applications and data, queues jobs, identifies failures, scales down as jobs
 complete.
 
-`Dedicated Host` runs VM on dedicated hardware. Provides visibility into server
-infrastructure, allows to choose number of processors, server capabilities, VM
-series and sizes within same host. _Host group_ is a collection on dedicated
-hosts. _Maintenance control_ allows to control when regular maintenance occurs
-with 35-day rolling window. Charged per host, independent of number of VMs on
-it.
+`Dedicated Host` runs VM on dedicated hardware (can be multiple VMs to the
+limit of hardware). Provides visibility into server infrastructure, allows to
+choose number of processors, server capabilities, VM series and sizes within
+same host. _Host group_ is a collection on dedicated hosts. _Maintenance
+control_ allows to control when regular maintenance occurs with 35-day rolling
+window. Charged per host, independent of number of VMs on it.
 
 `Custom Script Extention`
 
@@ -238,7 +238,8 @@ available for small, low-traffic sites.
 Event-driven serverless compute service.
 
 Runs custom code, and is triggered by event (API call), timer or message from
-another Azure service. Supports C#, Java, JS, Python, Powershell.
+another Azure service. Supports .NET Core, Java, Node.js, Python, Powershell
+and Custom Handler.
 
 Can be stateless (default) or stateful (`Durable Functions`). Can run locally
 or in the cloud.
@@ -247,7 +248,7 @@ or in the cloud.
 
 Low-code/no-code development platform (stateful). Works as web-based designer
 portal that provides triggers and actions with connectors. Mostly used as
-orchestration service.
+orchestration (or workflow) service.
 
 Similar to `Functions`, but executes _workflows_ built from predefined logic
 blocks. _Workflows_ contain _actions_, which can include data conversions and
@@ -447,6 +448,10 @@ Can also be used as `ExpressRoute` failover.
 Zone-redundant option can be deployed in regions that support AZs, and requires
 different SKU and Standard public IP (instead of Basic).
 
+## Front Door Service
+
+Load balancer, CDN and firewall all-in-one.
+
 ## DNS
 
 ## Content Delivery Network
@@ -526,7 +531,9 @@ Unified wide area network (connect on-prem with cloud).
 # Storage
 
 `Azure Storage account` needs to be created to begin using storage services.
-Acts as a unique namespace for all resources within it.
+Acts as a unique namespace for all resources within it. __General Purpose v2__
+(gpv2) is the most common type, while __Azure Data Lake Storage Gen2__ is the
+cheapest type.
 
 Any storage type is redundant and HA. By default data is stored 3 times in a
 primary data center (LRS - Locally Redundant Storage). Another replication
@@ -644,6 +651,8 @@ Features:
 
 ## PostgreSQL
 
+Better support for clusters and complex server setups.
+
 Deployment options:
 + Single server
 + Hyperscale (citus)
@@ -699,9 +708,8 @@ Data warehouse and analytics service (formerly SQL Data Warehouse).
 
 Storage component provides on-demand SQL servers (data warehouse).
 
-`Synapse Analytics` brings together SQL technologies, Spark analytics, and
-orchestration pipelines. Provides serverless or provisioned options. Supports
-Spark languages and T-SQL.
+Brings together SQL technologies, Spark analytics, and orchestration pipelines.
+Provides serverless or provisioned options. Supports Spark languages and T-SQL.
 
 ## HDInsights
 
@@ -798,31 +806,32 @@ understand and more.
 
 ## Bot Service
 
-`Bot Service` and `Bot Framework` are platforms for creating virtual agents.
-Used to interact with humans, and uses `Cognitive Services` behind the scenes.
-`Bot Framework` provides SDK and visual Composer (installable desktop app).
-Solution can be deployed to `App Service` or `Function App`.
+`Bot Service` and `Bot Framework` are platforms for creating virtual agents
+(natural language chatbot service). Used to interact with humans, and uses
+`Cognitive Services` behind the scenes. `Bot Framework` provides SDK and visual
+Composer (installable desktop app). Solution can be deployed to `App Service`
+or `Function App`.
 
 `QnA Maker` - pre-packed virtual assistant solution, available in Marketplace.
 
 # Management
 
 _Subscription_ - groups together user account and resources created by them.
-Each _subscription_ has limits and usage quotas on various services - allows to
-separate billing and apply different access control in different subscriptions.
-A _subscription_ has a trust relationship with `Active Directory`. New
-subscription is generally needed if there is a concern with exceeding limits,
-trust with existing subscription owners, resource provider (each Azure service
-has its own resource provider) scope, or if administration can be delegated
-using RBAC.
+Acts as a billing unit. Each _subscription_ has limits and usage quotas on
+various services - allows to separate billing and apply different access
+control in different subscriptions.  A _subscription_ has a trust relationship
+with `Active Directory`. New subscription is generally needed if there is a
+concern with exceeding limits, trust with existing subscription owners,
+resource provider (each Azure service has its own resource provider) scope, or
+if administration can be delegated using RBAC.
 
 _Account_ is used for contact information and billing. New _subscription_ is
 associated with an _account_.
 
 _Management group_ - manage access, policy and compliance of multiple
 _subscriptions_. All _subscriptions_ inherit conditions applied to a group. All
-subscriptions within a single management group must trust the same Azure AD
-tenant. Can be nested.
+subscriptions within a single _management group_ must trust the same Azure AD
+tenant. _Management groups_ can be nested.
 
 Single directory can support 10,000 _management groups_. Maximum 6 levels of
 depth, excluding root and _subscription_ levels. _Management group_ or
@@ -831,7 +840,8 @@ _subscription_ can only have one parent.
 One billing report can be created per subscription. _Subscription_ is a
 deployment boundary. Every _subscription_ is associated with Azure AD tenant.
 
-_Resource lock_ prevent accidental deletion. Available types:
+_Resource lock_ prevents accidental deletion. Can be applied to individual
+resources or _resource groups_. Available types:
 + __CanNotDelete__ - authorized users can view and modify resource, but can not
   delete it without first removing the lock
 + __ReadOnly__ - authorized users can read resource, but not modify or delete;
@@ -858,7 +868,8 @@ New functionality presented through API is available in portal within 180 days.
 
 Deployment orchestration of resource templates and artifacts. Maintains
 relationship with deployed resources (immediately takes effect when changes are
-applied). Supports versioning.
+applied). Acts as a subscription templates with roles and policies already
+defined. Supports versioning.
 
 _Artifact_ - each component in _blueprint_ definition; can have 0, 1 or more
 parameters (configurations).
@@ -877,7 +888,8 @@ Policy management service (create, assign, manage).
 A _policy_ is collection of rules; _initiative_ is a group of policies.
 _Policy_ or _initiative_ is assigned to a specific scope (_management group_,
 single _subscription_ or _resource group_), and is inherited by all children
-within that scope; specific subscope can be excluded.
+within that scope; specific subscope or even individual resources can be
+excluded.
 
 A _policy_ can highlight already existing non-compliant resources and also
 prevent creating them. In some cases can automatically remediate non-compliant
@@ -929,7 +941,8 @@ more granular configuration of AD MFA through `Conditional Access policies`.
 
 `Conditional Access` allows or denies access to resources based on identity
 _signals_ (who the user is, where the user is, and what device the user is
-using).
+using). Certain attempts are, therefore, categorized as "routine", while the
+rest is viewed as "not normal".
 + IP location info
 + Risk analysis
 + Device info
@@ -1028,8 +1041,9 @@ Orchestration Automated Response) system. Uses intelligent security analysis
 and threat analysis.
 
 Capabilities:
-+ collect data at scale - users, devices, apps, infrastructure
-+ detect previously undetected threats - minimize false positives
++ collect data (logs) at scale - users, devices, apps, infrastructure
++ analyze and detect previously undetected threats - minimize false positives
++ run ad hoc query on logs
 + investigate threats with AI
 + orchestrate and automate common tasks
 
@@ -1059,7 +1073,7 @@ manually or automatically when a rule triggers an alert.
 
 ## Key Vault
 
-Centralized secret storage.
+Centralized secrets, certificates and keys storage.
 
 Capabilities:
 + manage various secrets such as tokens, passwords, certificates, API keys, etc
@@ -1095,8 +1109,8 @@ DDoS mitigation for networks and apps. Always on.
 Provides _Basic_ and _Standard_ tiers. _Basic_ tier is automatically enabled
 for free, and provides always-on traffic monitoring and real-time mitigation of
 common network-level attacks. _Standard_ tier provides real time metrics, post
-attack reports and other additional capabilities related to `VNet` resources -
-comes with a monthly fee and usage based.
+attack reports, logging, alerting, telemetry and other additional capabilities
+related to `VNet` resources - comes with a monthly fee and usage based.
 
 _Standard_ tier can prevent the following types of attacks:
 + volumetric - flooding network layer with seemingly legitimate traffic
@@ -1127,6 +1141,8 @@ partners. Data centers and networks are physically isolated and located in US.
 What personal data Microsoft collect, how it is used and for what purposes.
 Includes absolutely all services offered by Microsoft including devices.
 
+[Privacy home page](https://privacy.microsoft.com).
+
 ### Online Services Terms
 
 Legal agreement between Microsoft and customer. Outlines obligations by both
@@ -1144,7 +1160,7 @@ Further defines data processing and security of online services, including:
 
 ## Trust Center
 
-[Link](https://www.microsoft.com/trust-center)
+[Home page](https://www.microsoft.com/trust-center).
 
 Provides in-depth information about security, privacy, policies, features, and
 practices across Microsoft cloud products. Also contains links to blogs and
@@ -1177,6 +1193,8 @@ Purchase options:
 + Cloud Solution Provider - helps building solutions on top of Azure, bills for
   Azure usage at the price they determine
 
+Inbound data is always free, first 5 GB of outbound is free.
+
 Spending limits.
 
 Support plans:
@@ -1201,7 +1219,7 @@ Available for customers with Enterprise Agreement, Cloud Solutions Provider,
 and pay-as-you-go subscriptions.
 
 `Cost Management + Billing` - free service to manage account and subscriptions,
-monitor and control spending, and optimize resource use.
+monitor and control spending, and optimize use of resources.
 
 [SLAs](https://azure.microsoft.com/en-us/support/legal/sla/). Composite SLA for
 a set of services is calculated by multiplying SLA of each service.
