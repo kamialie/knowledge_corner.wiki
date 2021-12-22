@@ -4,7 +4,6 @@
 + [Architecture](#architecture)
 	+ [Well Architectured Framework](#well-architectured-framework)
 + [Migration](#migration-to-the-cloud)
-+ [Disaster recovery](#disaster-recovery)
 + [Pricing and support](#pricing-and-support)
 	+ [Budgets](#budgets)
 	+ [Cost Explorer](#cost-explorer)
@@ -148,25 +147,6 @@ features
 can be postponed)
 + retiring - removing applications that are not being used
 
-# Disaster recovery
-
-DS strategies - increasing cost and complexity, decreasing recovery time
-further down:
-
-| Type	| Description	|
-|:------|---------------|
-| backup and restore	| all data is regularly backed up, f.e. to `S3`; completely new environment is launched upon disaster recovery event	|
-| pilot light	| key infrastructure are kept running in the cloud, `AMI`s are prepared to run additional systems	|
-| warn standby	| scaled-down version of full environment; ramp up for disaster recovery event	|
-| multi site	| second full environment running	|
-
-Recovery Time Objective (RTO) - time it takes to get systems back up and
-running to the ideal business state (downtime).
-
-Recovery Point Objective (RPO) - amount of data loss (in terms of time) for a
-production system during disaster recovery event (difference in time between
-last backup and when disaster occurred).
-
 # Pricing and support
 
 Fundamental drivers of cost:
@@ -194,12 +174,6 @@ Dedicated instances or total volume used by S3).
 
 `Total Cost of Ownership` calculator (TCO) creates a report on estimated
 savings on moving from on-prem to AWS.
-
-Expense types running own data center:
-+ capitalized expenditure (CapEx) - upfront costs for the building, servers,
-and supporting equipments
-+ operational expenditure (OpEx) - regular day to day expenses on ongoing
-connectivity, utility and maintenance
 
 ## Budgets
 
