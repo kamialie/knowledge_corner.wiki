@@ -96,7 +96,8 @@ Addresses data residency requirements.
 Region is a geographical area that contains at least one physical data center.
 Not all regions have support for availability zones; if it does, there is a
 minimum of 3 zones within a region. Not all services save data in the selected
-region, more info on [data residency](https://azure.microsoft.com/en-us/global-infrastructure/data-residency/).
+region (more info on [data residency](https://azure.microsoft.com/en-us/global-infrastructure/data-residency/)).
+Currently 60+ regions in 10 geographies (December of 2021).
 
 Special regions (require separate accounts for access):
 + US DoD Central, US Gov Virginia, US Gov Iowa, etc - physically and logically
@@ -116,7 +117,7 @@ event at least one region in a pair is prioritized.
 Availability Zone - physically separate data center(s) within a region that are
 set up to be an isolation boundary. Connected through high-speed, private
 fiber-optic networks.
-+ zonal services - specify zone on launch (VMs, manages disks, etc)
++ zonal services - specify zone on launch (VMs, managed disks, etc)
 + zone-redundant services - replication done by platform (storage, SQL
   database, etc)
 + non-regional services
@@ -127,7 +128,7 @@ fiber-optic networks.
 
 Logical container for related resources that are combined to be managed and
 deployed as a unit. Can not be nested. All resources must be in a _resource
-group_; a single resource can be a member of only one group. Resource can
+group_; a single resource can be a member of only one group. Resources can
 communicate across _resource groups_, and can be deployed in different regions
 (even different than a region specified for a _resource group_). Deleting a
 resource group also deletes all resources within it. Authorization (RBAC) can
@@ -151,9 +152,11 @@ complete.
 `Dedicated Host` runs VM on dedicated hardware (can be multiple VMs to the
 limit of hardware). Provides visibility into server infrastructure, allows to
 choose number of processors, server capabilities, VM series and sizes within
-same host. _Host group_ is a collection on dedicated hosts. _Maintenance
+same host. _Host group_ is a collection of dedicated hosts. _Maintenance
 control_ allows to control when regular maintenance occurs with 35-day rolling
 window. Charged per host, independent of number of VMs on it.
+
+Each VM has `Resource Health Blade` (monitoring).
 
 `Custom Script Extention`
 
@@ -161,8 +164,8 @@ _Availability set_
 
 ### VM costs
 
-1 or 3 Azure Reserved Virtual Machine Instances, up front or monthly payment.
-Up to 72% savings.
+1 or 3 year Azure Reserved Virtual Machine Instances, up front or monthly
+payment. Up to 72% savings.
 
 ### VM CLI
 
@@ -199,7 +202,7 @@ Managed Kubernetes service.
 
 ## Container Registry
 
-Azure container registry.
+Azure image repository.
 
 ## App service
 
@@ -224,14 +227,12 @@ App service styles:
 _App Service Plan_ defines the underlying infrastructure; no patching or
 maintenance is needed. Multiple App Services can run on a single _App Service
 Plan_. Plan type or pricing tier determines underlying VM properties and
-additional features that are available, such as auto-scaling, custom domain,
-etc.
+additional features such as auto-scaling, custom domain, etc. Payment is based
+on compute resources used based on chosen plan. Free tier is available for
+small, low-traffic sites.
 
 Kudu (Development Tools -> Advanced Tools) is a web site with easy access to
 environment variables, running processes, log file, console access, etc.
-
-Payment is based on compute resources used based on chosen plan. Free tier is
-available for small, low-traffic sites.
 
 ## Functions
 
@@ -299,21 +300,20 @@ via CLI, Remote Desktop Protocol or Secure Shell.
 `Service Endpoints` - connect VMs to other Azure services via private
 connections.
 
-By default, traffic is routes between subnets on any connected virtual
-networks, on-prem networks, and internet. Can be managed with Route tables, or
-`Border Gateway Protocol` (works with Azure VPN gateways or `ExpressRoute` to
-propagate on-prem `BGP` to virtual networks.
+By default, traffic is routed between subnets on any connected virtual
+networks, on-prem networks, and internet. Can be managed with `Route Tables`,
+or `Border Gateway Protocol` (works with Azure VPN gateways or `ExpressRoute`
+to propagate on-prem `BGP` to virtual networks).
 
 `Network virtual appliances` - specialized VM, running a firewall or performing
 wide area network optimizations.
 
 `VNet`s can be linked via _VNet peering_, even from different regions.
 
-`UDR` - user-defined routing.
-
 Default system routes are enabled by default - allow routing between subnets
-and to the internet. `UDR` usually used to filter traffic - f.e. outbound
-direct traffic from all subnets to virtual appliance subnet.
+and to the internet. `UDR` (user-defined routing) is usually used to filter
+traffic - f.e. outbound direct traffic from all subnets to virtual appliance
+subnet.
 
 ### Network Security Group
 
@@ -335,8 +335,8 @@ Rule properties:
 New `NSG` has a set of default rules that can not be removed, but can be
 overwritten by setting new rules with higher priorities.
 
-Every VM is associated with at least one `NSG`. Implicit deny is enforced. With
-no `NSG` defined and public IP set a VM is accessible from the internet.
+Every VM is associated with at least one `NSG`. Implicit deny is enforced. VM
+is accessible from the internet, if no `NSG` is defined and public IP is set.
 
 #### Security Group CLI
 
@@ -374,9 +374,9 @@ $ az network nsg rule create \
 
 ### Application Security Group
 
-A group entity that can be used as a source or destination in `NSG`. Links to
-multiple resources allowing `NSG` to take effect on a group of resources
-instead of individual resources.
+A group entity that can be used as a source or destination in `NSG`. Groups
+multiple resources into single entity  allowing `NSG` to take effect on a group
+of resources instead of individual resources.
 
 ## Load Balancer
 
@@ -394,10 +394,14 @@ Features:
 
 ## VPN Gateway
 
+Only one VPN gateway is allowed per `VNet`.
+
 Connection types:
 + site-to-site - on-prem to `VNet`
 + point-to-site - individual device to `VNet`
 + network-to-network - `VNet` to `VNet`
+
+IKE - Internet Key Exchange.
 
 Types:
 + policy-based - statically specify IP address of packets that should be
@@ -408,11 +412,7 @@ Types:
   which tunnel interface to	use when sending packet. Supports IKEv2, uses
   any-to-any (wildcard) traffic selectors. Traffic is encrypted based on
   routing tables that are created dynamically using routing protocols such as
-  `BGP`
-
-Only one VPN gateway per `VNet`.
-
-IKE - Internet Key Exchange
+  `BGP`.
 
 Basic gateway should only be used for dev/test purposes. Doesn't support `BGP`
 and migration to VpnGw1/Az, VpnGw2/Az, VpnGw3/Az sizes. Supports maximum 10
@@ -420,8 +420,8 @@ tunnels. VpnGws provide maximum 30 tunnels, support `BGP` and aggregate
 throughput as 650 Mbps, 1 and 1.25 Gbps.
 
 Deployment requirements in Azure:
-+ `VNet` with enough addresses for VPN gateway; `VNet` CIDR can no overlap with
-  on-prem network
++ `VNet` with enough addresses for VPN gateway; `VNet` CIDR can not overlap
+  with on-prem network
 + `GatewaySubnet` with at least /27 mask for future growth; other resources can
   be deployed here as well
 + public IP if using non-zone-aware gateway; address is dynamic, but won't
@@ -435,15 +435,14 @@ Deployment requirements in Azure:
   gateways (associated public IPs); multiple connections can be created
 
 On-prem requirements include VPN device that supports policy-based or
-route-based VPN gateways and public IP
+route-based VPN gateways and public IP.
 
 Active/standby configuration (two instances) is used by default. During planned
 maintenance and in the event of disruption active node connection fails over to
 standby. `BGP` allows configuring active/active setup by assigning unique IP to
 each VPN gateway instance and creating separate tunnels from on-prem device to
-each IP. Multiple on-prem devices can also extend HA.
-
-Can also be used as `ExpressRoute` failover.
+each IP. Multiple on-prem devices can also extend HA. Can also be used as
+`ExpressRoute` failover.
 
 Zone-redundant option can be deployed in regions that support AZs, and requires
 different SKU and Standard public IP (instead of Basic).
@@ -456,8 +455,8 @@ Load balancer, CDN and firewall all-in-one.
 
 ## Content Delivery Network
 
-Typically static content. Dynamic data is cached using Dynamic Site
-Acceleration (DSA).
+Typically static content (any file that does not change, such as PDF, video,
+etc). Dynamic data is cached using Dynamic Site Acceleration (DSA).
 
 Origins:
 + `App Service` Web App
@@ -489,7 +488,7 @@ Dedicated high-bandwidth secure private connection to Azure (uses `BGP`). DNS
 queries, certificate revocation list checking and Azure CDN requests are still
 performed over public internet.
 
-Bandwidth options from50 Mbps to 10 Gbps; `ExpressRoute` offers 100Gbps.
+Bandwidth options from 50 Mbps to 10 Gbps; `ExpressRoute` offers 100Gbps.
 
 Provides direct access in all regions:
 + Microsoft Office 365 (accessed securely and reliably over internet, thus,
@@ -530,16 +529,17 @@ Unified wide area network (connect on-prem with cloud).
 
 # Storage
 
-`Azure Storage account` needs to be created to begin using storage services.
-Acts as a unique namespace for all resources within it. __General Purpose v2__
-(gpv2) is the most common type, while __Azure Data Lake Storage Gen2__ is the
-cheapest type.
+`Azure Storage account` needs to be created first in order to be able to use
+storage services. Acts as a unique namespace for all resources within it.
+__General Purpose v2__ (gpv2) is the most common type, while __Azure Data Lake
+Storage Gen2__ is the cheapest type.
 
-Any storage type is redundant and HA. By default data is stored 3 times in a
-primary data center (LRS - Locally Redundant Storage). Another replication
-options are saving data in different AZs (ZRS - Zone Redundant Storage) or
-across regions (GRS - Geo Redundant Storage). Some options can be combined,
-such as GZRS - Geo Zone Redundant Storage.
+Any storage type is redundant and HA. Replication options (some options can be
+combined, f.e. GZRS - Geo Zone Redundant Storage):
++ (default) LRS (Locally Redundant Storage) - data is stored 3 times in a
+  primary data center
++ ZRS - Zone Redundant Storage - data is stored in different AZs
++ GRS - Geo Redundant Storage - data is stored across regions
 
 Data can be reached via HTTPS; each storage service (blob, file, table, queue)
 has its own endpoint - `https://<storage_account_name>.<service>.core.windows.net`.
@@ -548,8 +548,8 @@ Authorization can be set up via RBAC in Azure AD (for identities in AD),
 Storage Account Keys (for access to entire account), or Shared Access
 Signatures. SAS is a security token string, which can be scoped to whole
 account, particular service, container or folder. It has validity period and
-contains set of permissions, such as read, write, update, delete, etc). SAS can
-be appended on the end of URL.
+contains set of permissions, such as read, write, update, delete, etc. SAS can
+be appended to the URL.
 
 `Microsoft Azure Storage Explorer` - free tool to access all storage services
 and individual data from local machine.
@@ -600,12 +600,12 @@ Files can be accessed via URL. Shared Access Signatures (SAS) can be used to
 grant temporary access to private assets.
 
 Cache can be set up on-prem using `File Sync`. Storage tiering can be used to
-cache frequently access data, while moving old data to Azure (leverages sync
+cache frequently accessed data, while moving old data to Azure (leverages sync
 agent).
 
 ## Queue
 
-A data store for queuing and reliably delivering messages between applications.
+Data store for queuing and reliably delivering messages between applications.
 
 ## Table
 
@@ -626,7 +626,7 @@ Pricing models:
 + vCPU
 + DTU (Database Transaction Unit)
 
-Deployment options include single isolate instance or _elastic pool_
+Deployment options include single isolated instance or _elastic pool_
 (collection of databases with shared resources). _Elastic pool_ allows
 deploying multiple databases on shared resources for better utilization for
 unpredictable load.
@@ -741,7 +741,7 @@ fully managed.
 ## IoT Hub
 
 Platform service - central messaging hub for bi-directional communication
-between IoT application and devices. Offer monitoring.
+between IoT application and devices. Also provides monitoring.
 
 Supports multiple messaging patterns: device-to-cloud telemetry, file upload
 from device, request-reply methods. Received messages can be then routed to
@@ -756,29 +756,23 @@ devices for development.
 Managed App Platform. Built on top of `IoT Hub` by adding dashboards that allow
 to connect, monitor, and manage IoT devices.
 
-Provides alerts and notifications, and allow pushing firmware updates. Also
-provides starter industry-specific templates for common scenarios, and built-in
-devices profiles.
+Provides alerts and notifications, and allows pushing firmware updates. Also
+provides industry-specific starter templates for common scenarios, and built-in
+device profiles.
 
 ## Sphere
 
 Application platform.
 
-End-to-end solution that includes hardware, OS on devices and secure message
+End-to-end solution that includes hardware, device OS and secure message
 delivery to message hub. 
 
-### Micro-controller unit (MCU)
-
-Processes the OS and signals from attached sensors.
-
-### Customized Linux OS
-
-Handles communications with security service and can run vendor's software
-
-### Security Service (AS3)
-
-Provides device authentication (certificate-based). Ensures device has not been
-tampered or compromised.
++ Micro-controller unit (MCU) - processes the OS and signals from attached
+  sensors
++ Customized Linux OS - handles communications with security service and can
+  run vendor's software
++ Security Service (AS3) - provides device authentication (certificate-based);
+  ensures device has not been tampered or compromised
 
 # Artificial Intelligence
 
@@ -816,22 +810,20 @@ or `Function App`.
 
 # Management
 
-_Subscription_ - groups together user account and resources created by them.
-Acts as a billing unit. Each _subscription_ has limits and usage quotas on
-various services - allows to separate billing and apply different access
+_Subscription_ groups together user account and resources created by it. Acts
+as a billing unit. Each _subscription_ has limits and usage quotas on various
+services - allows to separate billing and apply different access
 control in different subscriptions.  A _subscription_ has a trust relationship
 with `Active Directory`. New subscription is generally needed if there is a
 concern with exceeding limits, trust with existing subscription owners,
 resource provider (each Azure service has its own resource provider) scope, or
-if administration can be delegated using RBAC.
+if administration can be delegated using RBAC. _Account_ is used for contact
+information and billing. New _subscription_ is associated with an _account_.
 
-_Account_ is used for contact information and billing. New _subscription_ is
-associated with an _account_.
-
-_Management group_ - manage access, policy and compliance of multiple
-_subscriptions_. All _subscriptions_ inherit conditions applied to a group. All
-subscriptions within a single _management group_ must trust the same Azure AD
-tenant. _Management groups_ can be nested.
+_Management group_ is used to manage access, policy and compliance of multiple
+_subscriptions_. All subscriptions within a single _management group_ must
+trust the same Azure AD tenant. Conditions applied to a group are inherited by
+all _subscriptions_. _Management groups_ can be nested.
 
 Single directory can support 10,000 _management groups_. Maximum 6 levels of
 depth, excluding root and _subscription_ levels. _Management group_ or
@@ -854,7 +846,7 @@ are made to `Resource Manager`, which then forwards them to corresponding
 service within Azure.
 
 Receives any request related to resources from all sources, authenticates and
-authorizes the request, then send it to Azure service to take action. Provides
+authorizes the request, then sends it to Azure service to take action. Provides
 monitoring of deployed groups. Resources can be organized using tags.
 
 `Azure Resource Management template` (ARM template) - JSON file (declarative
@@ -868,7 +860,7 @@ New functionality presented through API is available in portal within 180 days.
 
 Deployment orchestration of resource templates and artifacts. Maintains
 relationship with deployed resources (immediately takes effect when changes are
-applied). Acts as a subscription templates with roles and policies already
+applied). Acts as a subscription template with roles and policies already
 defined. Supports versioning.
 
 _Artifact_ - each component in _blueprint_ definition; can have 0, 1 or more
@@ -878,22 +870,22 @@ parameters (configurations).
 + ARM templates
 + resource groups
 
-Can be used to define a set of resources that are required (f.e. certain
-resource lock must exist).
+Can be used to define a set of required resources in a _subscription_ (f.e.
+certain resource lock must exist).
 
 ## Policy
 
 Policy management service (create, assign, manage).
 
-A _policy_ is collection of rules; _initiative_ is a group of policies.
+A _policy_ is a collection of rules; _initiative_ is a group of policies.
 _Policy_ or _initiative_ is assigned to a specific scope (_management group_,
 single _subscription_ or _resource group_), and is inherited by all children
 within that scope; specific subscope or even individual resources can be
 excluded.
 
-A _policy_ can highlight already existing non-compliant resources and also
-prevent creating them. In some cases can automatically remediate non-compliant
-resources. Integrates with `Azure DevOps`.
+A _policy_ can highlight already existing resources as non-compliant and/or
+also prevent creating them. In some cases can automatically remediate
+non-compliant resources. Integrates with `Azure DevOps`.
 
 ## Azure portal
 
@@ -923,19 +915,26 @@ $ az resource list --resource-group <group_name> --out table --query "[].{name:n
 
 ## Active Directory
 
+Licenses:
++ Azure Active Directory Free
++ "Pay as you go"
++ Premium P1
++ Premium P2
+
 Features:
 + Authentication - identity verification and additional features, such as MFA,
-  self-service password reset, etc
+  self-service password reset, smart lockout, custom banned password list, etc
 + SSO
 + Application management - Application Proxy, SaaS apps, My Apps portal
 + Device management - register devices to be management by `Intune`
++ [other features](https://docs.microsoft.com/en-us/azure/active-directory/fundamentals/active-directory-whatis#which-features-work-in-azure-ad)
 
 `Azure AD Connect` can be used to link and synchronize identities between
 on-prem and Azure ADs.
 
 `Azure AD Multi-Factor Authentication` is enabled for administrators (with
 _global admin_ level of access) in Azure AD free edition. Enabling _security
-defaults_ in Azure AD tenant enforced MFA for all users via Microsoft
+defaults_ in Azure AD tenant enforces MFA for all users via Microsoft
 Authentication app only. Premium (P1 and P2) licences provide comprehensive and
 more granular configuration of AD MFA through `Conditional Access policies`.
 
@@ -947,6 +946,12 @@ rest is viewed as "not normal".
 + Risk analysis
 + Device info
 + Application being accessed
+
+### Privileged Identity Management
+
+Separate service within Azure AD.
+
+Can require MFA only for administrators.
 
 ## AD Domain Services
 
@@ -974,6 +979,9 @@ Can set up notifications to alert on new recommendations.
 Platform for collecting, analyzing, visualizing, and taking actions based on
 metrics and logs. Works with Azure and on-prem resources.
 
+_Log Analytics workspace_ is a container that includes data and configuration
+information that is reguired to collect logs and metrics.
+
 ## Service Health
 
 Personalized view of the health of Azure services, regions and resource that
@@ -999,11 +1007,11 @@ other things configures target - email, sms, push notification (`Mobile App`).
 ### Role-based Access Control
 
 RBAC is applied to a _scope_ (management group, subscription, resource group,
-resource). Role applied at a parent scope is inherited by all child scopes.
+resource). Role applied at a parent scope is inherited by all children scopes.
 Union of permissions is granted to the actor, when multiple roles are assigned.
 
 Role is applied to a single user, group or special identity types used by
-services applications - service principal and managed identity.
+serviced applications - service principal and managed identity.
 
 Built-in roles (can grand access at subscription, resource group or individual
 resource level):
@@ -1136,6 +1144,9 @@ partners. Data centers and networks are physically isolated and located in US.
 [Azure China 21Vianet](https://docs.microsoft.com/azure/china/) is operated by
 21Vianet, physically separated instance of cloud services in China.
 
+`Compliance Manager` tracks client's own compliance with various standards and
+laws.
+
 ### Microsoft Privacy Statement
 
 What personal data Microsoft collect, how it is used and for what purposes.
@@ -1166,11 +1177,19 @@ Provides in-depth information about security, privacy, policies, features, and
 practices across Microsoft cloud products. Also contains links to blogs and
 upcoming events.
 
+## SLA
+
+[SLAs](https://azure.microsoft.com/en-us/support/legal/sla/). Composite SLA for
+a set of services is calculated by multiplying SLA of each service.
+
+Examples:
++ VMs in different AZs in the same region - 99.99%
+
 # Cost management
 
 `Azure subscription` is a logical container for provisioning resources. Each
-resource created in Azure account belongs to a _subscription_. Billing is first
-aggregation at a _subscription_ level. Multiple subscriptions can be used to
+resource created in Azure account belongs to a _subscription_. _Subscription_
+is the first billing aggregation level. Multiple _subscriptions_ can be used to
 organize multiple environments, follow organizational structure, etc.
 _Subscriptions_ also have limits with particular services.
 + free trial - 12 months popular services for free, $200 for first 30 days
@@ -1219,7 +1238,5 @@ Available for customers with Enterprise Agreement, Cloud Solutions Provider,
 and pay-as-you-go subscriptions.
 
 `Cost Management + Billing` - free service to manage account and subscriptions,
-monitor and control spending, and optimize use of resources.
-
-[SLAs](https://azure.microsoft.com/en-us/support/legal/sla/). Composite SLA for
-a set of services is calculated by multiplying SLA of each service.
+monitor and control spending, and optimize use of resources. _Spending limit_
+can be set to stop incurrring costs above certain level.
