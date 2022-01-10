@@ -416,6 +416,66 @@ method definition is executed.
 
 ## Methods
 
+### Class method
+
+Class method refers to the class itself, not the instance of the class. First
+arguments is _cls_ (by convention) to refer to class methods and attributes.
+```python
+class Example:
+	__internal_counter = 0
+
+	def __init__(self, value):
+		Example.__internal_counter += 1
+
+	@classmethod
+	def get_internal(cls):
+		return f'# of objects created: {cls.__internal_counter}'
+```
+
+Class method can also be used as an alternative constructor to handle more or
+different parameters.
+```python
+class Car:
+    def __init__(self, vin):
+        print('Ordinary __init__ was called for', vin)
+        self.vin = vin
+        self.brand = ''
+
+    @classmethod
+    def including_brand(cls, vin, brand):
+        print('Class method was called')
+        _car = cls(vin)
+        _car.brand = brand
+        return _car
+
+car1 = Car('ABCD1234')
+car2 = Car.including_brand('DEF567', 'NewBrand')
+```
+
+---
+
+### Static method
+
+Static method does not require nor expect a parameter indicating class object
+or class itself. Used as a utility method, when a particular function fits the
+class context. Can not access nor change the state of object or class.
+
+```python
+class Bank_Account:
+    def __init__(self, iban):
+        print('__init__ called')
+        self.iban = iban
+
+    @staticmethod
+    def validate(iban):
+        if len(iban) == 20:
+            return True
+        else:
+            return False
+```
+
+---
+
 ### Magic methods
 
 Operators and function calls are translated to special methods that the class
@@ -424,6 +484,8 @@ methods.
 
 On binary operations (such as `+`) left operand's method is called, while right
 operand becomes the argument of the call.
+
+---
 
 ### Extended function arguments
 
@@ -493,6 +555,62 @@ is passed to `__call__`.
 A class can be decorated as well - object creation will go through decorator
 and will be extended in some way. Just like decorated functions, the original
 class is not longer available - decorator creates and returns an object.
+
+## Abstract class
+
+Acts as a blueprint for other classes - sets required methods that must be
+implemented (abstract methods). Can also contain methods with definitions,
+therefore, any class with at least one abstract method is an abstract class. It
+is impossible to instantiate an abstract class - all methods must be
+overwritten by a subclass in order to be able to instantiate it.
+
+`abc` (Abstract Base Classes) module provides helper class (`ABC`) to create an
+abstract class and `abstractmethod` decorator to mark a method as abstract.
+```python
+import abc
+
+class BluePrint(abc.ABC):
+    @abc.abstractmethod
+    def hello(self):
+        pass
+
+class GreenField(BluePrint):
+    def hello(self):
+        print('Welcome to Green Field!')
+
+
+gf = GreenField()
+gf.hello()
+```
+
+## Attribute encapsulation
+
+`property` decorator designates a method, which will be called when
+encapsulated attribute is read (getter). The name of the method is the same as
+the name of the attribute. Should be defined before methods for setting and
+deleting the value.
+
+Setter and deleter methods should be named after the attribute by convention.
+
+Properties are also inherited and can be called as if they were attributes.
+
+```python
+class Example:
+    def __init__(self):
+        self.__var = 0
+
+    @property
+    def var(self):
+        return self.__var
+
+    @var.setter
+    def var(self, value):
+		self.__var = value
+
+    @var.deleter
+    def var(self):
+		self.__var = None
+```
 
 # Useful modules
 
