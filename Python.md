@@ -14,7 +14,14 @@ print Python principles:
 	+ [argparse](#argparse)
 	+ [click](#click)
 	+ [fire](#fire)
-+ [OOP](#oop)
++ [Object Oriented Programming](#oop)
+	+ [Object](#object)
+	+ [Methods](#methods)
+	+ [Decorator](#decorator)
+	+ [Abstract class](#abstract-class)
+	+ [Attribute encapsulation](#attribute-encapsulation)
+	+ [Exceptions](#exceptions)
+
 + [References](#references)
 
 # Modules
@@ -414,6 +421,108 @@ Method Resolution Order (MRO) - when method is called, it is first searched in
 the current class, then in depth-first order from left to right. First found
 method definition is executed.
 
+## Object
+
+`id()` function return an integer (identity) that is guaranteed to be unique
+and constant throughout object's life (address of an object in memory, do not
+treat as absolute).
+
+`is` operator is used to check whether both labels, or variables, refer to the
+same object, while `==` checks value equality.
+
+Make distinct copy of a compound object(list, dictionary, custom object):
+```python
+import copy
+
+a = [1, "two, [3, 4]]
+
+# shallow copy - only 1 level deep
+b = list_a[:]
+
+# deep copy (recursive)
+c = copy.deepcopy(a)
+```
+`copy()` function from `copy` module can be used as universal shallow copying.
+
+### Serialization
+
+`pickle` module is Python implementation of data serialization (can not be used
+to exchange data with programs written in other languages - used JSON or XML).
+Not secured against erroneous or maliciously constructed data (don't
+deserealize data from untrusted source).
+
+`dump()` function expects an object to serialize and a file handle in binary
+mode. `load()` function treats file as a stack and loads objects in the same
+order the were dumped.
+```python
+import pickle
+
+a_dict = {'one': 1, 'two': 2}
+a_list = ['a', 123, [10, 100, 1000]]
+
+with open('data.pckl', 'wb') as fh:
+    pickle.dump(a_dict, fh)
+    pickle.dump(a_list, fh)
+
+with open('data.pckl', 'rb') as fh:
+    data1.load(fh)
+    data2.load(fh)
+
+print(type(data1))
+print(data1)
+print(type(data2))
+print(data2)
+```
+
+`dumps()` and `loads()` functions are used when transmitting data over network
+or to database:
+```python
+import pickle
+
+a_list = ['a', 123, [10, 100, 1000]]
+bytes = pickle.dumps(a_list)
+# 'bytes' can be passed to appropriate driver
+
+# deserialize received bytes object
+b_list = pickle.loads(bytes)
+print('A type of deserialized object:', type(b_list))
+print('Contents:', b_list)
+```
+
+Classes and functions are serialized only by their names - no attributes or
+definition is included. That means environment, where class or function is
+deserialized, must know about that class or function.
+
+---
+
+`shelve` module is built on top of `pickle` and is used for organizing
+serialized data. Each object is associated with a key, which must be of type
+string (underlying dbm requires it). Data is persisted in a file-based
+database. Shelve object acts similar to a dictionary (`len()`, `in`, `keys()`,
+`items()`, `update`, `del`). Changes are placed to a buffer and periodically
+flushed to disk; call `sync()` method to enforce flushing, `close()` also
+flushes the buffer.
+```python
+import shelve
+
+shelve_name = 'new.shlv'
+
+my_shelve = shelve.open(shelve_name, flag='c')
+my_shelve['EUR'] = {'code':'Euro', 'symbol': '€'}
+my_shelve['GBP'] = {'code':'Pounds sterling', 'symbol': '£'}
+my_shelve.close()
+
+new_shelve = shelve.open(shelve_name)
+print(new_shelve['USD'])
+new_shelve.close()
+```
+
+`shelve.open()` modes (_flag_):
++ r - open existing shelve, read only
++ w - open existing shelve, read and write
++ c - (default) read and write, create if didn't exist
++ n - always create new, read and write
+
 ## Methods
 
 ### Class method
@@ -610,6 +719,66 @@ class Example:
     @var.deleter
     def var(self):
 		self.__var = None
+```
+
+## Exceptions
+
+`BaseException` - most general exception class. Custom exception class must be
+derived from the general or any derived exception class.
+
+Except clause may specify a variable after exception name, which is bound to
+exception instance. Arguments used to create an object are store in `args`
+attribute. Different exceptions may have different other attributes.
+```python
+try:
+	x = 1 / 0
+except BaseException as e:
+	print(e.args)
+```
+
+Exception chaining occurs when another error was raised while handling the
+original exception. Latter exception instance has 2 reserved attributes to hold
+reference to the original exception instance:
++ `__context__` - implicit
+	```python
+	l = []
+	try:
+	    print(l[0])
+	except Exception as e:
+	    try:
+	        print(1 / 0)
+	    except Exception as f:
+	        print(f.__context__ is e)
+	```
++ `__cause__` - explicit
+	```python
+	class UnifiedException(Exception):
+	    pass
+
+	def print_3_items(l):
+	    try:
+		    print(l[0])
+		    print(l[1])
+		    print(l[2])
+		except IndexError as e:
+			rause UnifiedException("big error") from e
+
+	try:
+	    print_3_items([1, 2])
+	except UnifiedException as e:
+		print(f"General exception {e} caused by {e.__cause__}")
+	```
+
+Each exception object also has a `__traceback__` attribute. `print_tb` and
+`format_tb` methods from `traceback` module can be used to print and return
+traceback item list respectively.
+```python
+import traceback
+
+try:
+    print(1 / 0)
+except Exception as e:
+	traceback.print_tb(e.__traceback__)
 ```
 
 # Useful modules
