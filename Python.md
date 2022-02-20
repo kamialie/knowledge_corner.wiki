@@ -21,6 +21,7 @@ print Python principles:
 	+ [Abstract class](#abstract-class)
 	+ [Attribute encapsulation](#attribute-encapsulation)
 	+ [Exceptions](#exceptions)
+	+ [Metaclass](#metaclass)
 
 + [References](#references)
 
@@ -421,6 +422,15 @@ Method Resolution Order (MRO) - when method is called, it is first searched in
 the current class, then in depth-first order from left to right. First found
 method definition is executed.
 
+Special attributes:
++ `__name__` (classes) - name of class
++ `__class__` (classes and instances) - info about the class to which class
+  instance belongs (also can be obtained with `type()` function
++ `__bases__` (classes) - tuple that contains info about the base classes of a
+  class
++ `__dict__` (classes are instances) - dictionary (or other type of mapping
+  object) with object's attributes
+
 ## Object
 
 `id()` function return an integer (identity) that is guaranteed to be unique
@@ -695,11 +705,12 @@ gf.hello()
 ## Attribute encapsulation
 
 `property` decorator designates a method, which will be called when
-encapsulated attribute is read (getter). The name of the method is the same as
-the name of the attribute. Should be defined before methods for setting and
+encapsulated attribute is read (_getter_). The name of the method is the same
+as the name of the attribute. Should be defined before methods for setting and
 deleting the value.
 
-Setter and deleter methods should be named after the attribute by convention.
+_Setter_ and _deleter_ methods should be named after the attribute by
+convention.
 
 Properties are also inherited and can be called as if they were attributes.
 
@@ -780,6 +791,49 @@ try:
 except Exception as e:
 	traceback.print_tb(e.__traceback__)
 ```
+
+## Metaclass
+
+A class whose instances are classes themselves. Redirects class instantiation
+to a dedicated logic; applied when class definition is read, way before class
+instantiation.
+
+Use cases:
++ logging
++ registering classes at creation time
++ interface checking
++ automatically adding new methods or variables
+
+Classes are instances of `type` special class - default metaclass. Subclasses
+of `type` class are also metaclasses.
+
+`type()` function with 3 arguments creates a new class:
+1. name of the class (`__name__`)
+2. tuple of the base classes from which new class is inherited (`__bases_`)
+3. dictionary with method definitions and variables for the class body
+   (`__dict__`)
+
+`type()` function is called after `class` instruction is identified and the
+class body is read. `type` is responsible for calling `__call__` method upon
+class instance creation, which calls `__new__()` (creates the class instance in
+computer memory) and `__init__()` (object initialization). Metaclasses usually
+implement both methods.
+
+Metaclass is derived from `type` and calls `__new__()` method of the parent
+class, therefore, adding custom logic to class instantiation.
+```python
+class new_meta(type):
+	def __new__(mcs, name, bases, dictionary):
+		obj = super().__new__(mcs, name, bases, dictionary)
+		obj.custom_attribute = "added by metaclass"
+		return obj
+
+class new_class(metaclass=new_meta):
+	pass
+```
+
+Metaclass can be used to make sure all classes are equipped with certain
+methods or attributes, thus, supplement to those, that don't have them.
 
 # Useful modules
 
