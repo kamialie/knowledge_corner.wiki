@@ -1,8 +1,3 @@
-print Python principles:
-```python
-> import this
-```
-
 # Contents
 
 + [Text](#text)
@@ -22,7 +17,7 @@ print Python principles:
 	+ [Attribute encapsulation](#attribute-encapsulation)
 	+ [Exceptions](#exceptions)
 	+ [Metaclass](#metaclass)
-
++ [Standardization](#standardization)
 + [References](#references)
 
 # Modules
@@ -835,6 +830,48 @@ class new_class(metaclass=new_meta):
 Metaclass can be used to make sure all classes are equipped with certain
 methods or attributes, thus, supplement to those, that don't have them.
 
+# Standardization
+
+[Python Enhancement Proposals](https://www.python.org/dev/peps/) types:
++ Standard Track - new language features and implementations
++ Informational - design issues, guidelines and information
++ Process - processes around Python (change proposal, recommendation...)
+
+Popular PEPs:
++ PEP 1 (PEP purpose and guidelines)
++ PEP 8 (Style Guide for Python Code)
+	+ [pycodestyle](https://github.com/PyCQA/pycodestyle) - Python style guide
+	  checker (PEP8).
+	+ [naming conventions](https://www.python.org/dev/peps/pep-0008/#prescriptive-naming-conventions)
+	+ [programming recommendations](https://www.python.org/dev/peps/pep-0008/#programming-recommendations)
++ PEP 20 (The Zen of Python)
+	```python
+	import this
+	```
++ PEP 257 (Docstring conventions)
+	+ docstring is a first statement in a module, function, class or
+	  method definition (becomes `__doc__` attribute, also accessible by
+	  `help()` function)
++ PEP 483, 484 - type hinting (is not used at runtime, but can be used with type
+  checking or linting tools).
+
+Python documentation generator:
++ [Sphynx](https://www.sphinx-doc.org/en/master/usage/extensions/example_google.html)
++ [pdoc](https://pdoc.dev/)
+
+Popular linters:
++ Flake8
++ Pylint
++ Pyflakes
++ Pychecker
++ Mypy
++ Pycodestyle
+
+Popular fixers:
++ Black
++ YAPF
++ autopep8
+
 # Useful modules
 
 + random
@@ -843,3 +880,4 @@ methods or attributes, thus, supplement to those, that don't have them.
 # References
 
 + Python for DevOps
++ Python institute
