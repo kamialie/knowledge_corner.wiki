@@ -4,6 +4,8 @@
 + [git book](https://git-scm.com/book/en/v2)
 + [git tutorial](https://git-scm.com/docs/gittutorial)
 
++ [How to write a Git commit message](https://cbea.ms/git-commit/)
+
 # Contents
 
 + [Get started](#git-get-started)
@@ -231,6 +233,8 @@ particularly useful with graph option
 
 `git show <identifier>` - show `git log -p` output on specified commit
 through identifier
+
+`git shortlog` - group commits by user
 
 ----------
 
