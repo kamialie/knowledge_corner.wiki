@@ -53,8 +53,8 @@ Provide parameters at run-time.
 Parameters:
   BucketName:
     Type: String
-	Default: default-value
-	Description: bucket to create
+    Default: default-value
+    Description: bucket to create
 ```
 
 ## Resources
@@ -65,11 +65,10 @@ Parameters:
 Outputs:
   WebsiteURL:
     Value:
-	  !GetAttr [
-	  "WebsiteBucket",
-	  "WebsiteURL"]
-	Description:
-	  URL of website
+      !GetAttr [
+        "WebsiteBucket",
+        "WebsiteURL"]
+    Description: URL of website
 ```
 
 # CLI
