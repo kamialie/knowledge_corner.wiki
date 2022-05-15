@@ -11,7 +11,7 @@
 # General
 
 Vagrant VM is called a box. Vagrant downloads images to the local cache (home
-directory `.vagrant.d`), which is specific to provider (f.e. virtualbox) and
+directory `.vagrant.d`), which is specific to provider (f.e. VirtualBox) and
 also includes it's own `Vagrantfile`. Custom `Vagrantfile` is used to overwrite
 default settings.
 
@@ -36,8 +36,8 @@ config.vm.network "forwarded_port", guest: 80, host: 8080, host_ip: "127.0.0.1"
 
 ### Private network
 
-To get dynamic IP for Vagrant box add `type: "dhcp" argument, instead of static
-one, defined in default config:
+To get dynamic IP for Vagrant box add `type: "dhcp"` argument, instead of static
+one, defined in default configuration:
 ```ruby
 config.vm.network "private_network", type: "dhcp"
 ```
@@ -46,11 +46,11 @@ config.vm.network "private_network", type: "dhcp"
 
 # Providers
 
-Enablie hypervisor to be used with Vagrant. VirtualBox and Hyper-V are built-in
+Enable hypervisor to be used with Vagrant. VirtualBox and Hyper-V are built-in
 providers. Vagrant also has support for building Docker containers.
 
 When starting a box with `up` command, specify different provider other than
-virtualbox  with `--provider` parameter.
+VirtualBox  with `--provider` parameter.
 
 # Provisioners
 
@@ -63,7 +63,7 @@ provisioners. This can also be configured inside `Vagrantfile` with `run:
 # Multibox
 
 Define new object (box) in Vagrantfile with `config.vm.define` block. All
-statements are the same inside, f.e. provisiners, provider, etc. 
+statements are the same inside, f.e. provisioners, provider, etc. 
 
 # Packaging
 
@@ -99,11 +99,11 @@ $ vagrant up
 
 # CLI
 
-All commands regarding interraction with Vagrant box can be run locally (in
+All commands regarding interaction with Vagrant box can be run locally (in
 Vagrant environment) or globally, by providing box ID as the last argument.
 Acquire ID by running `global status` command.
 
-Initialize current directory as Vagrant environement; creates `Vagrantfile` and
+Initialize current directory as Vagrant environment; creates `Vagrantfile` and
 set the image name (from Vagrant Cloud):
 ```shell
 $ vagrant init ORGANIZATION/IMAGE_NAME
@@ -161,8 +161,9 @@ $ vagrant snapshot list
 $ vagrant snapshot restore NAME --no-provision
 ```
 
-Suspend vm and resume (similar as sleep mode for laptop) that is RAM contents
-are saved to disk and vm is ready to start from the same state.
+Suspend VM and resume (similar as sleep mode for laptop) that is RAM contents
+are saved to disk and VM is ready to start from the same state.
 ```shell
 $ vagrant suspend
 $ vagrant resume
+```
