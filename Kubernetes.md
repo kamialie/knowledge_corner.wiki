@@ -1,9 +1,21 @@
 # Contents
 
-+ [Installation](#installation)
-+ [General](#general)
-	+ [Architecture](#architecture)
-	+ [Namespace](#namespace)
++ [Architecture](#architecture)
++ [Installation and configuration](#installation-and-configuration)
+	+ [kubeadm](#kubeadm)
+	+ [Pod networking](#pod-networking)
++ [Maintenance](#maintenance)
+	+ [Node](#node)
+	+ [Upgrading cluster](#upgrading-cluster)
++ [API](#api)
+	+ [Request](#request)
+	+ [Curl](#curl)
++ [Manifest](#manifest)
++ [Pod](#pod)
+	+ [Static Pod](#static-pod)
+	+ [Resources](#resources)
+	+ [Probes](#probes)
+	+ [Lifecycle](#lifecycle)
 + [Controllers](#controllers)
 	+ [ReplicaSet](#replicaset)
 	+ [Deployment](#deployment)
@@ -11,30 +23,28 @@
 	+ [DaemonSet](#daemonset)
 	+ [Job](#job)
 	+ [CronJob](#cronjob)
++ [Autoscaling](#autoscaling)
++ [Observability](#observability)
+	+ [Namespace](#namespace)
+	+ [Label](#label)
+	+ [Annotation](#annotation)
++ [Monitoring](#monitoring)
++ [Network](#network)
+	+ [Service](#service)
+	+ [Endpoint](#endpoint)
 + [Storage](#storage)
 	+ [ConfigMap](#configmap)
 	+ [Secret](#secret)
 	+ [PersistentVolume](#persistentvolume)
-+ [Networking](#networking)
-	+ [Service](#service)
-+ [Monitoring and Logging](#monitoring-and-loggin)
-	+ [Probes](#probes)
 + [Security](#security)
-+ [CLI](#cli)
-+ [Certification](#certification)
-+ [Links](#links)
-
-# Installation
-
-For minicube:
-```shell
-$ brew install minikube
-$ minikube start
-$ minikube addons enable ingress
-$ minikube status
-```
-
-# General
+	+ [Certificate authority](#certificate-authority)
+	+ [Authentication and authorization](#authentication-and-authorization)
+	+ [Service account](#service-account)
+	+ [RBAC](#rbac)
++ [kubectl](#kubectl)
+	+ [kube config](#kube-config)
+	+ [Useful notes](#useful-notes)
++ [References](#references)
 
 Registration (new nodes can easily register with a master node and accept a
 workload) and service discovery (automatic detection of new services via DNS or
@@ -45,154 +55,678 @@ space is all the code that resides above the kernel, and includes the
 applications and their dependencies. Abstraction is at the level of the
 application and its dependencies.
 
-Containerization helps with dependacy isolation and integration problem
+Containerization helps with dependency isolation and integration problem
 troubleshooting.
 
-Core technologies that enhanced contanerization:
-+ process - each process has its own virtual memory address space seperate from
+Core technologies that enhanced containerization:
++ process - each process has its own virtual memory address space separate from
 others
 + Linux namespaces - used to control what application can see (process ID
 numbers, directory trees, IP addresses, etc)
 + cgroups - controls what resources an application can use (CPU time, memory, IO
 bandwidth, etc)
-+ union file system - incapsulating application with its dependacies
++ union file system - encapsulating application with its dependencies
 
 Everything in Kubernetes is represented by an object with state and attributes
 that user can change. Each object has two elements: object spec (desired state)
 and object state (current state). All Kubernetes objects are identified by a
 unique name(set by user) and a unique identifier(set by Kubernetes).
 
-Self-install options:
-+ [kubeadm](https://kubernetes.io/blog/2016/09/how-we-made-kubernetes-easy-to-install/)
-+ [kops](https://github.com/kubernetes/kops)
+# Architecture
 
-[how to](https://cloudacademy.com/blog/kubernetes-operations-with-kops/)
-
----
-
-## Architecture
-
-[Networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
-
-[Kuberneter networking model](https://sookocheff.com/post/kubernetes/understanding-kubernetes-networking-model/)
++ [Networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
++ [Kubernetes networking model](https://sookocheff.com/post/kubernetes/understanding-kubernetes-networking-model/)
 
 Cluster Add-on pods provide special services to the cluster, f.e. DNS, Ingress
-(HTTP load balancer), dashboard.
+(HTTP load balancer), dashboard. Popular option for logging - Fluentd, metrics
+- Prometheus.
 
-### Master node
+Control plane (master) components:
++ [kube-APIserver](#api-server) 
++ [kube-scheduler](#scheduler)
++ [kube-controller-manager](#controller-manager)
++ [etcd](#etcd)
++ [kube-cloud-manager](#cloud-manager)
 
-Control plane components:
-+ kube-APIserver - accepts commands to view or change the state of cluster (user
-interracts with it via `kubectl` command); also authenticates commands and
-manages admission control
-+ kube-scheduler - schedules pods into nodes; discovers policies, hardware and
-software to assign pod to a node by simply writing it in pod object.
-+ kube-controller-manager - continuously monitors cluster's state through
-kube-APIserver and applies changes if they are needed; has multiple roles all
-in one binary:
-	+ node controller - worker states
-	+ replication controller - maintaining correct number of Pods
-	+ end-point controller - joins services and pods together
-	+ service account and token controller - access management
-+ [etcd](https://etcd.io/) - cluster's database (distributed key-value store);
-stores cluster's state, configuration and dynamic data
-+ kube-cloud-manager (in gcloud at least) - manages controllers that interact
-with underlying cloud providers
+Worker components (also present on control plane node):
++ [container runtime](#container-runtime)
++ [kubelet](#kubelet)
++ [kube-proxy](#proxy)
 
-### Worker node
+### API server
 
-+ container runtime (which actually handles container lifecycle) - kubernetes
-supports Docker(which uses [containerd](https://containerd.io/)),
-[CRI-O](https://cri-o.io/), [frakti](https://github.com/kubernetes/frakti#frakti)
-and can use any other that is CRI (Container Runtime Interface) compliant
-+ kubelet (runs on nodes) - kubernetes agent that kube-APIserver talks to;
-responsible for pod life cycle; reports on pod and node states
-	+ executes containers via container runtime
-	+ mounts and runs pod volumes and secrets
-	+ executes healthchecks for pod/node
-+ kube-proxy (runs on nodes) - provides network connectivity among pods in a
-cluster; maintains all networking rules; also works as a local load-balancer,
-forwards TCP, UDP traffic, and so on; most popular implementation is through ip
-tables; implements services
-
-kube-proxy has 3 modes:
-+ user mode
-+ iptables mode
-+ ipvs mode (alpha)
+Exposes RESTFUL operations and accepts commands to view or change the state of
+a cluster (user interacts with it via `kubectl`). Handles all calls, both
+internal and external. All actions are validated and authenticated. Manages
+cluster state stored in etcd database being the only component that has
+connection to it.
 
 ---
 
-## Namespace
+### Scheduler
 
-Namespaces can abstract single physical layer into multiple clusters. They
-provide scope for naming resources like pods, controllers and deployments. User
-can create namespaces, while k8s has 3 default ones:
-+ default - for objects with no namespace defined
-+ kube-system - for objects created by Kubernetes itsef (ConfigMap, Secrets,
-Controllers, Deployments); by default these items are excluded, when using
-kubectl command (can be viewed explicitly)
-+ kube-public - for objects publicly readable for all users
+Watches API server for unscheduled Pods and schedules them on nodes. Uses an
+algorithm to determine where a Pod can be scheduled: first current quota
+restrictions are checked, then taints, tolerations, labels, etc. Scheduling is
+done by simply adding the node in Pod's data.
 
-Can be applied for a resource in command line or manifest file, while first
-option is preferred for manifest file to be more flexible.
+---
 
-Some related commands:
-+ create namespace
+### Controller manager
 
+Continuously monitors cluster's state through API server. If state does not
+match, contacts necessary controller to match the desired state. Multiple roles
+are included in a single binary:
++ node controller - worker state
++ replication controller - maintaining correct number of Pods
++ end-point controller - joins services and pods together
++ service account and token controller - access management
+
+---
+
+### ETCD
+
+Cluster's [database](https://etcd.io/) (distributed b+tree key-value store) for
+storing cluster, network states and other persistent info. Instead of updating
+existing data, new data is always appended to the end; previous copies are
+marked for removal.
+
+The `etcdctl` command allows for __snapshot save__ and __snapshot restore__.
+
+---
+
+### Cloud manager
+
+Manages controllers that interact with external cloud providers.
+
+[Documentation](https://kubernetes.io/docs/tasks/administer-cluster/running-cloud-controller/).
+
+---
+
+### Container runtime
+
+Container runtime, which handles container's lifecycle. Kubernetes supports
+the following and can use any other that is CRI (Container Runtime Interface)
+compliant:
++ docker
++ [containerd](https://containerd.io/)
++ [CRI-O](https://cri-o.io/)s
++ [frakti](https://github.com/kubernetes/frakti#frakti)
+
+Each node can run different container runtime.
+
+---
+
+### Kubelet
+
+Kubernetes agent on each node that interacts with API server. Responsible for
+Pod's lifecycle.
++ receives `PodSpec` (Pod specification)
++ passes requests to local container runtime
++ mounts volumes to Pods
++ ensures access to storage, Secrets and ConfigMaps 
++ executes health checks for Pod/node
+
+kubelet process is managed by systemd when building cluster with kubeadm. Once
+running it will start every Pod found in `/etc/kubernetes/manifests`. 
+
+---
+
+### Proxy
+
+Provides network connectivity to Pods and maintains all networking rules using
+`iptables` entries. Works as a local load-balancer, forwards TCP and UDP
+traffic, implements services.
+
+`kube-proxy` has 3 modes:
++ user mode
++ `iptables` mode
++ `ipvs` mode (alpha)
+
+---
+
+# Installation and configuration
+
+Recommended minimum hardware requirements:
+| Node	| CPU	| RAM (GB)	| Disk (GB)	|
+|:-----:|:-----:|:---------:|:---------:|
+| master	| 2	| 2	| 8	|
+| worker	| 1	| 1	| 8	|
+
+Cluster network ports:
+| Component	| Default port	| Used by	|
+|:----------|:-------------:|-----------|
+| API server	| 6443			| all	|
+| etcd		| 2379-2380		| API/etcd	|
+| scheduler	| 10251			| self
+| controller manager | 10252	| self	|
+| kubelet (both on Control Plane node and worker node)	| 10250	| control plane	|
+| NodePort (worker node)	| 30000-32767	| all	|
+
+Self-install options:
++ [kubeadm](https://kubernetes.io/blog/2016/09/how-we-made-kubernetes-easy-to-install/)
++ [kubespray](https://github.com/kubernetes-sigs/kubespray) - advance Ansible
+  playbook for setting up cluster on various OSs and using different network
+  providers
++ [kops](https://github.com/kubernetes/kops) (Kubernetes operations) - CLI tool
+  for creating a cluster in Cloud (AWS officially supported, GKE, Azure, etc on
+  the way); also provisions necessary cloud infrastructure;
+  [how to](https://cloudacademy.com/blog/kubernetes-operations-with-kops/)
++ [kind](https://kind.sigs.k8s.io/) - running Kubernetes locally on Docker
+  containers
++ [Kubernetes in Docker Desktop for
+  Mac](https://medium.com/backbase/kubernetes-in-local-the-easy-way-f8ef2b98be68)
+
+
+## Bootstrapping with kubeadm
+
+`kubeadm init` performs the following actions in the order by default (highly
+customizable):
+1. Pre-flight checks (permissions on the system, hardware requirements, etc)
+2. Create [certificate authority](#certificate-authority)
+3. Generate [kubeconfig](#kubeconfig) files
+4. Generate [static Pod manifests](#static-pod-manifests) (for Control Plane
+   components)
+5. Wait for Control Plane Pods to start
+6. Taint Control Plane node
+7. Generate bootstrap token
 	```shell
-	$ kubectl create namespace [NAME]
+	# List join token
+	$ kubeadm token list
+	# Regenerate join token
+	$ kubeadm token create
 	```
-+ deploy object in a specific namespace, append `-n [NAMESPACE_NAME]`
+8. Start add-on Pods (DNS, kube-proxy, etc)
 
-# Controllers
+## Pod networking
+
+Container-to-container networking is implemented by Pod concept,
+External-to-Pod is implemented by services, while Pod-to-Pod is expected to be 
+implemented outside Kubernetes by networking configuration.
+
++ [Cluster networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
++ [Illustrated guide to Kubernetes networking](https://speakerdeck.com/thockin/illustrated-guide-to-kubernetes-networking)
++ [CNI Github](https://github.com/containernetworking/cni)
+
+Overlay networking (also software defined networking) provides layer 3 single
+network that all Pods can use for intercommunication. Popular network add-ons:
++ [Flannel](https://github.com/flannel-io/flannel) - L3 virtual network between
+  nodes of a cluster
++ [Calico](https://www.tigera.io/project-calico/) - flat L3 network without IP
+  encapsulation; policy based traffic management; `calicoctl`; Felix (interface
+  monitoring and management, route programming, ACL configuration and state
+  reporting) and BIRD (dynamic IP routing) daemons - routing state is read by
+  Felix and distributed to all nodes allowing a client to connect to any node
+  and get connected to a workload even if it is on a different node
++ [Weave Net](https://www.weave.works/oss/net/) multi-host network typically
+  used as an add-on in CNI-enabled cluster.
++ [Kube-Router](https://www.kube-router.io/)
+
+# Maintenance
+
+## Node
+
+Node is an API object outside a cluster representing an virtual/physical
+instance. All nodes reside in `kube-node-lease` namespace.
+
+Scheduling Pods on the node on/off with `kubectl cordon/uncordon`.
+
+```shell
+# Remove node from cluster
+# 1. remove object from API server
+$ kubectl delete node <node_name> 
+# 2. remove cluster specific info
+$ kubeadm reset
+# 3. may also need to remove iptable entries
+
+# View CPU, memory and other resource usage, limits, etc
+$ kubectl describe node <node_name>
+```
+
+## Upgrading cluster
+
+`kubeadm upgrade`
++ __plan__ - check installed version against newest in the repository, and
+  verify that upgrade is possible
++ __apply__ - upgrade first cp node to the specified version
++ __diff__ - (similar to __apply --dry-run__) show difference applied during an
+  upgrade
++ __node__ - allows updating `kubelet` of worker node or control planes of
+ other cp node; accesses __phase__ command to step through the process
+
+Control plane node should be upgraded first. Steps are similar for control
+plane and worker nodes.
+
+Control plane: check available and current versions. Then upgrade `kubeadm` and
+verify. Drain the pods (ignoring daemonsets). Verify upgrade plan and apply it.
+`kubctl get nodes` would still show old version at this point. Upgrade
+`kubelet`, `kubectl` and restart the daemon. Now `..get nodes` should be
+updated. Allow pods to be scheduled on the node.
+
+Worker: same process as on control plane, except `kubeadm upgrade` command
+difference, and `kubectl` commands being executed on control plane.
+
++ view available versions
+	```shell
+	$ sudo apt update
+	$ sudo apt-cache madison kubeadm
+	# view current version
+	$ sudo apt list --installed | grep -i kube
+	```
++ upgrade `kubeadm` on the given node
+	```shell
+	$ sudo apt-mark unhold kubeadm
+	$ sudo apt-get install kubeadm=<version>
+	$ sudo apt-mark hold kubeadm
+	$ sudo kubeadm version
+	```
++ drain pods (from control plane for both)
+	```shell
+	$ kubectl drain <node_name> --ignore-daemonsets
+	```
++ view and apply node update
+	```shell
+	# control plane
+	$ sudo kubeadm upgrade plan
+	$ sudo kubeadm upgrade apply <version>
+	# worker (on the node)
+	$ sudo kubeadm upgrade node
+	```
++ upgrade `kubelet` and `kubectl`
+	```shell
+	$ sudo apt-mark unhold kubelet kubectl
+	$ sudo apt-get install kubelet=<version> kubectl=<version>
+	$ sudo apt-mark hold kubelet kubectl
+
+	# restart daemon
+	$ sudo systemctl daemon-reload
+	$ sudo systemctl restart kubelet
+	```
++ allow pods to be deployed on the node
+	```shell
+	$ kubectl uncordon <node_name>
+	```
+
+# API
+
+[Home page](https://kubernetes.io/docs/reference/kubernetes-api/)
+
+Object organization:
++ Kind - Pod, Service, Deployment, etc (available object types)
++ Group - core, apps, storage, etc (grouped by similar functionality)
++ Version - v1, beta, alpha
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx-pod
+spec:
+  containers:
+  - name: nginx
+    image: nginx
+```
+
+Core (Legacy) group includes fundamental objects such as _Pod_, _Node_,
+_Namespace_, _PersistentVolume_, etc. Other objects are grouped under named API
+groups such as __apps__ (_Deployment_), __storage.k8s.io__ (_StorageClass_),
+_rbac.authorization.k8s.io_ (_Role_) and so on
+
+Versioning follows `Alpha->Beta->Stable` lifecycle:
++ Alpha (`v1alpha1`) - disabled by default
++ Beta (`b1beta1`) -  enabled by default, more stable, considered safe and tested,
+  forward changes are backward compatible
++ Stable (`v1`) - backwards compatible, production ready
+
+## Request
+
+API requests are RESTful (GET, POST, PUT, DELETE, PATCH)
+
+Special API requests:
++ LOG - retrieve container logs
++ EXEC - exec command in a container
++ WATCH - get change notifications on a resource
+
+API resource location:
++ Core API:
+	+ `http://apiserver:port/api/$VERSION/$RESOURCE_TYPE`
+	+ `http://apiserver:port/api/$VERSION/namespaces/$NAMESPACE/$RESOURCE_TYPE/$RESOURCE_NAME (in namespace)`
++ API groups
+	+ `http://apiserver:port/apis/$GROUP_NAME/$VERSION/$RESOURCE_TYPE`
+	+ `http://apiserver:port/apis/$GROUP_NAME/$VERSION/namespace/$NAMESPACE/$RESOURCE_TYPE/$RESOURCE_NAME`
+
+Response codes:
++ `2xx` (success) - f.e. 201 (created), 202 (request accepted and performed
+  async)
++ `4xx` (client side errors) - f.e. 401 (unauthorized, not authenticated),
+  403 (access denied), 404 - not found
++ `5xx` (server side errors) - 500 (internal error)
+
+## Curl
+
+Get certificates for easy request writing:
+```shell
+$ export client=$(grep client-cert $HOME/.kube/config | cut -d" " -f6)
+$ export key=$(grep client-key-data $HOME/.kube/config | cut -d" " -f6)
+$ export auth=$(grep certificate-authority-data $HOME/.kube/config | cut -d" " -f6)
+
+$ echo $client | base64 -d - > ./client.pem
+$ echo $key | base64 -d - > ./client-key.pem
+$ echo $auth | base64 -d - > ./ca.pem
+```
+
+Make requests using keys and certificates from previous step:
+```shell
+$ curl --cert client.pem --key client-key.pem \  
+	--cacert ca.pem \   
+	https://k8sServer:6443/api/v1/pods 
+```
+
+Another way to make authenticated request is to start a proxy session in the
+background:
+```shell
+# once done run fg and ctrl+C
+$ kubectl proxy &
+# or whatever is outputed by proxy command
+$ curl localhost:8001/<request>
+```
+
+# Manifest
+
+Minimal _Deployment_ manifest explained:
+```yaml
+# API version
+# if API changes, API objects follow and may introduce breaking changes
+apiVersion: apps/v1
+
+# object type
+kind: Deployment
+
+metadata:
+  # required, must be unique to the namespace
+  name: foo-deployment
+  # specification details of an object
+  spec:
+  # number of pods
+  replicas: 1
+  # a way for a deployment to identify which pods are members of it
+  selector:
+    matchLabels:
+      app: foo
+  # pod specifications
+  template:
+    metadata:
+    # assigned to each pod
+    # must match the selector
+      labels:
+        app: foo
+    # container specifications
+    spec:
+      containers:
+      - image: nginx
+        name: foo
+```
+
+Generate with `--dry-run` parameter:
+```shell
+$ kubectl create deployment hello-world \
+            --image=nginx \
+            --dry-run=client \
+            -o yaml > deployment.yaml
+```
+
++ Root `metadata` should have at least a name.
++ `generation` represents a number of changes made to the object.
++ `resourceVersion` value is tied to etcd to hepl with concurrency of objects.
+  Any changes in database will change this number.
++ `uid` - unique id of the object throughout its lifetime.
+
+# Pod
 
 [Pod](https://kubernetes.io/docs/concepts/workloads/pods/) is the smallest
 deployable object (not container). Pod embodies the environment where container
 lives, which can hold one or more containers. If there are several containers in
-a pod, they share all resources like networking and storage. Kubernetes assigns
-unique IP address to a pod, which is shared among containers (containers in a
-pod can also communicate through localhost).
+a Pod, they share all resources like networking (unique IP is assigned to a
+Pod), access to storage and namespace (Linux). Containers in a Pod start in parallel
+(no way to determine which container becomes available first, but
+__InitContainers__ can set the start up order). Loopback interface, writing to
+files in a common filesystem or inter-process communication (IPC) can be used
+by containers within a Pod for communication.
+
+Secondary container may be used for logging, responding to requests, etc.
+Popular terms are __sidecar__, __adapter__, __ambassador__.
 
 Pod states:
-+ `Pending` - image is retrived, but container hasn't started yet
++ `Pending` - image is retrieved, but container hasn't started yet
 + `Running` - pod is scheduled on a node, all containers are created, at
-least one is running
+  least one is running
 + `Succeded` - containers terminated successfully and won't be restarting
 + `Failed` - all container have terminated with at least one with failed
-status
-+ `Unknown` - most likely comminucatin error between master and kubelet
-+ `CrashLoopBackOff` - one of containers unexpectdly exited after it was
-restarted at least once (most likely pod isn't configured correctly); k8s
-repeatedly makes new attempts
+  status
++ `Unknown` - most likely communication error between master and kubelet
++ `CrashLoopBackOff` - one of containers unexpectedly exited after it was
+  restarted at least once (most likely pod isn't configured correctly); k8s
+  repeatedly makes new attempts
+
+### Pause container
+
+_Pause container_ is used to get an IP address, prior to other containers,
+which is then used in a shared network namespace. This container is not seen
+within Kubernetes, but can be discovered by container engine tools.
+Container(s) will have `eth0@tunl0` interface. IP persists through the life of
+a Pod.
+
+---
+
+### Init container
+
+__InitContainer__ runs (must successfully complete) before main application container. 
+ Multiple __init containers__ can be specified, in which case they run sequentially (in Pod spec
+order). Primary reasons are setting up environment, separating duties
+(different storage and security settings) and environment verification (block
+main application start up if environment is not properly set up).
+```yaml
+spec:
+  containers:
+  - name: main-app
+    image: databaseD
+  initContainers:
+  - name: wait-database
+    image: busybox
+    command: ['sh', '-c', 'until ls /db/dir ; do sleep 5; done; ']
+```
+
+## Static Pod
+
+Static _Pod_ is managed by kubelet (not API server) on _Nodes_. _Pod's_
+manifest is placed on a specific location on a node, `staticPodPath`, that
+kubelet is continuously watching. Default is `/etc/kubernetes/manifests`.
+Kubelet's configuration - `/var/lib/kubelet/config.yaml`.
+
+Kubelet creates a _mirror_ Pod, so that it is visible to API server commands.
+However, deleting those Pods through API server will not affect those, and
+_mirror_ Pod will be shown again.
+
+Control Plane core component manifests - etcd, API server, controller manager,
+scheduler are static _Pods_.
+
+## Resources
+
+Kubernetes does not have a direct manipulation on a container level, but
+resources can be managed through __resources__ section in __PodSpec__, where CPU
+and memory resources that a container can consume can be specified.
+__ResourceQuota__ object can set hard and soft limits (and of more types of
+resources) in a namespace, thus, on multiple objects.
+
+Example:
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    deployment.kubernetes.io/revision: "1"
+  labels:
+    app: hog
+  name: hog
+  namespace: default
+spec:
+  progressDeadlineSeconds: 600
+  replicas: 1
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app: hog
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      creationTimestamp: null
+      labels:
+        app: hog
+    spec:
+      containers:
+      - image: vish/stress
+        imagePullPolicy: Always
+        name: stress
+        resources:
+          limits:
+            cpu: "1"
+            memory: "2Gi"
+          requests:
+            cpu: "0.5"
+            memory: "500Mi"
+        args:
+        - -cpus
+        - "2"
+        - -mem-total
+        - "950Mi"
+        - -mem-alloc-size
+        - "100Mi"
+        - -mem-alloc-sleep
+        - "1s"
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+      dnsPolicy: ClusterFirst
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+```
+
+## Probes
+
+Probes let you run custom health checks on container(s) in a _Pod_.
++ `livenessProbe` is a continuous check to see if a container is running.
+  Restart policy is applied on failure event.
++ `readinessProbe` is diagnostic check to see if a container is ready to
+  receive requests. On failure event _Pod's_ IP address is removed from all
+  service endpoints by the endpoint controller (restart policy is not applied).
+  Usually used to protect applications that temporary can't serve requests.
++ `startupProbe` - one time check during startup process , ensuring containers
+  are in a `Ready` state. All other probes are disabled until `startupProbe`
+  succeeds. On failure event restart policy is applied. Usually used for
+  applications requiring long startup times.
+
+Probes can be defined using 3 types of handlers: command, HTTP, and TCP.
++ command's exit code of zero is considered healthy:
+	```yaml
+	exec:
+	  command:
+	  - cat
+	  - /tmp/ready
+	```
++ HTTP GET request return code `=> 200 and < 400`:
+	```yaml
+	[...]
+	httpGet:
+	  path: /healthz
+	  port: 8080
+	```
++ successful attempt establishing TCP connection:
+	```yaml
+	[...]
+	tcpSocket:
+	  port: 8080
+	```
+
+Settings:
+| Name	| Default	| Description	|
+|:-----:|:---------:|---------------|
+| `initialDelaySeconds`	| 0s	| number of seconds after a container has started before running probes	|
+| `probeInterval`		| 10s	| how frequently to run probes	|
+| `timteoutSeconds`		| 1s	| execution time for a probe before declaring a failure, probe would return `Unknown` status	|
+| `failureThreshold`	| 3		| number of missed checks to declare a failure	|
+| `successThreshold`	| 1		| number of successful probes after a failure to consider a container as healthy	|
+
+## Lifecycle
+
+Stopping/terminating Pod:
+When stop command is sent to a Pod, __SIGTERM__ is sent to containers and
+__Pod's__ status is set to __Terminating__. If container is not terminated by
+the end of grace period timer (default 30s) __SIGKILL__ is sent, API server and
+etcd are updated.
+```shell
+# if termination is stuck
+# to immediately delete records from API and etcd
+# still have to clean up resources manually
+$ kubectl delete pod <name> --grace-perioud=0 --force
+```
+
+Container(s) in a _Pod_ can restart independent of the Pod. Restart process is
+protected by exponential backoff - 10s, 20s, 40s and up to 5m. Resets to 0s
+after 10m of continuous successful run.
+
+Restart policy:
++ Always (default) - restarts all containers in a Pod, if one stops running
++ OnFailure - restarts only on non-graceful termination (non-zero exit codes)
++ Never
+
+# Controllers
+
+_Controllers_ or _operators_ are series of watch-loops that request _API
+server_ for a particular object state and modify the object until desired state
+is achieved. Kubernetes comes with a set of default controllers, while others
+can be added using custom resource definitions.
 
 ## ReplicaSet
+
+Orchestrates individual Pod lifecycle and updates.
 
 Ensures that a specified number of replicas of a pod are running at all times.
 However, can not be used by itself, but rather within `Deployment`.
 
 ## Deployment
 
-Deployments describe the desired state of pods.
+Manages the state of `ReplicaSet` and the Pods within, thus, providing
+flexibility with upgrades and administration.
 
-`Deployment` object really creates a `ReplicaSet` object to manage the pods
-(specific version), while user acrually interacts with Deployments object. This
-allows the latter to perform a rolling upgrade by creating a second
-`ReplicaSet` object and increase the number of upgraded Pods in the second
-`ReplicaSet` while it decreases the number in the first `ReplicaSet`. It is
-also possible to roll back to a previous version, pause the deployment and make
+`Deployment` object creates a `ReplicaSet` object to manage the Pods (specific
+version), while user actually interacts with `Deployment` object. This allows
+the latter to perform a rolling upgrade by creating a second `ReplicaSet`
+object and increasing the number of upgraded Pods in the second `ReplicaSet`
+while decreasing the number of Pods in the first `ReplicaSet`. It is also
+possible to roll back to a previous version, pause the deployment and make
 changes.
 
 Designed for stateless applications, like web front end, that don't store data
 or application state to a persistent storage.
 
 `Replication` controller performs a similar role to the combination of ReplicaSets
-and Deployments, but their use is no longer recommended. Deployments provide a
-helpful "front end" to ReplicaSets.
+and Deployments, but their use is no longer recommended. Deployment provides a
+helpful _front end_ to ReplicaSets.
 
-Changes in yaml config file automatically trigger rollign updates (?). You can
+Changes in configuration file automatically trigger rolling updates. You can
 pause, resume and check status of this behaviour.
 ```shell
 $ kubectl rollout [pause|resume|status] deployment [DEPLOYMENT_NAME]
+
+$ kubectl rollout history deployment <deployment> 
+
+$ kubectl rollout undo deployment <deployment> 
+$ kubectl rollout undo deployment <deployment> --to-revision=<number>
 ```
 
 Save deployment configuration:
@@ -200,7 +734,40 @@ Save deployment configuration:
 $ kubectl get deployment [DEPLOYMENT_NAME] -o yaml > this.yaml
 ```
 
-#### Creation
+Pod names are constructed as follows -
+`<deployment_name>-<pod_template_hash>-<pod_ip>` _Pod_template_hash_ is unique
+Replica set hash within deployment. _pod_id_ is unique Pod identifier within
+Replica set.
+
+Contains 2 specs: one for replicaset, one for Pods.
++ replicaset spec:
+	+ `progressDeadlineSeconds` - time in seconds until a progress error is
+	  reported (image issues, quotas, limit ranges)
+	+ `replicas` - number of Pods
+	+ `revisionHistoryLimit` - how many old Replicaset specs to keep for
+	  rollback
+	+ `selector` - collection of values, all must satisfy
+	+ `matchLabels` - requirements for Pod selector, often used with
+	  `matchExpressions`  to designate where a resource should be created
+	+ `strategy` - header for values related to Pod update
+	+ `maxSurge` - maximum number of Pods (over desired number), can be a
+	  percentage (default 25%) or absolute number; number of Pods to create
+	  before removeing old ones
+	+ `maxUnavailable` - allowed number or percentage of Pods in any other
+	  state other than __Ready__ during update
+	+ `type` - type of update strategy
++ Pods spec:
+	+ `terminationMessagePath` - customizable location of where to output
+	  success or failure info on container
+	+ `terminationMessagePolicy` - default __File__, termination method;
+	  `FallbackToLogsOnError` value would use last chunk of container logs if
+	  message file is empty and container shows error
+	+ `dnsPolicy` - by default uses node's DNS resolution configuration, but
+	  could be set to use __coredns__
+	+ `terminationGracePeriodSeconds` - seconds to wait for a __SIGTERM__,
+	  before sending __SIGKILL__
+
+### Creation
 
 2 ways to create deployment:
 + declaratively via yaml file:
@@ -218,7 +785,9 @@ $ kubectl run [DEPLOYMENT_NAME] \
 			--save-config # saves the yaml config for future use
 ```
 
-#### Scaling
+---
+
+### Scaling
 
 ```shell
 $ kubectl scale deployment [DEPLOYMENT_NAME] -replicas=5 # manual scaling
@@ -234,7 +803,9 @@ results in frequent up/down scaling. Use
 `--horizontal-pod-autoscaler-downscale-delay` flag to control this behavior (by
 specifying a wait period before next down scale; default is 5 minute delay.
 
-#### Updating
+---
+
+### Updating
 
 3 ways to roll out an update:
 + apply modified manifest (config) file
@@ -259,20 +830,22 @@ you save and exit:
 
 Strategies:
 + ramp strategy - new pods are launched in new `ReplicaSet`, then old ones are
-deleted; ensures availability, but doesn't provide control of traffic to old and
-new instances.
+  deleted; ensures availability, but doesn't provide control of traffic to old and
+  new instances.
 + rolling update strategy provides `maxUnavailable` and `maxSurge` fields to
-control number of unavailable pods and number of concurrenty pods in a new
-`ReplicaSet`; both can be specified by a number of pods or percentage (percentage
-is taken from the total number - old and new pods)
+  control number of unavailable pods and number of concurrenty pods in a new
+  `ReplicaSet`; both can be specified by a number of pods or percentage (percentage
+  is taken from the total number - old and new pods)
 + blue/green deployment creates completely new delpoyment and ReplicaSet of an
-application also changing the app's version; traffic can be redirected using
-kubernetes services; good for testing, disadvantage in doubled resources
+  application also changing the app's version; traffic can be redirected using
+  kubernetes services; good for testing, disadvantage in doubled resources
 + canary deployment is based on blue/green, but traffic is shifted gradually to
-a new version; this is achived by avoiding specifying app's version and just by
-creating pods of a new version
+  a new version; this is achived by avoiding specifying app's version and just by
+  creating pods of a new version
 + `Recreate` strategy simply deletes old pods before creating new ones (good
-when clean break is needed)
+  when clean break is needed)
++ `OnDelete` - new version is created only if previous one is deleted.Useful for
+  controlled update, debugging.
 
 ## StatefulSet
 
@@ -280,8 +853,8 @@ Better choice for applications that maintain local state. Unlike `Deployment`,
 pods in `StatefulSet` have persistent identities with stable network identity and
 persistent disk storage.
 
-Each pod maintains a persitent identity and has an ordinal index with a relevant
-pod name, stable hostname, and stably identified storage. Ordinal index is just
+Each pod maintains a persistent identity and has an ordinal index with a relevant
+pod name, stable hostname, and stable identified storage. Ordinal index is just
 a unique sequential number given for each pod representing the order in
 sequence of pods. Deployment, scaling and updates are performed based on this
 index. For example, second pod waits until first one is ready and running before
@@ -322,7 +895,7 @@ Retain job pods after deleting job:
 $ kubectl delete job [JOB_NAME] --cascade false
 ```
 
-#### Non-parallel
+### Non-parallel
 
 Creates only one pod at a time; job is completed when pod terminates
 successfully or, if completion counter is defined, when the required number of
@@ -333,13 +906,15 @@ Execute from cli:
 $ kubectl run pi --image perl --restart Never -- perl -Mbignum -wle 'print bpi(2000)'
 ```
 
-#### Parallel
+---
+
+### Parallel
 
 Parallel job can launch multiple pods to run the same task. There are 2 types of
 parallel jobs - fixed task completion count and the other which processes a work
 queue.
 
-Work queue is created by leaving `completions` field empty. Job comtroller
+Work queue is created by leaving `completions` field empty. Job controller
 launches specified number of pod simultaneously and waits until one of them
 signals successfull completion. Then it stops and removes all pods.
 
@@ -351,20 +926,298 @@ less that parallelism value.
 
 Kubernetes object that creates job in repeatable manner to a defined schedule.
 
-By default looks at the time a job was scheduled and when failed atttempts reach
-100 an error is logged and no more jobs are scheduled.
+By default looks at the time a job was scheduled and when failed attempts reach
+100 an error is logged and no more jobs are scheduled. In some cases could not
+run during a time period or run twice, thus, requested Pod should be idempotent.
 
-Depending on how frequently jobs are scheduled and how long it takes ti finish a
-job, CronJob might end up executing more than one job concurrenlty.
+Depending on how frequently jobs are scheduled and how long it takes to finish a
+job, CronJob might end up executing more than one job concurrently.
 `concurrencyPolicy` option is used to control that behavior. Available options
-are `Allow`,`Forbid`, `Replace`.
+are `Allow` (default),`Forbid`, `Replace`.
 
-Kubernetes retains number of successful and failued jobs in history, which is by
+Kubernetes retains number of successful and failed jobs in history, which is by
 default 3 and 1 respectively. Options `successfulJobsHistoryLimit` and
 `failedJobsHistoryLimit` may be used to control this behaviour.
 
 `suspend: false` option can be used to run `CronJob` indefinitely, until it is
 set to `true`.
+
+# Autoscaling
+
+### Horizontal Pod Autoscaler
+
+Automatically scales Replication Controllers, ReplicaSets, or Deployments to
+based on target of 50% CPU by default.
+
+---
+
+### Cluster Autoscaler
+
+Adds or removes a node based on inability to deploy Pods or having low utilized
+nodes for at least 10 minutes.
+
+---
+
+### Vertical Pod Autoscaler
+
+In development. Adjust the amount of CPU and memory requested by Pods.
+
+# Observability
+
+## Namespace
+
+Namespaces can abstract single physical layer into multiple clusters. They
+provide scope for naming resources like pods, controllers and deployments.
+Primarily used for resource isolation/organization.  User
+can create namespaces, while Kubernetes has 3 default ones:
++ `default` - for objects with no namespace defined
++ `kube-system` - for objects created by Kubernetes itself (ConfigMap, Secrets,
+Controllers, Deployments); by default these items are excluded, when using
+kubectl command (can be viewed explicitly)
++ `kube-public` - for objects publicly readable for all users
+
+Can also be used as a security boundary for RBAC or naming boundary (same
+resource name in different namespaces). An given object can exist only in one
+namespace. Not all objects are namespaced (generally physical objects like
+PersistenVolumes and Nodes).
+```shell
+$ kubectl api-resources --namespaced=true
+$ kubectl api-resources --namespaced=false
+```
+
+Can be applied for a resource in command line or manifest file, while first
+option is preferred for manifest file to be more flexible.
+
+Deleting namespace deletes all resources inside of it as well.
+
+Namespace is defined in metadata section on an object.
+```yaml
+apiVersion:
+kind:
+metadata:
+  namespace:
+```
+
+Some related commands:
++ create namespace
+
+	```shell
+	$ kubectl create namespace [NAME]
+	```
++ deploy object in a specific namespace, append `-n [NAMESPACE_NAME]`
+
+Set namespace for all subsequent commands:
+```shell
+$ kubectl config set-context --current --namespace=<insert-namespace-name-here>
+# Validate it
+$ kubectl config view --minify | grep namespace:
+```
+
+Not all resources are in a namespace. Use commands below to list resources that
+are in a namespace and those that are not.
+```shell
+# In a namespace
+kubectl api-resources --namespaced=true
+
+# Not in a namespace
+kubectl api-resources --namespaced=false
+```
+
+Four default namespaces:
++ default - assumed namespace
++ kube-node-lease - worker node lease info
++ kube-public - readable by all, even not authenticated, general info
++ kube-system - infrastructure pods
+
+Specify in metadata section of an object.
+
+`ResourceQuota` object defines quotas per namespace, for example maximum number of pods.
+
+## Label
+
+Labels enable managing objects or collection of objects by organizing them into
+groups, including objects of different types. _Label_ selectors allow
+querying/selecting multiple  objects. Kubernetes also leverages _labels_ for
+internal operations.
+
+Non-hierarchical key/value pair (up to 63/253 characters long). Can be assigned
+at creation time or be added/edited later. Immutable.
+
+```shell
+$ kubectl label <object> <name> <key1>=<value1> <key2>=<value2> 
+$ kubectl label <object> <name> <key1>=<value1 <key2>=<value2> --overwrite
+$ kubectl label <object> --all <key>=<value>
+# delete
+$ kubectl label <object> <name> <key>-
+
+# output additional column with all labels
+$ kubectl get <object> --show-labels
+# specify columns (labels) to show
+$ kubectl get <object> -L <key1>,<key2>
+
+# query
+$ kubectl get <object> --selector <key>=<value>
+$ kubectl get <object> -l '<key1>=<value1>,<key2>!=<value2>'
+$ kubectl get <object> -l '<key1> in (<value1>,<value2>)'
+$ kubectl get <object> -l '<key1> notin (<value1>,<value2>)'
+```
+
+_Controllers_ and _Services_ match _Pods_ using labels. _Pod_ scheduling (f.e.
+based on hardware specification, SSD, GPU, etc) uses _labels_ as well.
+
+_Deployment_ and _Service_ example, all labels must match:
+```yaml
+kind: Deployment
+...
+spec:
+  selector:
+    matchLabels:
+      <key>: <value>
+  ...
+  template:
+    metadata:
+      labels:
+	    <key>: <value>
+    spec:
+      containers:
+---
+kind: Service
+...
+spec:
+  selector:
+    <key>: <value>
+```
+
+_Labels_ are also used to schedule _Pods_ on a specific _Node(s)_:
+```shell
+kind: Pod
+...
+spec:
+  nodeSelector:
+    <key>: <value>
+```
+
+## Annotation
+
+Annotations include object's metadata that can be useful outside cluster's object
+interaction. For example, timestamp, pointer to related objects from other
+ecosystems, developer's email responsible for the object.
+
+Used to add additional info about objects in the cluster. Mostly used by people
+or third-party applications. Non-hierarchical key/value pairs (up to 63
+characters, 256KB). Can't be used for querying/selecting.
+
+Operations:
++ manifest file
+```yaml
+kind: Pod
+...
+metadata:
+  annotation:
+	owner: Max
+```
++ cli
+```shell
+$ kubectl annotate <object_type> <name> key=<value>
+$ kubectl annotate <object_type> --all key=<value> --namespace <name>
+$ kubectl annotate <object_type> <name> key=<new_value> --overwrite
+# delete
+$ kubectl annotate <object_type> <name> <key>-
+```
+
+# Networking
+
+All pods can communicate with each other on all nodes.
+
+Network types:
++ pod
++ node (real infrastructure)
++ cluster
+
+Pause/Infrastructure container starts first and sets up the namespace and
+network stack inside a pod, which is then used by the application container(s).
+This let's container(s) restart without interrupting network namespace. Pause
+container has a lifecycle of the pod (created and deleted along with the pod).
+
+Container Network Interface (CNI) is abstraction for implementing container and
+pod networking (setting namespaces, interfaces, bridge configurations, IP
+addressing). CNI sits between k8s and container runtime. CNI plugins are usually
+deployed as pods controlled by DaemonSets running on each node.
+
+Expose container directly to the client:
+```shell
+$ kubectl port-forward <pod_name> <localhost_port>:<pod_port>
+```
+
+## Service
+
+Acts as a network abstraction for Pod access. Allows communication between sets
+of deployments. A unique ID is assigned at creation time, which can be used by
+other Pods to talk to each other.
+
+Kind of services:
++ internal - only within cluster
++ external - endpoint available through Node IP: port (NodePort)
++ load balancer - expose application to the internet with a load balancer
+(available with a cloud provider)
+
+```shell
+# create a service
+$ kubectl expose deployment <deployment_name> \
+--port 80 \
+--target-port 8080
+```
+
+Service lists _endpoints_ which are individual IP:PORT pairs of underlying
+pods. Can access directly for troubleshooting.
+
+`service/kubernetes` is a API server service.
+
+A _service_ is an controller which listens to _endpoint_ controller to provide
+persistent IP for Pods. Send messages (settings) via API server to `kube-proxy`
+on every node, and to network plugin. Also handles access policies for inbound
+requests.
+
+Create an endpoint object. See the routing IPs:
+```shell
+$ kubectl describe endpoints <service_name>
+```
+
+### ClusterIP
+
+Exposes the service on an IP address that is only accessible from within this
+cluster. This is the default type (not specifying type of service defaults to
+`ClusterIP`). If service is created before corresponding pods, they get hostname
+and IP address as environment variables.
+
+---
+
+### NodePort
+
+Exposes the service on the IP address of each node in the cluster, at a specific
+port number, making it available outside the cluster. Built on top of
+`ClusterIP` service. `nodeport` option is set automatically from the range 30000
+to 32767 or can be specified by user if falls within range.
+
+---
+
+### LoadBalancer
+
+Exposes the service externally, using a load balancing service provided by a cloud
+provider or add-on. Builds on the `ClusterIP` service.
+
+With GKE it is implemented using GCP's network Load Balancer. GCP will assign
+assign static IP address to load balancer and it will further direct traffic to
+nodes (random). `kube-proxy` will choose random pod, which may reside on a
+different node to ensure even balance (this is default). Respond will take same
+route back. Use `externalTrafficPolicy: Local` option to disable this behaviour
+and enforce `kube-proxy` to direct traffic to local pods.
+
+## Endpoint
+
+Usually not managed directly, represents IPs for _Pods_ that match particular
+service. If _Endpoint_ is empty, meaning no matching _Pods_, service definition
+might be wrong.
 
 # Storage
 
@@ -442,19 +1295,19 @@ environment.
 
 ## PersistentVolume
 
-Persistent volume abstractions has 2 components: `PersistentVolume` and
+Persistent volume abstraction has 2 components: `PersistentVolume` and
 `PersistentVolumeClaim`. `PersistentVolume` is a durable and persistent storage
-resources managed at the cluster level. `PersistentVolumeClaims` are request and
-claims made by pods to use `PersistentVolumes`. There you specify volume size,
-access mode, and storage class (storage characteristics). If claim matches a
-volume, then claim is bound to that volume and pod can consume that resource.
+resource managed at the cluster level. `PersistentVolumeClaims` are request and
+claims made by Pods to use `PersistentVolumes`. There you specify volume size,
+access mode, and storage class (storage characteristics). If a claim matches a
+volume, then claim is bound to that volume and Pod can consume that resource.
 
-In order for claim to be successful storage class and access mode must match. If
-no match can be found, Kubernetes will try to allocate one dymanically.
+In order for a claim to be successful storage class and access mode must match.
+If no match can be found, Kubernetes will try to allocate one dynamically.
 
 GKE has a default `standard` storage class that uses Compute Engine standard
-Persistent Disk. In GKE PVC with no defined storage class will use `standard`
-one.
+Persistent Disk. In GKE PVC with no defined storage class will use the
+`standard` one.
 
 By default, deleting PVC will also delete the provisioned PV, unless
 `persistentVolumeReclaimPolicy: Retain` is specified in PVC.
@@ -465,141 +1318,15 @@ Access modes:
 + `ReadWriteMany` - read/write to many nodes (GCP persitent disk do not support
 this mode)
 
-# Networking
-
-All pods can communicate with each other on all nodes.
-
-Network types:
-+ pod
-+ node (real infrastructure)
-+ cluster
-
-Pause/Infrastructure container starts first and sets up the namespace and
-network stack inside a pod, which is then used by the application container(s).
-This let's container(s) restart without interrupting network namespace. Pause
-container has a lifecycle of the pod (created and deleted along with the pod).
-
-Container Network Interface (CNI) is abstraction for implementing container and
-pod networking (setting namespaces, interfaces, bridge configurations, IP
-addressing). CNI sits between k8s and container runtime. CNI plugins are usually
-deployed as pods controlled by DaemonSets running on each node.
-
-## Service
-
-Acts as a network abstraction for pod access. Allows communication between one
-set of deployments with another. At creation is assigned with a uniqie ID, which
-can be used by other Pods to talk to each other.
-
-Kid of services:
-+ internal - only within cluster
-+ external - endpoint available through node ip: port (NodePort)
-+ load balancer - expose application to the internet with a load balancer
-(available with a cloud provider)
-
-### ClusterIP
-
-Exposes the service on an IP address that is only accessible from within this
-cluster. This is the default type (not specifying type of service defaults to
-`ClusterIP`). If service is created before corresponding pods, they get hostname
-and IP address as environment variables.
-
-### NodePort
-
-Exposes the service on the IP address of each node in the cluster, at a specific
-port number, making it available outside the cluster. Built on top of
-`ClusterIP` service. `nodeport` option is set automatically from the range 30000
-to 32767 or can be specified by user if falls within range.
-
-### LoadBalancer
-
-Exposes the service externally, using a load balancing service provided by a cloud
-provider or add-on. Builds on the `ClusterIP` service.
-
-With GKE it is implemented using GCP's network Load Balancer. GCP will assign
-assign static IP address to load balancer and it will further direct traffic to
-nodes (random). `kube-proxy` will choose random pod, which may reside on a
-different node to ensure even balance (this is default). Respond will take same
-route back. Use `externalTrafficPolicy: Local` option to disable this behaviour
-and enforce `kube-proxy` to direct traffic to local pods.
-
-# Monitoring and logging
-
-[Kubernetes in Docker Desktop for
-Mac](https://medium.com/backbase/kubernetes-in-local-the-easy-way-f8ef2b98be68)
-
-Install k8s dashboard (runs pods in `kubernetes-dashboard` namespace):
-```shell
-$ kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/v2.0.0-rc3/aio/deploy/recommended.yaml
-```
-
-Start k8s proxy:
-```shell
-$ kubectl proxy
-```
-
-Access the following page (port may vary)
-`http://localhost:8001/api/v1/namespaces/kubernetes-dashboard/services/https:kubernetes-dashboard:/proxy`
-
-Choose token option and supply the output of the following command:
-```shell
-$ kubectl -n kube-system describe secret $(kubectl -n kube-system get secret | awk '/^deployment-controller-token-/{print $1}') | awk '$1=="token:"{print $2}'
-```
-
-Run very first command with `delete` instead of `apply` to remove all
-resources.
-
-+ [why logging](https://theagileadmin.com/2010/08/20/logging-for-success/)
-+ [Logging with kibana and elasticsearch](https://kubernetes.io/docs/tasks/debug-application-cluster/logging-elasticsearch-kibana/)
-+ [Logging with fluentd, kibana and elasticsearch](https://logz.io/blog/kubernetes-log-analysis/)
-+ [Fluentd architecture](https://www.fluentd.org/architecture)
-+ [cAdvisor](https://hub.docker.com/r/google/cadvisor/)
-+ [Comparing monitoring options](http://rancher.com/comparing-monitoring-options-for-docker-deployments/)
-
-## Probes
-
-Probes let you run custom health checks of containers. Health checks are
-performed as liveness and readiness probes. With a liveness probe, Kubernetes
-checks to see whether the container is running.  If the liveness pro fails and
-if the restart policy is set to always or on failure, cubelet will restart the
-container.  With the readiness probe, Kubernetes checks whether the container is
-ready to accept requests.  If a readiness probe fails, the pods IP addresses
-removed from all service endpoints by the endpoint controller.
-
-Probes can be defined using 3 types of handlers; command, HTTP, and TCP.
-
-If command exic code is zero, it is considered healthy:
-```yaml
-[...]
-spec:
-  containers:
-    - name: liveness
-      livenessProbe:
-        exec:
-          command:
-            - cat
-            - /tmp/ready
-```
-
-If HTTP GET request returns a code range from 200 to 400, it is considers
-healthy:
-```yaml
-[...]
-livenessProbe:
-  httpGet:
-    path: /healthz
-    port: 8080
-```
-
-kubelet attempts to set a tcp connection; if it is established, container is
-considered healthy:
-```yaml
-[...]
-livenessProbe:
-  tcpSocket:
-    port: 8080
-```
-
 # Security
+
+## Certificate authority
+
+By default self signed CA is created. However, an external PKI (Public Key
+Infrastructure) can also be joined. CA is used for secure cluster
+communications (API server) and for authentication of users and cluster
+components. Files are located at `/etc/kubernetes/pki` and distributed to each
+node upon joining the cluster.
 
 ## Authentication and authorization
 
@@ -621,7 +1348,19 @@ authentication: OpenID connect tokens, x509 client certs and basic
 authentication using static passwords. While OpenID is preferred method, last
 two are disabled by default in GKE.
 
-### RBAC
+```shell
+# check allowed action as current or any given user
+$ kubectl auth can-i create deployments
+$ kubectl auth can-i create deployments --as bob
+```
+
+## Service account
+
+Provides an identifier for processes in a Pod to access API server and perform
+actions.  Certificates for are made available to a _Pod_ at
+`/var/run/secrets/kubernetes.io/serviceaccount/`.
+
+## RBAC
 
 [How to configure](https://docs.bitnami.com/kubernetes/how-to/configure-rbac-in-your-kubernetes-cluster/)
 
@@ -641,56 +1380,190 @@ level).
 
 Only `get`, `update`, `delete` and `patch` can be used on named resources.
 
-# CLI
+# Monitoring and logging
 
-[Cheatsheet](https://kubernetes.io/docs/reference/kubectl/cheatsheet/)
+Install Kubernetes dashboard (runs Pods in `kubernetes-dashboard` namespace):
++ deploy
+	```shell
+	$ kubectl apply -f https://raw.githubusercontent.com/kubernetes/dashboard/v2.0.0-rc3/aio/deploy/recommended.yaml
+	```
++ start proxy
+	```
+	$ kubectl proxy
+	```
++ sccess the following page (port may vary)
+  `http://localhost:8001/api/v1/namespaces/kubernetes-dashboard/services/https:kubernetes-dashboard:/proxy`
++ choose token option and supply the output of the following command:
+	```shell
+	$ kubectl -n kube-system describe secret $(kubectl -n kube-system get secret | awk '/^deployment-controller-token-/{print $1}') | awk '$1=="token:"{print $2}'
+	```
 
-[Auto-complete](https://kubernetes.io/docs/tasks/tools/install-kubectl/#enabling-shell-autocompletion)
++ [why logging](https://theagileadmin.com/2010/08/20/logging-for-success/)
++ [Logging with kibana and elasticsearch](https://kubernetes.io/docs/tasks/debug-application-cluster/logging-elasticsearch-kibana/)
++ [Logging with fluentd, kibana and elasticsearch](https://logz.io/blog/kubernetes-log-analysis/)
++ [Fluentd architecture](https://www.fluentd.org/architecture)
++ [cAdvisor](https://hub.docker.com/r/google/cadvisor/)
++ [Comparing monitoring options](http://rancher.com/comparing-monitoring-options-for-docker-deployments/)
 
-`kubectl` interacts with `kube-APIserver` and uses `kubeconfig` file as a
-source of server information and authentication.
+# kubectl
 
-All commands can be supplied with object type and a name separately or in the
+`kubectl [command] [type] [Name] [flag]`
+
++ apply/create - create resources
++ run - start a pod from an image
++ explain - documentation of object or resource
++ delete - delete resources
++ get - list resources
++ get - detailed resources information
++ exec - execute command on a container (in multi container scenario, specify
+container with `-c` or `--container`; defaults to the first declared
+container)
++ logs - view logs on a container
+
+output formation (`-o <format>`) - wide, yaml, json, dry-run (print object
+without sending to the API server)
+
+`-v` adds verbosity to the output, can set different level, f.e. 7. Can be any
+number, starts from 0, but there is no implementation greater than 10.
+
+```shell
+# basic server info
+$ kubectl config view
+
+# list all contexts
+$ kubectl config get-contexts
+
+$ kubectl config use-context <context_name>
+
+# context, cluster info
+# useful to verify the context
+$ kubectl cluster-info
+
+# configure user credentials
+# token and username/password are mutually exclusive
+$ kubectl config set-credentials
+```
+
++ [cheatsheet](https://kubernetes.io/docs/reference/kubectl/cheatsheet/)
++ [auto-complete](https://kubernetes.io/docs/tasks/tools/install-kubectl/#enabling-shell-autocompletion)
+
+`kubectl` interacts with `kube-apiserver` and uses configuration file,
+`home/.kube/config`, as a source of server information and authentication.
+_context_ is a combination of cluster and user credentials. can be passed as
+cli params, or switch the shell contexts:
+```shell
+$ kubectl config use-context <context>
+```
+list known api resources (also short info):
+```shell
+$ kubectl api-resources
+$ kubectl api-resources --api-group=apps
+
+# list api versions and groups
+$ kubectl api-versions | sort
+```
+
+all commands can be supplied with object type and a name separately or in the
 form `object_type/object_name`.
 
-`kubetctl`:
-+ `explain [OBJECT]` - show built-in documentation, can also pass object's
+`--watch` give output over time (updates when status changes)
+
+`kubectl`:
++ `explain [object]` - show built-in documentation, can also pass object's
 properties via dot notation, fe `pod.spec.containers`
-+ `get [OBJECT] [NAME]` - show info on object group (`pods`, `deployments`,
++ `--recursive` - show all inner fields
++ `get [object] [name]` - show info on object group (`pods`, `deployments`,
 `all`)
-	+ `--show-labels` - adds extra columb `Labels` to the output
-	+ `-l`, `--selector [LABEL=VALUE]` - search using labels; add more labels
-	after comma; can also be supplied to other commands, such as `delete`
-		+ `label in (value1,value2)` - outputs objects that satisfy the
-		supplied list of possible values; `notin` operator can be used to show
-		inverse
-	+ `-o yaml` - show full info in yaml format
-+ `delete [OBJECT] [NAME]` - delete k8s object
-+ `describe [OBJECT] [NAME]` - get detailed info on specific object
-+ `label [OBJECT] [NAME] [NEW_LABEL=VALUE]` - add a label to a resource, supply
++ `--show-labels` - adds extra columb `labels` to the output
++ `-l`, `--selector [label=value]` - search using labels; add more labels
+after comma; can also be supplied to other commands, such as `delete`
+	+ `label in (value1,value2)` - outputs objects that satisfy the
+	supplied list of possible values; `notin` operator can be used to show
+	inverse
++ `-o yaml` - show full info in yaml format
++ `delete [object] [name]` - delete k8s object
++ `describe [object] [name]` - get detailed info on specific object
++ `label [object] [name] [new_label=value]` - add a label to a resource, supply
 `--overwrite` flag if changing the existing label
-+ `label [OBJECT] [NAME] [LABEL]-` - delete label
-+ `logs [POD_NAME]` - view logs of a pod; use `-c` flag to specify
++ `label [object] [name] [label]-` - delete label
++ `logs [pod_name]` - view logs of a pod; use `-c` flag to specify
 container; contains both stdout and stderr
-	+ `--tail=[number]` - limit output to the last 20 lines
-	+ `--since=3h` - limit output based on time limit
-+ `exec [POD_NAME] -- [COMMAND]` - execute commands and application on a
++ `--tail=[number]` - limit output to the last 20 lines
++ `--since=3h` - limit output based on time limit
++ `exec [pod_name] -- [command]` - execute commands and application on a
 pod; use `-c` flag to specify container
-+ `cp path/on/host $[POD_NAME]:path/in/container` - copy files
++ `cp path/on/host $[pod_name]:path/in/container` - copy files
 + `top nodes` - info on nodes status
 
-Get container IDs in a pod:
+imperative
 ```shell
-$ kubectl get pod <pod_name> -o=jsonpath='{range .status.containerStatuses[*]}{@.name}{" - "}{@.containerID}{"\n"}{end}'
+$ kubectl create deployment nginx --image=nginx
+# single pod without a controller
+$ kubectl run nginx --image=nginx
 ```
 
-Fire up ubuntu pod:
+use `cricrl` to view containers running on a node (for containerd):
 ```shell
-$ kubectl run my-shell --rm -i --tty --image ubuntu -- bash
+$ sudo crictl --runtime-endpoint unix://run/continerd/containerd.sock ps
 ```
 
-# Certification
+get runtime info:
+```shell
+$ kubectl get deployment <deployment_name> -o yaml | less
+$ kubectl get deployment <deployment_name> -o json | less
+```
 
-# Links
+dry-run `--dry-run` either `server` or `client`.
+
+server side processed as a typical request, but aren't persisted in storage.
+could fail if syntax error is present or if object already exists. on client
+side the request is presented on _stdout_ and is useful for validating the
+syntax. could also be used to generate syntactically correct manifests:
+```shell
+$ kubectl create deployment nginx --image nginx --dry-run=client -o yaml
+```
+
+when applying change check the difference with `diff` command. outputs
+differences between objects in the cluster and the ones defined in the manifest
+to _stdout_. `kubectl diff -f manifest.yaml`.
+
+running imperative commands, adhocs, like `set`, `create`, etc does not leave
+any change information. `--record` option can be used to write the command to
+`kubernetes.io/change-cause` annotation to be inspected later on, for example,
+by `kubectl rollout history`.
+
+`--cascade=orphane` deletes the controller, but not objects it has created.
+
+### Events
+
+Record events
+```shell
+$ kubectl get events --watch &
+```
+
+## useful notes
+
++ get container ids in a pod:
+```shell
+$ kubectl get pod <pod_name> -o=jsonpath='{range .status.containerstatuses[*]}{@.name}{" - "}{@.containerid}{"\n"}{end}'
+```
++ fire up ubuntu pod:
+```shell
+$ kubectl run <name> --rm -i --tty --image ubuntu -- bash
+```
+
+## kubeconfig
+
+`kubeconfig` files define connection settings to a cluster: client
+certificates, cluster api server network location. often ca certificate that
+was used to sign the certificate of api server is also included, thus, client
+can trust the certificate presented by api server upon connection.
+
+various files are created for different components at `/etc/kubernetes`.
+`admin.conf` is cluster admin account. `kubelet.conf`,
+`controller-manager.conf`, `scheduler.conf` include location of api server and
+client certificate to use.
+
+# References
 
 + [Tutorials](https://kubernetes.io/docs/tutorials/)
