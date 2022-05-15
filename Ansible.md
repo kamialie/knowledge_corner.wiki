@@ -171,7 +171,7 @@ Add more verbose output with `--verbose, -v` flag, repeat for more info.
 While running plays on local machine add `connection: local` to speed up the
 process, as it avoids establishing regular remote connection.
 
-To specify with tasks to run add tags block either on tasks or plays level.
+To specify which tasks to run add tags block either on tasks or plays level.
 `--skip-tags` and `--tags` command line options are available to specify desired
 behavior.
 
@@ -180,7 +180,7 @@ option, which takes entire task name (including white spaces) as a parameter.
 
 Some modules support dry run; pass `--check` or `-C` option to see what Ansible
 would do on normal run. Modules that do not support dry runs, may produce
-unexpected results on dry tun. Set `check_mode` to `no` on those tasks to
+unexpected results on dry-run. Set `check_mode` to `no` on those tasks to
 disable check mode. Setting `check_mode` to `yes` would run task in dry-run
 mode in normal run of playbook.
 
@@ -226,20 +226,20 @@ Loop over list of items using __item__, __loop__ keywords.
 It is also possible looping over list of dictionaries, using __item__ and
 __with_dict__ keywords.
 
-```
+```yaml
 - name: Play
   hosts: all
   tasks:
     - name: create users
-	  user:
-	    name: "{{ item.name }}"
-	    groups: "{{ item.groups }}"
-		state: present
+        user:
+          name: "{{ item.name }}"
+          groups: "{{ item.groups }}"
+          state: present
       with_dict:
-	    - { name: "one", groups: "a" }
-	    - { name: "two", groups: "a" }
-	    - { name: "three", groups: "b" }
-	    - { name: "four", groups: "b" }
+        - { name: "one", groups: "a" }
+        - { name: "two", groups: "a" }
+        - { name: "three", groups: "b" }
+        - { name: "four", groups: "b" }
 ```
 
 ### conditions
