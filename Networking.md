@@ -1,3 +1,27 @@
+Kerberos is a network authentication protocol that uses secret key cryptography
+to provide authentication of credentials sent over the network.
+
+CORS (Cross-Origin Resource Sharing)
+Origin in a scheme (protocol), host (domain) and port
+Web browser block different origin requests unless required headers are
+provided
+Access-Control-Allow-Origin
+
+Origin is the website that the client is visiting, while Cross Origin is an
+address that the Origin asked client to request for some resources (backend,
+images, etc). Client makes a preflight request to Cross Origin (OPTIONS on root
+path, with origin field set to origin address), and Cross Origin have to
+respond with Access-Control-Allow-Origin set to origin and Access-Control-Allow-Methods with a list of allowed methods.
+
+Unicast IP - one server holds one IP address
+
+Anycast IP - all servers hold the same IP address, client is routed to the
+nearest one
+
+https://ipaddressguide.com/cidr
+
+Classless Inter-Domain Routing (CIDR) is IP range based on network masks.
+
 # Networking
 
 X.509 (SSL/TLS)
@@ -83,6 +107,9 @@ forward broadcast, but they do forward multicast
 Network address - all host bits are not set (first address)
 
 RFC 1918 - private addresses
++ 10.0.0.0 /16
++ 172.16.0.0 /20
++ 192.168.0.0 /24
 
 ## TCP/UDP
 
@@ -202,9 +229,9 @@ bootup (also prevents IP conflicts)
 On initial connection a device sends a broadcast with DCHP `DISCOVER` message
 that is received by DHCP server (ports 67/68?). Server responds with `OFFER`
 message containing IP address that it had reserved (client can get multiple
-offers from multiple servers). Client then sends the `REQUEST` message (choses
-between multiple offers if necessary) and server finally offically allocates
-the IP address and reponds with `ACKNOWLEDGEMENT` message. This is an example
+offers from multiple servers). Client then sends the `REQUEST` message (chooses
+between multiple offers if necessary) and server finally officially allocates
+the IP address and responds with `ACKNOWLEDGEMENT` message. This is an example
 of dynamic allocation, while static allocation means DHCP server already had a
 reserved entry for specific client.
 
@@ -217,28 +244,58 @@ gateway), DNS server (6), Domain name (15), TFTP server (150).
 
 RFC 2131 - for details
 
-DHCP relay is used when DCHP server is behind a router (broadcast messege won't
+DHCP relay is used when DHCP server is behind a router (broadcast message won't
 reach it). In this case configure router's interface to direct DHCP messages
 directly to DHCP server on another network segment.
 
 ## DNS
 
-Authorative DNS server will pretend it knows everything about particular entry
-and will not ask other servers for info, if there is no answer, while
-non-authorative will.
+Translates human-friendly hostnames to IP addresses. Uses hierarchical naming
+structure - `api.example.com` -> `example.com` -> `.com`.
+
+`Zone file` contains DNS records.
+
+Fully Qualified Domain Name (FQDN).
+
+| Name	| Example	|
+|:-----:|:----------|
+| Root	| `.`		|
+| Top Level Domain	| `.com.`
+| Second Level Domain	| `.example.com.`	|
+| Sub Domain	| `.www.example.com.`	|
+| Domain Name	| `api.www.example.com.`	|
+| Protocol	| http	|
+| FQDN	| `http://api.example`	|
+
+`Hosted zone` is a container of records that defines how to route traffic to a
+domain and its subdomains.
++ public - answers queries on the internet
++ private - available only within internal network
 
 Record types:
-+ A
+| Type	| Description	|
+|:-----:|---------------|
+| A		| maps a hostname to IPv4	|
+| AAAA	| maps a hostname to IPv6	|
+| CNAME	| (alias) maps a hostname to another hostname - A or AAAA record; does not work for root domain|
+| NS	| name servers (IP address) that can respond to DNS queries of hosted zone	|
+
 + C (CNAME, Alias) - another name that points to the A record (thus, same IP)
 + MX (Mail Exchange)
 
+All record types require TTL, except `CNAME`.
+
+Authoritative name server will pretend it knows everything about particular entry
+and will not ask other servers for info, if there is no answer, while
+non-authoritative will.
+
 Client sends DNS lookup request to port udp/53. DNS entries are then cached on
-client and have a TTL, after which the are discarded. Recursive query is when
-non-authorative DNS server asks next one in chain that takes over the process
+client and have a TTL, after which records are discarded. Recursive query is when
+non-authoritative DNS server asks next one in chain that takes over the process
 and does what's necessary to get the entry and return it to DNS server that
 requested the info.
 
-Root servers (13) are authorative for root namespace and have info about DNS
+Root servers (13) are authoritative for root namespace and have info about DNS
 servers responsible for top domains (like .com, .org, etc). This is
 iterative query as first DNS asks root servers for root domain and other parts
 of the domain, until it find the final one that holds that entry.
