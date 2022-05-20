@@ -119,8 +119,11 @@ match, contacts necessary controller to match the desired state. Multiple roles
 are included in a single binary:
 + node controller - worker state
 + replication controller - maintaining correct number of Pods
-+ end-point controller - joins services and pods together
++ endpoint controller - joins services and pods together
 + service account and token controller - access management
+
+`pod-eviction-timeout` (default 5m) specifies a timeout after which Kubernetes
+should give up on a node and reschedule _Pod(s)_ to a different node.
 
 ---
 
@@ -182,8 +185,6 @@ traffic, implements services.
 + user mode
 + `iptables` mode
 + `ipvs` mode (alpha)
-
----
 
 # Installation and configuration
 
@@ -693,99 +694,73 @@ can be added using custom resource definitions.
 
 ## ReplicaSet
 
-Orchestrates individual Pod lifecycle and updates.
+Deploy and maintain defined number of _Pods_. Usually, not used by itself, but
+through _Deployment_ controller. Consists of a selector, number of replicas and
+_Pod_ spec.
 
-Ensures that a specified number of replicas of a pod are running at all times.
-However, can not be used by itself, but rather within `Deployment`.
+_ReplicaSet_ selector can be of `matchLabels` or `matchExpression` type. The latter
+allows the use of operators `In`, `NotIn`, `Exists` and `DoesNotExist`.
+```yaml
+matchExpressions:
+- key: foo
+  operator: In
+  values:
+  - bar
+```
 
 ## Deployment
 
-Manages the state of `ReplicaSet` and the Pods within, thus, providing
-flexibility with upgrades and administration.
-
-`Deployment` object creates a `ReplicaSet` object to manage the Pods (specific
-version), while user actually interacts with `Deployment` object. This allows
-the latter to perform a rolling upgrade by creating a second `ReplicaSet`
-object and increasing the number of upgraded Pods in the second `ReplicaSet`
-while decreasing the number of Pods in the first `ReplicaSet`. It is also
-possible to roll back to a previous version, pause the deployment and make
+Manages the state of _ReplicaSet_ and the _Pods_ within, thus, providing
+flexibility with upgrades and administration. Rolling upgrade is performed by
+creating a second _ReplicaSet_ and increasing/descreasing _Pods_ in two sets.
+It is also possible to roll back to a previous version, pause the deployment and make
 changes.
 
-Designed for stateless applications, like web front end, that don't store data
+Designed for stateless applications, like web front end that doesn't store data
 or application state to a persistent storage.
 
-`Replication` controller performs a similar role to the combination of ReplicaSets
-and Deployments, but their use is no longer recommended. Deployment provides a
-helpful _front end_ to ReplicaSets.
-
 Changes in configuration file automatically trigger rolling updates. You can
-pause, resume and check status of this behaviour.
+pause, resume and check status of this behaviour. Exit code of 0 for `status`
+command indicates success, while non-zero - failure.
 ```shell
-$ kubectl rollout [pause|resume|status] deployment [DEPLOYMENT_NAME]
+$ kubectl rollout [pause|resume|status] deployment <name>
 
-$ kubectl rollout history deployment <deployment> 
+$ kubectl rollout history deployment <name>
+# get detailed info
+$ kubectl rollout history deployment <name> --revision=<number>
 
-$ kubectl rollout undo deployment <deployment> 
-$ kubectl rollout undo deployment <deployment> --to-revision=<number>
+# roll back to a previous version
+$ kubectl rollout undo deployment <name>
+# roll back to a specific version
+$ kubectl rollout undo deployment <name> --to-revision=<number>
 ```
 
-Save deployment configuration:
+Restart all _Pods_. New _ReplicaSet_ is created with the same _Pod_ spec.
+Specified update strategy is applied.
 ```shell
-$ kubectl get deployment [DEPLOYMENT_NAME] -o yaml > this.yaml
+$ kubectl rollout restart deployment <name>
 ```
 
 Pod names are constructed as follows -
-`<deployment_name>-<pod_template_hash>-<pod_ip>` _Pod_template_hash_ is unique
-Replica set hash within deployment. _pod_id_ is unique Pod identifier within
-Replica set.
+`<deployment_name>-<pod_template_hash>-<pod_ip>`. `pod_template_hash` is unique
+_ReplicaSet_ hash within _Deployment_. `pod_id` is unique _Pod_ identifier within
+_ReplicaSet_.
 
-Contains 2 specs: one for replicaset, one for Pods.
-+ replicaset spec:
-	+ `progressDeadlineSeconds` - time in seconds until a progress error is
-	  reported (image issues, quotas, limit ranges)
-	+ `replicas` - number of Pods
-	+ `revisionHistoryLimit` - how many old Replicaset specs to keep for
-	  rollback
-	+ `selector` - collection of values, all must satisfy
-	+ `matchLabels` - requirements for Pod selector, often used with
-	  `matchExpressions`  to designate where a resource should be created
-	+ `strategy` - header for values related to Pod update
-	+ `maxSurge` - maximum number of Pods (over desired number), can be a
-	  percentage (default 25%) or absolute number; number of Pods to create
-	  before removeing old ones
-	+ `maxUnavailable` - allowed number or percentage of Pods in any other
-	  state other than __Ready__ during update
-	+ `type` - type of update strategy
-+ Pods spec:
-	+ `terminationMessagePath` - customizable location of where to output
-	  success or failure info on container
-	+ `terminationMessagePolicy` - default __File__, termination method;
-	  `FallbackToLogsOnError` value would use last chunk of container logs if
-	  message file is empty and container shows error
-	+ `dnsPolicy` - by default uses node's DNS resolution configuration, but
-	  could be set to use __coredns__
-	+ `terminationGracePeriodSeconds` - seconds to wait for a __SIGTERM__,
-	  before sending __SIGKILL__
-
-### Creation
-
-2 ways to create deployment:
-+ declaratively via yaml file:
-```shell
-$ kubectl apply -f [DEPLOYMENT_FILE]
-```
+Create _Deployment_:
++ declaratively via YAML file:
+	```shell
+	$ kubectl apply -f [DEPLOYMENT_FILE]
+	```
 + imperatively using `kubectl run` command:
-```shell
-$ kubectl run [DEPLOYMENT_NAME] \
-			--image [IMAGE]:[TAG]
-			--replicas 3
-			--labels [KEY]:[VALUE]
-			--port 8080
-			--generator deployment/apps.v1 # api version to be used
-			--save-config # saves the yaml config for future use
-```
-
----
+	```shell
+	$ kubectl create deployment <name> \
+				--image [IMAGE]:[TAG]
+				--replicas 3
+				--labels [KEY]:[VALUE]
+				--port 8080
+				--generator deployment/apps.v1 # api version to be used
+				--save-config # saves the yaml config for future use
+	```
 
 ### Scaling
 
@@ -797,61 +772,44 @@ $ kubectl autoscale deployment [DEPLOYMENT_NAME] \
 				--cpu-percent=75 # autoscale based on cpu threshold
 ```
 
-Autoscaling creates `horizontal pod autoscaler` object. Autoscaling has a
+Autoscaling creates `HorizontalPodAutoscaler` object. Autoscaling has a
 thrashing problem, that is when the target metric changes frequently, which
 results in frequent up/down scaling. Use
-`--horizontal-pod-autoscaler-downscale-delay` flag to control this behavior (by
-specifying a wait period before next down scale; default is 5 minute delay.
+`--horizontal-pod-autoscaler-downscale-delay` option to control this behavior (by
+specifying a wait period before next down scale; default is 5 minute delay).
 
 ---
 
-### Updating
+### Update strategy
 
-3 ways to roll out an update:
-+ apply modified manifest (config) file
+`RollingUpdate` (default) strategy - new _ReplicaSet_ starts scaling up, while
+old one starts scaling down. `maxUnavailable` specifies number of _Pods_ from
+the total number in a _ReplicaSet_ that can be unavailable, `maxSurge`
+specifies number of _Pods_ allowed to run concurrently on top of total number
+of replicas in a _ReplicaSet_. Both can be specified as a number of _Pods_ or
+percentage.
 
-	```shell
-	$ kubectl apply -f [DEPLOYMENT_NAME]
-	``` 
+`Recreate` strategy - all old _Pods_ are terminated before new ones are
+created. Used when two versions can't run concurrently.
 
-+ `set` command can change pod template, specifications for deployment (image,
-resources, selector values, etc):
+Other strategies that can be implemented:
++ blue/green deployment - create completely new _Deployment_ of an application
+  and change app's version. Traffic can be redirected using _Services_. Good
+  for testing, disadvantage in doubled resources
++ canary deployment - based on blue/green, but traffic is shifted gradually to
+  a new version. This is achieved by avoiding specifying app's version and just by
+  creating pods of a new version.
 
-	```shell
-	$ kubectl set image deployment [DEPLOYMENT_NAME] [IMAGE] [IMAGE]:[TAG]
-	```
-
-+ `edit` command, which opens specification file in vim and applies changes once
-you save and exit:
-
-	```shell
-	$ kubectl edit deployment [DEPLOYMENT_NAME]
-	```
-
-Strategies:
-+ ramp strategy - new pods are launched in new `ReplicaSet`, then old ones are
-  deleted; ensures availability, but doesn't provide control of traffic to old and
-  new instances.
-+ rolling update strategy provides `maxUnavailable` and `maxSurge` fields to
-  control number of unavailable pods and number of concurrenty pods in a new
-  `ReplicaSet`; both can be specified by a number of pods or percentage (percentage
-  is taken from the total number - old and new pods)
-+ blue/green deployment creates completely new delpoyment and ReplicaSet of an
-  application also changing the app's version; traffic can be redirected using
-  kubernetes services; good for testing, disadvantage in doubled resources
-+ canary deployment is based on blue/green, but traffic is shifted gradually to
-  a new version; this is achived by avoiding specifying app's version and just by
-  creating pods of a new version
-+ `Recreate` strategy simply deletes old pods before creating new ones (good
-  when clean break is needed)
-+ `OnDelete` - new version is created only if previous one is deleted.Useful for
-  controlled update, debugging.
+Related settings:
++ `progressDeadlineSeconds` - time in seconds until a progress error is
+  reported (image issues, quotas, limit ranges)
++ `revisionHistoryLimit` (default 10) - how many old _ReplicaSet_ specs to keep for
+  rollback
 
 ## StatefulSet
 
-Better choice for applications that maintain local state. Unlike `Deployment`,
-pods in `StatefulSet` have persistent identities with stable network identity and
-persistent disk storage.
+Managing stateful application with a controller. Provides network names,
+persistent storage and ordered operations for scaling and rolling updates.
 
 Each pod maintains a persistent identity and has an ordinal index with a relevant
 pod name, stable hostname, and stable identified storage. Ordinal index is just
@@ -866,34 +824,48 @@ mode.
 `StatefulSet` require a service to control their networking. `example.yml`
 specifies headless service with no load balancing by `clusterIP: None` option.
 
+Examples are database workloads, caching servers, application state for web
+farms.
+
+Naming must be persistent and consistent, as stateful application often needs to
+know exactly where data resides. Persistent storage ensures data is stored and
+can be retrieved later on. Headless service (without load balancer or cluster
+IP) allows applications to use cluster DNS to locate replicas by name.
+
 ## DaemonSet
 
-Ensures that a specific Pod is always running on all or some subset of the
-nodes. If new nodes are added, `DaemonSet` will automatically set up Pods in
+Ensures that a specific single _Pod_ is always running on all or some subset of the
+nodes. If new nodes are added, _DaemonSet_ will automatically set up _Pods_ on
 those nodes with the required specification. The word `daemon` is a computer
 science term meaning a non-interactive process that provides useful services to
-other processes. A k8s cluster might use a `DaemonSet` to ensure that a logging
-agent like `fluentd` is running on all nodes in the cluster.
+other processes.
+
+Examples include logging (`fluentd`), monitoring, metric and storage daemons.
+
+`RollingUpdate` (default) update strategy terminates old _Pods_ and creates new
+in their place. `maxUnavailable` can be set to integer or percentage value,
+default is 1. In `OnDelete` strategy old _Pods_ are not removed automatically.
+Only if administrator removes them manually, new _Pods_ are created.
 
 ## Job
 
-The Job controller creates one or more Pods required to run a task. When the
-task is completed, Job will then terminate all those Pods. A related controller
-is `CronJob`, which runs Pods on a time-based schedule.
+Define, run and ensure that specified number of _Pods_ successfully terminate.
 
-`Job` controller tracks the task completion and recreates pod if run was not
-successful. Removes all pods upon completion.
+`restartPolicy` must be set to either `OnFailure` or `Never`, since default
+policy is `Always`. In case of restart failed _Pods_ are recreated with an
+exponentially increasing delay: 10, 20, 40... seconds, to a maximum of 6
+minutes.
 
-`activeDeadlineSeconds` option can be used to specify an active deadline period
-fot the job to finish. Has precedence over `backoffLimit` option.
+No matter how _Job_ completes (success or failure) _Pods_ are not deleted (for
+logs and inspection). Administrator can delete _Job_ manually, which will also
+delete _Pods_.
 
-Failed pods are recreated with an exponentially increasing delay: 10, 20, 40...
-seconds, to a maximum of 6 minutes.
-
-Retain job pods after deleting job:
-```shell
-$ kubectl delete job [JOB_NAME] --cascade false
-```
++ `activeDeadlineSeconds` - max duration time, has precedence over
+  `backoffLimit`
++ `backoffLimit` - number of retries before being marked as `Failed`, defaults
+  to 6
++ `completions` - number of _Pods_ that need to finish successfully
++ `parallelism` - max number of _Pods_ running in a _Job_ simultaneously
 
 ### Non-parallel
 
@@ -915,8 +887,8 @@ parallel jobs - fixed task completion count and the other which processes a work
 queue.
 
 Work queue is created by leaving `completions` field empty. Job controller
-launches specified number of pod simultaneously and waits until one of them
-signals successfull completion. Then it stops and removes all pods.
+launches specified number of _Pods_ simultaneously and waits until one of them
+signals successful completion. Then it stops and removes all pods.
 
 In a situation of a job with both completion and parallelism options set, the
 controller won't start new containers if the remaining number of completions is
@@ -924,23 +896,21 @@ less that parallelism value.
 
 ## CronJob
 
-Kubernetes object that creates job in repeatable manner to a defined schedule.
+Create and manage _Jobs_ on a defined schedule. _CronJob_ is created at the
+time of submission to API server, but _Job_ is created on schedule.
 
-By default looks at the time a job was scheduled and when failed attempts reach
-100 an error is logged and no more jobs are scheduled. In some cases could not
-run during a time period or run twice, thus, requested Pod should be idempotent.
++ `suspend` - set to `true` to not run _Jobs_ anymore
++ `concurrencyPolicy` - `Allow` (default), `Forbid`, or `Replace`. Depending on
+  how frequently jobs are scheduled and how long it takes to finish a _Job_,
+  _CronJob_ might end up executing more than one job concurrently.
 
-Depending on how frequently jobs are scheduled and how long it takes to finish a
-job, CronJob might end up executing more than one job concurrently.
-`concurrencyPolicy` option is used to control that behavior. Available options
-are `Allow` (default),`Forbid`, `Replace`.
+In some cases may not run during a time period or run twice, thus, requested
+_Pod_ should be idempotent.
 
 Kubernetes retains number of successful and failed jobs in history, which is by
 default 3 and 1 respectively. Options `successfulJobsHistoryLimit` and
-`failedJobsHistoryLimit` may be used to control this behaviour.
-
-`suspend: false` option can be used to run `CronJob` indefinitely, until it is
-set to `true`.
+`failedJobsHistoryLimit` may be used to control this behaviour. Deleting
+_CronJob_ also deletes all _Pods_.
 
 # Autoscaling
 
