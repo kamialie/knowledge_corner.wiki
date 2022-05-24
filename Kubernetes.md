@@ -24,6 +24,7 @@
 	+ [Job](#job)
 	+ [CronJob](#cronjob)
 + [Autoscaling](#autoscaling)
++ [Resource management](#resource-management)
 + [Observability](#observability)
 	+ [Namespace](#namespace)
 	+ [Label](#label)
@@ -935,6 +936,31 @@ nodes for at least 10 minutes.
 
 In development. Adjust the amount of CPU and memory requested by Pods.
 
+# Resource management
+
+## ResourceQuota
+
+Define limits for total resource consumption in a namespace. Applying
+_ResourceQuota_ with a limit less than already consumed resources doesn't
+affect existing resources and objects consuming them.
+
+```yaml
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: storagequota
+spec:
+  hard:
+    persistentvolumeclaims: "10"
+    requests.storage: "500Mi"
+```
+
+## LimitRange
+
+Define limits for resource consumption per objects. For example:
++ min/max compute resource per _Pod_ or container
++ min/max storage request per _PersistentVolumeClaim_
+
 # Observability
 
 ## Namespace
@@ -1003,8 +1029,6 @@ Four default namespaces:
 + kube-system - infrastructure pods
 
 Specify in metadata section of an object.
-
-`ResourceQuota` object defines quotas per namespace, for example maximum number of pods.
 
 ## Label
 
