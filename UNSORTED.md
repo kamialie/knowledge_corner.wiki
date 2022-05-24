@@ -53,3 +53,10 @@ $ base64 <<< "encoded_string"
 Common Log Format (CLF):
 + `<IP Address> <Client Id> <User Id> <Time> <Request> <Status> <Size>`
 + `127.0.0.1 - swills [13/Nov/2019:14:43:30 -0800] "GET /assets/234 HTTP/1.0" 200 2326`
+
+# Other
+
+Generate file with exact size
+```shell
+$ sudo dd if=/dev/zero of=/opt/sfw/bigfile bs=1M count=300
+```
