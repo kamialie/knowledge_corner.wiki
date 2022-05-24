@@ -513,6 +513,17 @@ Pod states:
   restarted at least once (most likely pod isn't configured correctly); k8s
   repeatedly makes new attempts
 
+### Environment variables
+
+_User defined_ environment variables are defined in _Pod_ spec as key/value pairs
+or via `valueFrom` parameter referencing some location or other Kubernetes
+resource.
+
+_System defined_ environment variables include _Service_ names available at the
+time of _Pod_ creation.
+
+Both types can not be updated once _Pod_ is created.
+
 ### Pause container
 
 _Pause container_ is used to get an IP address, prior to other containers,
@@ -1218,17 +1229,123 @@ might be wrong.
 
 # Storage
 
+[Rook](https://rook.io/) is a storage orchestration solution.
+
 Kubernetes provides storage abstraction as volumes and persistent volumes.
-Volumes is a method by which storage is attached to pods (not containers).
+Volumes is a method by which storage is attached to _Pods_ (not containers).
+
+Volume is a persistent storage deployed as part of of _Pod_ spec, including
+implementation details of particular _Volume_ type (`nfs`, `ebs`). Has a same
+lifecycle as _Pod_.
+
+Volumes are declared with `spec.volumes` and mount points are declared with
+`spec.containers.volumeMounts` parameters.
+
+Access modes:
++ `ReadWriteOnce` - read/write to a single node
++ `ReadOnlyMany` - read-only by multiple nodes
++ `ReadWriteMany` - read/write by multiple nodes
+
+Kubernetes groups volumes with the same access mode together and sorts them by
+size from smallest to largest. Claim is checked against each volume in the
+access mode group until matching size is found.
+
+## PersistentVolume
+
+Storage abstraction with a separate from _Pod_ lifecycle. Managed by `kubelet`
+- maps storage on the node and exposes it as a mount.
+
+Persistent volume abstraction has 2 components: _PersistentVolume_ and
+_PersistentVolumeClaim_. _PersistentVolume_ is a durable and persistent storage
+resource managed at the cluster level. _PersistentVolumeClaim_ are request and
+claim made by _Pods_ to use `PersistentVolumes`. User specifies volume size,
+access mode, and other storage characteristics. If a claim matches a volume,
+then claim is bound to that volume and _Pod_ can consume that resource.
+If no match can be found, Kubernetes will try to allocate one dynamically.
+
+_PersistentVolume_ is not a namespaced object, while _PersistentVolumeClaim_ is.
+
+Static provisioning workflow includes manually creating _PersistentVolume_,
+_PersistentVolumeClaim_, and specifying volume in _Pod_ spec.
+
+_PersistentVolume_:
+```yaml
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-store
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+  - ReadWriteMany
+  nfs:
+    ...
+```
+
+_PersistentVolumeClaim_
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nfs-store
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+	  storage: 10Gi
+```
+
+### Reclaim policy
+
+When _PersistentVolumeClaim_ object is deleted, _PersistentVolume_ may be
+deleted depending on reclaim policy.
+
+With `Retain` reclaim policy _PersistentVolume_ is not reclaimed after
+_PersistentVolumeClaim_ is deleted. _PersistentVolume_ changes to
+`Released` status. Creating new _PersistentVolumeClaim_ doesn't provide access
+to that storage, and if no other volume is available, claim stays in `Pending`
+state.
+
+### Dynamic provisioning
+
+_StorageClass_ resource allows admin to create a persistent volume provisioner
+(with type specific configurations). User requests a claim, and API server
+auto-provisions a _PersistentVolume_. The resource is reclaimed according to
+reclaim policy stated in _StorageClass_.
+
+Dynamic provisioning workflow includes creating a _StorageClass_ object and
+_PersistentVolumeClaim_ pointing to this class. When a _Pod_ is created,
+_PersistentVolume_ is dynamically created. `Delete` reclaim policy in
+_StorageClass_ will delete a _PersistentVolume_, if _PersistentVolumeClaim_
+is deleted.
+
+_StorageClass_
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: main
+provisioner:
+  kubernetes.io/azure-disk
+parameters:
+  ...
+```
+
+GKE has a default `standard` storage class that uses Compute Engine standard
+Persistent Disk. In GKE PVC with no defined storage class will use the
+`standard` one.
 
 ## emptyDir
 
-Simply empty directory that pods can use to read and write to. It is created
-when a pod is assigned to a node, and deleted when pod is removed from a node
-for any reason. Kubernetes creates `emptyDir` volume from a node's local disk or
-using a memory band file system.
+Simply empty directory that can be mount to container in a _Pod_. When a _Pod_
+is destroyed, the directory is deleted. Kubernetes creates `emptyDir` volume
+from a node's local disk or using a memory band file system.
 
 ## ConfigMap
+
+Can ingest data from a literal value, from a file or from a directory of files.
 
 Provides a way to inject application configuration data into pods. Can be
 referenced in a volume.
@@ -1240,12 +1357,23 @@ number, etc.
 date. Data is updated even if it is already connected to a pod (matter of
 seconds-minutes).
 
-Pods can refer to `ConfigMaps` in 3 ways:
-+ setting pod environment variable
-+ in pod commands
-+ by creating a volume
+Volume _ConfigMap_ can be updated. Can be set as immutable, meaning can't be
+changed once created. Namespaced.
 
-`ConfigMap` from command line:
+Creating individual key value pairs, f.e. via `--from-literal`, results in a
+map, while `--from-file` results in a single key with file's contents as a
+value.
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app1config
+data:
+  key: value
+```
+
+_ConfigMap_ from command line:
 ```shell
 # create
 $ kubectl create configmap [NAME] [DATA]
@@ -1259,15 +1387,54 @@ color.good=green
 color.bad=red
 ```
 
+_Pods_ can refer to _ConfigMap_ in 3 ways:
++ environment variables - `valueFrom` specifies each key individually,
+  `envFrom` creates a variable for each key/value pair in _ConfigMap_
+	```yaml
+	spec:
+	  containers:
+	  - name: app1
+	    env:
+		- name: username
+		  valueFrom:
+		    configMapKeyRef:
+			  name: app1config
+			  key: username
+	     envFrom:
+		 - configMapRef:
+		     name: app1env
+	```
++ volume - depending on how _ConfigMap_ is created could result in one file
+  with many values or many files with value in each one
+	```yaml
+	spec:
+	  volumes:
+	    - name: app1config
+		  configMap:
+		    name: app1config
+	  containers:
+	  - name; app1
+	    volumeMounts:
+		- name: app1config
+		  mountPath: /etc/config
+	```
++ _Pods_ commands
+
+System components and controllers can also use _ConfigMaps_.
+
 ## Secret
 
 Similar to `ConfigMap`, but used to store sensitive data.
 
-In case of passing value from files, they should have single entries. File names
-will serve as keys, while content will be its value. Command-line creating is
-similar to `ConfigMaps`.
+In case of passing value from files, they should have single entries. File's name
+serves as a key, while value is it's content.
 
 `Kubelet` syncs `Secret` volumes just as `ConfigMap` volumes.
+
+By default values are only base64 encoded, but [encryption can also be set
+up](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/).
+_Secret_ resource is namespaced, and only _Pods_ in the same namespace can
+reference given _Secret_.
 
 Values passed will be base64 encoded strings (check result with commands below):
 ```shell
@@ -1275,45 +1442,51 @@ $ echo -n "admin" | base64
 $ echo -n "password" | base64
 ```
 
-Example manifest file that uses encoded earlier strings.
-
-Types of secrets:
-+ Generic - creating secrets from files, directories or literal values
+_Secret_ types:
++ `generic` - creating secrets from files, directories or literal values
 + TLS - private-public encryption key pair; pass Kubernetes public key
 certificate encoded in PEM format, and also supply the private key of that
 certificate
-+ Docker registry - can be used to pass credential to a private docker registry
-to be able to pull images
++ `docker-registry` - credentials for a private docker registry (Docker Hub,
+  cloud based container registries)
 
-## downwoardAPI
+Can be exposed to _Pod_ as environment variable or volume/file, latter being
+able to be updated and reflected in a _Pod_. A _Secret_ can be marked as
+`immutable` - can no be changed after creation. A _Pod_ using such _Secret_
+must also be deleted to be able to read a new _Secret_ with the same name and
+updated value.
 
-Provides downwoard API data to apps. It is a way container learns about it's
-environment.
+_Secrets_ can be specified individually or all from a _Secret_ object, in which
+case keys will be used as environment names:
+```yaml
+spec:
+  containers:
+  - name: one
+    env:
+	- name: APP_USERNAME
+	  valueFrom:
+	    secretKeyRef:
+		  name: app1
+		  key: USERNAME
+  - name: two
+    envFrom:
+	- secretKeyRef:
+        name: app2
+```
 
-## PersistentVolume
-
-Persistent volume abstraction has 2 components: `PersistentVolume` and
-`PersistentVolumeClaim`. `PersistentVolume` is a durable and persistent storage
-resource managed at the cluster level. `PersistentVolumeClaims` are request and
-claims made by Pods to use `PersistentVolumes`. There you specify volume size,
-access mode, and storage class (storage characteristics). If a claim matches a
-volume, then claim is bound to that volume and Pod can consume that resource.
-
-In order for a claim to be successful storage class and access mode must match.
-If no match can be found, Kubernetes will try to allocate one dynamically.
-
-GKE has a default `standard` storage class that uses Compute Engine standard
-Persistent Disk. In GKE PVC with no defined storage class will use the
-`standard` one.
-
-By default, deleting PVC will also delete the provisioned PV, unless
-`persistentVolumeReclaimPolicy: Retain` is specified in PVC.
-
-Access modes:
-+ `ReadWriteOnce` - mounts as read/write to a single node
-+ `ReadOnlyMany` - read-only to many nodes
-+ `ReadWriteMany` - read/write to many nodes (GCP persitent disk do not support
-this mode)
+Exposing as a file creates a file for each key and puts its value inside the
+file:
+```yaml
+spec:
+  volumes:
+  - name: appconfig
+    secret:
+	  secretName: app
+  containers:
+    volumeMounts:
+	- name: appconfig
+	  mountPath: /etc/appconfig
+```
 
 # Security
 
