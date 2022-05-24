@@ -72,6 +72,8 @@ that user can change. Each object has two elements: object spec (desired state)
 and object state (current state). All Kubernetes objects are identified by a
 unique name(set by user) and a unique identifier(set by Kubernetes).
 
+Sample image for testing `gcr.io/google-samples/hello-app:1.0`.
+
 # Architecture
 
 + [Networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
@@ -152,7 +154,8 @@ Container runtime, which handles container's lifecycle. Kubernetes supports
 the following and can use any other that is CRI (Container Runtime Interface)
 compliant:
 + docker
-+ [containerd](https://containerd.io/)
++ [containerd](https://containerd.io/), includes `ctr` for managing images and
+  `crictl` for managing containers
 + [CRI-O](https://cri-o.io/)s
 + [frakti](https://github.com/kubernetes/frakti#frakti)
 
@@ -1503,6 +1506,12 @@ any change information. `--record` option can be used to write the command to
 by `kubectl rollout history`.
 
 `--cascade=orphane` deletes the controller, but not objects it has created.
+
+Change manifest and object from cli (in JSON parameter specify field to change
+from root):
+```shell
+$ kubectl patch <object_type> <name> -p <json>
+```
 
 ### Events
 
