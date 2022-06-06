@@ -49,19 +49,19 @@ chart-demo
 	 |--- tests
 	     |--- test-connection.yaml
 ```
-+ `chart-demo` - chart name
-+ `Chart.yml` - chart properties (f.e. name, version); dependencies are also
-listed here (or dependency chars can be added to `charts` folder as archive
-files)
-+ `templates` - k8s object definition files; customizable files with
-placeholders that are replaced by values in `values.yml`
++ `chart-demo` - Chart name
++ `Chart.yml` - Chart properties (f.e. name, version); dependencies are also
+  listed here (or dependency chars can be added to `charts` folder as archive
+  files)
++ `templates` - Kubernetes object definition files; customizable files with
+  placeholders that are replaced by values in `values.yml`
 + `NOTES.txt` - descriptions (port numbers of services, etc), howto, other
-notes for the user of the chart; each time chart is installed, the contents are
-rendered to the console; subject to templating as well
+  notes for the user of the chart; each time chart is installed, the contents
+  are rendered to the console; subject to templating as well
 + `values.schema.json` - defines the structure of values in `values.yml` file
 + `tests` - pod definitions for testing
-+ `crds` - k8s custom resources definition (installed before other objects and
-are subjects to limitation)
++ `crds` - Kubernetes custom resources definition (installed before other
+  objects and are subjects to limitation)
 
 `Chart.yml`:
 ```yaml
@@ -401,6 +401,20 @@ $ helm list
 
 # info on caching data location on client side
 $ helm env
+```
+
+### Repository
+
+Search Charts using keywords after adding repository:
+```shell
+$ helm repo add bitnami https://charts.bitnami.com/bitnami
+$ helm search repo bitnami
+```
+
+Fetch and examine Chart files:
+```shell
+$ helm fetch bitnami/apache --untar
+$ cd apache
 ```
 
 # Learning
