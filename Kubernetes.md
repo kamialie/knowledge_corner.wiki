@@ -33,6 +33,7 @@
 + [Network](#network)
 	+ [Service](#service)
 	+ [Endpoint](#endpoint)
+	+ [Ingress](#ingress)
 + [Storage](#storage)
 	+ [ConfigMap](#configmap)
 	+ [Secret](#secret)
@@ -524,6 +525,8 @@ time of _Pod_ creation.
 
 Both types can not be updated once _Pod_ is created.
 
+---
+
 ### Pause container
 
 _Pause container_ is used to get an IP address, prior to other containers,
@@ -986,6 +989,9 @@ Controllers, Deployments); by default these items are excluded, when using
 kubectl command (can be viewed explicitly)
 + `kube-public` - for objects publicly readable for all users
 
+Creating a _Namespace_ also creates DNS subdomain
+`<ns_name>.svc.<cluster_domain>`.
+
 Can also be used as a security boundary for RBAC or naming boundary (same
 resource name in different namespaces). An given object can exist only in one
 namespace. Not all objects are namespaced (generally physical objects like
@@ -1027,10 +1033,10 @@ Not all resources are in a namespace. Use commands below to list resources that
 are in a namespace and those that are not.
 ```shell
 # In a namespace
-kubectl api-resources --namespaced=true
+$ kubectl api-resources --namespaced=true
 
 # Not in a namespace
-kubectl api-resources --namespaced=false
+$ kubectl api-resources --namespaced=false
 ```
 
 Four default namespaces:
@@ -1133,47 +1139,106 @@ $ kubectl annotate <object_type> <name> key=<new_value> --overwrite
 $ kubectl annotate <object_type> <name> <key>-
 ```
 
-# Networking
+# Network
 
-All pods can communicate with each other on all nodes.
+All _Pods_ can communicate with each other on all nodes. Software (agents) on a
+given node can communicate with all _Pods_ on that node.
 
 Network types:
-+ pod
 + node (real infrastructure)
-+ cluster
++ pod - implemented by network plugin, IPs are assigned from `PodCidrRange`,
+  but could also be assigned from the node network
++ cluster - used by _Services_ using `ClusterIP` type, assigned from
+  `ServiceClusterIpRange` parameter from API server and controller manager
+  configurations
+
+Pod-to-Pod communication on the same node goes through bridge interface. On
+different nodes could use Layer 2/Layer 3/overlay options. _Services_ are
+implemented by `kube-proxy` able to expose _Pods_ both internally and
+externally.
 
 Pause/Infrastructure container starts first and sets up the namespace and
-network stack inside a pod, which is then used by the application container(s).
+network stack inside a _Pod_, which is then used by the application container(s).
 This let's container(s) restart without interrupting network namespace. Pause
-container has a lifecycle of the pod (created and deleted along with the pod).
+container has a lifecycle of the _Pod_ (created and deleted along with the _Pod_).
 
 Container Network Interface (CNI) is abstraction for implementing container and
 pod networking (setting namespaces, interfaces, bridge configurations, IP
 addressing). CNI sits between k8s and container runtime. CNI plugins are usually
-deployed as pods controlled by DaemonSets running on each node.
+deployed as _Pods_ controlled by _DaemonSets_ running on each node.
 
 Expose container directly to the client:
 ```shell
 $ kubectl port-forward <pod_name> <localhost_port>:<pod_port>
 ```
 
+### DNS
+
+DNS is available as a _Service_ in a cluster, and _Pods_ by default are configured
+to use it. Provided by CoreDNS (since v1.13). Configuration is stored as _ConfigMap_ `coredns`
+in `kube-system` namespace, which is mounted to `coredns` _Pods_ as
+`/etc/coredns/Corefile`. Updates to _ConfigMap_ get propagated to CoreDNS _Pods_ in
+about 1-2 minutes - check logs for reload message. More
+[plugins](https://coredns.io/plugins/) can be enabled for additional
+functionality.
+
+`dnsPolicy` settings in _Pod_ spec can be set to the following:
++ `ClusterFirst` (default) - send DNS queries with cluster prefix to `coredns`
+  service
++ `Default` - inherit node's DNS
++ `None` - specify DNS settings via another parameter, `dnsConfig`
+	```yaml
+	spec:
+	  dnsPolicy: "None"
+	  dnsConfig:
+		nameservers:
+		- 9.9.9.9
+	```
+
+A records:
++ for _Pods_ - `<ip_in_dash_form>.<namespace>.pod.cluster.local`
++ for _Services_ - `<service_name>.<namespace>.svc.cluster.local`
+
+Troubleshooting DNS can be done by creating a _Pod_ with network tools,
+creating a _Service_ and running a DNS lookup (other tools __dig__, __nc__,
+__wireshark__):
+```shell
+$ nslookup <service_name> <kube-dns_ip>
+```
+
+Traffic can access a _Service_ using a name, even in a different namespace just
+by adding a namespace's name:
+```shell
+# will fail if service is in different namespace
+$ curl <service_name>
+
+# works across namespaces
+$ curl <service_name>.<namespace>
+```
+
 ## Service
+
+Provides persistent endpoint for clients (virtual IP and DNS). Load balances
+traffic to _Pods_ and automatically updates during _Pod_ controller operations.
+Labels and selectors are used to determine which _Pods_ are part of a
+_Service_. Default and popular implementation is `kube-proxy` on the node's
+iptables.
 
 Acts as a network abstraction for Pod access. Allows communication between sets
 of deployments. A unique ID is assigned at creation time, which can be used by
 other Pods to talk to each other.
 
-Kind of services:
-+ internal - only within cluster
-+ external - endpoint available through Node IP: port (NodePort)
-+ load balancer - expose application to the internet with a load balancer
-(available with a cloud provider)
+_Service_ is a operator inside `kube-controller-manager`, which sends requests
+via `kube-apiserver` to network plugin (f.e. Calico) and `kube-proxy` on nodes.
+Also creates an _Endpoint_ operator, which queries _Pods_ with specific label
+for ephemeral IPs.
 
+Imperatively create a new _Service_ (`NodePort` type):
 ```shell
 # create a service
-$ kubectl expose deployment <deployment_name> \
---port 80 \
---target-port 8080
+$ kubectl expose deployment <name> \
+	--port 80 \
+	--target-port 8080
 ```
 
 Service lists _endpoints_ which are individual IP:PORT pairs of underlying
@@ -1181,51 +1246,139 @@ pods. Can access directly for troubleshooting.
 
 `service/kubernetes` is a API server service.
 
-A _service_ is an controller which listens to _endpoint_ controller to provide
+A _Service_ is an controller which listens to _endpoint_ controller to provide
 persistent IP for Pods. Send messages (settings) via API server to `kube-proxy`
 on every node, and to network plugin. Also handles access policies for inbound
 requests.
 
-Create an endpoint object. See the routing IPs:
+Creates an _Endpoint_ object. See the routing IPs:
 ```shell
 $ kubectl describe endpoints <service_name>
 ```
 
+Each _Service_ gets a DNS A/AAAA record in cluster DNS in the form
+`<svc_name>.<namespace>.svc.<cluster_domain>`.
+
+`kubectl proxy` command create a local proxy allowing requests to Kubernetes API:
+```shell
+$ kubectl proxy &
+# access foo service
+$ http://localhost:8001/api/v1/namespaces/default/services/foo
+# if service has a port_name configured
+$ http://localhost:8001/api/v1/namespaces/default/services/foo:<port_name>
+```
+
 ### ClusterIP
 
-Exposes the service on an IP address that is only accessible from within this
-cluster. This is the default type (not specifying type of service defaults to
-`ClusterIP`). If service is created before corresponding pods, they get hostname
-and IP address as environment variables.
+Default _Service_ type. Exposes the _Service_ on a cluster-internal IP (exists
+in iptables on the nodes). IP is chosen from a range specified as a
+`ServiceClusterIPRange` parameter both on API server and controller manager
+configurations. If service is created before corresponding _Pods_, they get
+hostname and IP address as environment variables.
 
 ---
 
 ### NodePort
 
-Exposes the service on the IP address of each node in the cluster, at a specific
-port number, making it available outside the cluster. Built on top of
-`ClusterIP` service. `nodeport` option is set automatically from the range 30000
-to 32767 or can be specified by user if falls within range.
+Exposes the _Service_ on the IP address of each node in the cluster at a
+specific port number, making it available outside the cluster. Built on top of
+`ClusterIP` _Service_ - creates `ClusterIP` _Service_ and allocates port on all
+nodes with a firewall rule to direct traffic on that node to `ClusterIP` persistent
+IP. `NodePort` option is set automatically from the range 30000 to 32767 or can be
+specified by user, if it falls within the range.
+
+Regardless of which node is requested traffic is routed to `ClusterIP`
+_Service_ and then to _Pod(s)_ (all implemented by `kube-proxy` on the node).
 
 ---
 
 ### LoadBalancer
 
-Exposes the service externally, using a load balancing service provided by a cloud
-provider or add-on. Builds on the `ClusterIP` service.
+Exposes the service externally, using a load balancing service provided by a
+cloud provider or add-on.
+
+Creates a `NodePort` _Service_ and makes an async request for to use a load
+balancer. If listener does not answer (no load balancer is created), stays in
+_Pending_ state.
 
 With GKE it is implemented using GCP's network Load Balancer. GCP will assign
-assign static IP address to load balancer and it will further direct traffic to
-nodes (random). `kube-proxy` will choose random pod, which may reside on a
+assign static IP address to load balancer, which directs traffic to
+nodes (random). `kube-proxy` will choose random _Pod_, which may reside on a
 different node to ensure even balance (this is default). Respond will take same
 route back. Use `externalTrafficPolicy: Local` option to disable this behaviour
 and enforce `kube-proxy` to direct traffic to local pods.
+
+---
+
+### ExternalName
+
+Provides service discovery for external services. Kubernetes creates a `CNAME`
+record for external DNS record, allowing _Pods_ to access external services
+(does not have selectors, defined _Endpoints_ or ports).
+
+---
+
+### Headless services
+
+Allows interfacing with other service discovery mechanisms (not tied to
+Kubernetes). Define by explicitly specifying `None` in `spec.clusterIP` field.
+`ClusterIP` is not allocated and `kube-proxy` does not handle this _Service_
+(no load balancing nor proxying).
+
+_Service_ with selectors - _Endpoint_ controller creates endpoint records and
+modifies DNS config to return A records (IP addresses) pointing directly to
+_Pods_. Client decides which one to use. Often used with stateful applications.
+
+_Service_ without selectors - no _Endpoints_ are created. DNS config may look
+for CNAME record for `ExternalName` type or any _Endpoint_ records that share
+a name with a _Service_ (_Endpoint_ object(s) needs to be created manually, and
+can also include external IP).
 
 ## Endpoint
 
 Usually not managed directly, represents IPs for _Pods_ that match particular
 service. If _Endpoint_ is empty, meaning no matching _Pods_, service definition
 might be wrong.
+
+## Ingress
+
+Consists of _Ingress_ object describing various rules on how HTTP traffic gets
+routed to _Services_ (and ultimately to _Pods_) and _Ingress_ controller
+(daemon in a _Pod_) watching for new rules (`/ingresses` endpoint in the API
+server). Cluster may have multiple _Ingress_ controllers. _Ingress_ class or annotation can be used to
+associated an object with a particular controller (can also create a default
+class). Absense of an Ingress class or annotation will cause every controller
+to try to satisfy the traffic.
+
+Both L4 and L7 can be configured.
+_Ingress_ also provides load balancing directly to _Endpoint_ bypassing
+`ClusterIP`. Name-based virtual hosting is available via host header in HTTP
+request. Also provides path-based routing and TLS termination.
+
+_Ingress_ controller can be implemented in various ways: nginx _Pods_, external
+hardware (f.e. Citrix), cloud-ingress provider (f.e. AppGW, AWS ALB).
+
+Main difference with a `LoadBalancer` _Service_ is that this resource operates
+on level 7, which allows it to provide name-based virtual hosting, path-based
+routing, tls termination and other capabilities.
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: example-ingress
+spec:
+  ingressClassName: nginx
+  # non-matching traffic or when no rules are defined
+  defaultBackend:
+    service:
+	  name: example-service
+	  port:
+	    number: 80
+```
+
+Currently 3 Ingress Controllers are supported: AWS, GCE, nginx.
+[Nginx Ingress setup](https://github.com/kubernetes/ingress-nginx/blob/main/docs/deploy/index.md).
 
 # Storage
 
@@ -1307,6 +1460,8 @@ _PersistentVolumeClaim_ is deleted. _PersistentVolume_ changes to
 `Released` status. Creating new _PersistentVolumeClaim_ doesn't provide access
 to that storage, and if no other volume is available, claim stays in `Pending`
 state.
+
+---
 
 ### Dynamic provisioning
 
@@ -1561,7 +1716,7 @@ Install Kubernetes dashboard (runs Pods in `kubernetes-dashboard` namespace):
 	```
 	$ kubectl proxy
 	```
-+ sccess the following page (port may vary)
++ access the following page (port may vary)
   `http://localhost:8001/api/v1/namespaces/kubernetes-dashboard/services/https:kubernetes-dashboard:/proxy`
 + choose token option and supply the output of the following command:
 	```shell
@@ -1708,6 +1863,12 @@ Change manifest and object from cli (in JSON parameter specify field to change
 from root):
 ```shell
 $ kubectl patch <object_type> <name> -p <json>
+```
+
+Get privileged access to a node through interactive debugging container (will
+run in host namespace, node's filesystem will be mounted at `/host`)
+```shell
+$ kubectl debug node/<name> -ti --image=<image_name>
 ```
 
 ### Events
