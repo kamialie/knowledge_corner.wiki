@@ -451,6 +451,23 @@ $ netstat -tulp
 
 `-n` saves time by disabling nameserver address-to-name lookup
 
+## curl
+
+To imitate host value (proper DNS)  pass it as a header:
+```shell
+$ curl http://$IP:$PORT/<path> --header 'Host: <some_host>'
+```
+
+Test self-signed certificate without registered DNS record:
+```shell
+$ curl https://<custom_host>:$PORT/ --resolve <custom_host>:$PORT:$IP --insecure
+```
+
+Find out your public IP:
+```shell
+$ curl ifconfig.io
+```
+
 # Certification
 
 + [CompTIA Network+](https://www.comptia.org/certifications/network)
