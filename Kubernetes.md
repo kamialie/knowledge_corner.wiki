@@ -23,6 +23,7 @@
 	+ [DaemonSet](#daemonset)
 	+ [Job](#job)
 	+ [CronJob](#cronjob)
++ [Scheduling](#scheduling)
 + [Autoscaling](#autoscaling)
 + [Resource management](#resource-management)
 + [Observability](#observability)
@@ -927,8 +928,195 @@ _Pod_ should be idempotent.
 
 Kubernetes retains number of successful and failed jobs in history, which is by
 default 3 and 1 respectively. Options `successfulJobsHistoryLimit` and
-`failedJobsHistoryLimit` may be used to control this behaviour. Deleting
+`failedJobsHistoryLimit` may be used to control this behavior. Deleting
 _CronJob_ also deletes all _Pods_.
+
+# Scheduling
+
+The job of a scheduler is to assign new Pods to nodes. Default is
+`kube-scheduler`, but a custom one can be written and set.
+
+Node selection goes through 3 stages:
++ Filtering - remove nodes that can not run the Pod (apply hard constraints,
+  such as available resources, `nodeSelectors`, etc)
++ Scoring - gather list of nodes that can run the Pod (apply scoring functions
+  to prioritize node list for the most appropriate node to run workload);
+  ensure Pods of the same service are spread evenly across nodes, node
+  affinity and taints are also applied
++ Binding - updating node name in Pod's object
+
+`PriorityClass` and `PriorityClassName` Pod's settings can be used to evict
+lower priority Pods to allow higher priority ones to be scheduled (scheduler
+determines a node where a pending Pod could run if one or more lower priority
+ones were to be evicted). Pod Disruption Budget can limit number of Pods to be
+evicted and ensure enough Pods are running at all times, but it could still
+be violated by scheduler, if no other option is available.
+
+End result of a scheduling process is assigning a Binding (Kubernetes API
+object in `api/v1` group) to a Pod that specifies where it should run. Can also
+be assigned manually without any scheduler.
+
+To manually schedule a Pod to a node (bypass scheduling process) specify
+`nodeName` (node must already exist); resource constraints still apply. This
+way a Pod can still run on a _cordoned_ node, since scheduling is basically
+disabled and node is assigned directly.
+
+Custom scheduler can be implemented; also multiple schedulers can run
+concurrently. Custom scheduler is packed and deployed as a system Pod. Default
+scheduler [code](https://github.com/kubernetes/kubernetes/tree/master/pkg/scheduler).
+Define which scheduler to use in Pod's spec, if none specified, default is
+used. If specified one isn't running, the Pod remains in __Pending__ state.
+
+```shell
+# View scheduler and other info
+$ kubectl get events
+```
+
+## Scheduling policy
+
+__Priorities__ are functions used to weight resources. By default, node with
+the least number of Pods will be ranked the highest (unless
+`SelectorSpreadPriority` is set). `ImageLocalityPriorityMap` favors nodes that
+already have the container image. `cp/pkg/scheduler/algorithm/priorities`
+contains the list of priorities.
+
+Example file for a scheduler policy:
+```yaml
+kind: Policy
+apiVersion: v1
+predicates:
+  - name: MatchNodeSelector
+    order: 6
+  - name: PodFitsHostPorts
+    order: 2
+  - name: PodFitsResources
+    order: 3
+  - name: NoDiskConflict
+    order: 4
+  - name: PodToleratesNodeTaints
+    order: 5
+  - name: PodFitsHost
+    order: 1
+priorities:
+  - name: LeastRequestedPriority
+    weight : 1
+  - name: BalancedResourceAllocation
+    weight : 1
+  - name: ServiceSpreadingPriority
+    weight : 2
+  - name: EqualPriority
+    weight : 1
+hardPodAffinitySymmetricWeight: 10
+```
+
+Typically passed as `--policy-config-file` and `--scheduler-name` parameters.
+This would result in 2 schedulers running in a cluster. Client can then choose
+one in Pods spec.
+
+## Node selector
+
+Assign labels to nodes and use `nodeSelector` on Pods to place them on certain
+nodes. Simple key/value check based on _matchLabels_. Usually used to apply
+hardware specification (hard disk, GPU) or workload isolation. All selectors
+must be met, but node could have more labels.
+
+`nodeName` could be used to schedule a Pod to a specific single node.
+
+## Affinity
+
+Like node selector uses labels on nodes to make scheduling decisions, but with
+_matchExpressions_. _matchLabels_ can still be used with affinity as well for
+simple matching.
+
++ `nodeAffinity` - use labels on nodes (should some day replace `nodeSelector`)
++ `podAffinity` - try to schedule Pods together using Pod labels (same
+  nodes, zone, etc)
++ `podAntiAffinity` - keep Pods separately (different nodes, zones, etc)
+
+Scheduling conditions:
++ `requiredDuringSchedulingIgnoredDuringExecution` - Pod is scheduled only if
+  all conditions are met (hard rule)
++ `preferredDuringSchedulingIgnoredDuringExecution` - Pod gets scheduled even 
+  if a node with all matching conditions is not found (soft rule, preference);
+  weight 1 to 100 can be assigned to each rule
+
+Affinity rules use __In__, __NotIn__, __Exists__, and __DoesNotExist__ operators.
+Particular label is required to be matched when the Pod starts, but not required,
+if the label is later removed. However,
+`requiredDuringSchedulingRequiredDuringExecution` is planned for the future.
+
+Schedule caching Pod on the same node as a web server Pod.
+```yaml
+spec:
+  containers:
+    - name: cache
+  ...
+  affinity:
+    podAffinity:
+	  requiredDuringSchedulingIgnoredDuringExecution:
+	    - labelSelector:
+	        matchExpressions:
+		      - key: app
+		        operator: In
+			    values:
+			  - webserver
+	      topologyKey: "kubernetes.io/hostname"
+```
+
+## Taints and tolerations
+
+Opposite of selectors, keeps Pods from being placed on certain nodes. Taints
+allow to avoid scheduling, while Tolerations allow to ignore a Taint and be
+scheduled as normal.
+
+```shell
+$ kubectl taint nodes <node_name> <key>=<value>:<effect>
+$ kubectl taint nodes <node_name> key1=value1:NoSchedule
+# Remove a taint
+$ kubectl taint nodes <node_name> key:<effect>-
+```
+
+Effects:
++ `NoSchedule` - do not schedule Pod on a node, unless toleration is present,
+  existing Pods continue to run
++ `PreferNoSchedule` - try to avoid particular node, running pods are
+  unaffected
++ `NoExecute` - evacuate all existing Pods, unless one has a toleration, and do
+  not schedule new Pods; `tolerationSeconds` can specify for how long a Pod can
+  run before being evicted, in certain cases `kubelet` could add 300 seconds to
+  avoid unnecessary evictions
+
+Default operator is `Equal`. `Exists` should not be specified; if an empty key
+uses `Exists` operator, it will tolerate every taint. If effect is not
+specified, but a key and operator are declared, all effects are matched.
+
+All parts have to match to the taint on the node:
+```yaml
+spec:
+  containers:
+  ...
+  tolerations:
+  - key: <key>
+    operator: "Equal"
+	value: <value>
+	effect: NoSchedule
+```
+
+## Node cordoning
+
+Marks node as unschedulable, preventing new Pods from being scheduled, but does
+not remove already running Pods. Used as preparatory step before reboot or
+maintenance.
+
+```shell
+$ kubectl cordon <node>
+# gracefuly evict Pods
+# optionally ignore daemonsets, since f.e. kube-proxy is deployed as daemonset
+$ kubectl drain <node> --ignore-daemonsets
+```
+
+Individual Pods won't be removed by _draining_ the node, since they are not
+managed by a controller. Add `--force` option to remove.
 
 # Autoscaling
 
