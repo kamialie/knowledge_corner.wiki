@@ -192,6 +192,21 @@ traffic, implements services.
 + `iptables` mode
 + `ipvs` mode (alpha)
 
+## High availability
+
+HA cluster (stacked etcd topology) has at least 3 control plane nodes, since
+etcd requires at least 2 nodes online to reach a quorum. API server and etcd
+Pods run on all control plane nodes, which `scheduler` and `controller-manager`
+are on standby node, which ensures only one replica is running at any given
+time (implemented via lease mechanism). Load balancer in front of API server
+evenly distributes traffic from nodes and outside the cluster. Since API server
+and etcd are linked together on a given control plane node, there is a linked
+redundancy between components.
+
+In external etcd topology etcd cluster (at least 3 nodes) is set up separately
+from the control plane. API server references this etcd cluster, while the rest
+is the same as in previous topology.
+
 # Installation and configuration
 
 Recommended minimum hardware requirements:
@@ -290,6 +305,9 @@ $ kubeadm reset
 $ kubectl describe node <node_name>
 ```
 
+If node is rebooted, Pods running on that node stay scheduled on it, until
+`kubelet`'s eviction timeout parameter (default 5m) is exceeded,
+
 ## Upgrading cluster
 
 `kubeadm upgrade`
@@ -301,17 +319,28 @@ $ kubectl describe node <node_name>
 + __node__ - allows updating `kubelet` of worker node or control planes of
  other cp node; accesses __phase__ command to step through the process
 
-Control plane node should be upgraded first. Steps are similar for control
+Control plane node(s) should be upgraded first. Steps are similar for control
 plane and worker nodes.
 
-Control plane: check available and current versions. Then upgrade `kubeadm` and
-verify. Drain the pods (ignoring daemonsets). Verify upgrade plan and apply it.
-`kubctl get nodes` would still show old version at this point. Upgrade
-`kubelet`, `kubectl` and restart the daemon. Now `..get nodes` should be
+kubeadm-based cluster can only be upgraded by one minor version (e.g 1.16 -> 1.17).
+
+### Control plane upgrade
+
+Check available and current versions. Then upgrade `kubeadm` and verify. Drain the
+Pods (ignoring DaemonSets). Verify upgrade plan and apply it. `kubctl get nodes`
+would still show old version at this point. Upgrade `kubelet`, `kubectl` and restart the daemon. Now `..get nodes` should be
 updated. Allow pods to be scheduled on the node.
 
-Worker: same process as on control plane, except `kubeadm upgrade` command
+---
+
+### Worker upgrade
+
+Same process as on control plane, except `kubeadm upgrade` command
 difference, and `kubectl` commands being executed on control plane.
+
+---
+
+### Upgrade CLI
 
 + view available versions
 	```shell
@@ -353,6 +382,57 @@ difference, and `kubectl` commands being executed on control plane.
 	```shell
 	$ kubectl uncordon <node_name>
 	```
+
+## etcd backup
+
+Etcd backup file contains the entire state of the cluster. Secrets are not
+encrypted (only hashed), therefore, backup file should be encrypted and
+securely stored.
+
+Usually backup script is performed by Linux or Kubernetes cron jobs.
+
+By default, there is single etcd Pod running on control plane node. All data is
+stored at `/var/lib/etcd`, which is backed by `hostPath` volume on the node.
+
+`etcdctl` should match etcd running in a Pod, use `etcd --version` command to
+find out.
+
+```shell
+$ ETCDCTL_API=3 etcdctl --endpoints=<host>:<port> <command> <args>
+# Running etcdctl on master node
+$ ETCDCTL_API=3 etcdctl --endpoints=http://127.0.0.1:2379
+	--cacert=/etc/kubernetes/pki/etcd/ca.crt \
+	--cert=/etc/kubernetes/pki/etcd/server.crt \
+	--key=/etc/kubernetes/pki/etcd/server.key \
+	snapshot save /var/lib/dat-backup.db
+# Check the status of backup
+$ etcdctl --write-out=table snapshot status <backup_file>
+```
+
+Restoring the backup to the default location:
+```shell
+$ export ETCDCTL_API=3
+# Restore backup to another location
+# By default restores in the current directory at subdir ./default.etcd
+$ etcdctl snapshot restore <backup_file>
+# Move the original data directory elsewhere
+$ mv /var/lib/etcd /var/lib/etcd.OLD
+# Stop etcd container at container runtime level, since it is static container
+# Move restored backup to default location, `/var/lib/etcd`
+$ mv ./default.etcd /var/lib/etcd
+# Restarted etcd will find new data
+```
+
+Restoring the backup to the custom location:
+```shell
+$ etcdctl snapshot restore <backup_file> --data-dir=/var/lib/etcd.custom
+# Update static Pod manifest:
+# 1. --data-dir=/var/lib/etcd.custom
+# 2. mountPath: /var/lib/etcd.custom (volumeMounts)
+# 3. path: /var/lib/etcd.custom (volumes, hostPath)
+# Updating manifest triggers Pod restart (also kube-controller-manager
+# and kube-scheduler
+```
 
 # API
 
