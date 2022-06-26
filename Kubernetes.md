@@ -7,6 +7,7 @@
 + [Maintenance](#maintenance)
 	+ [Node](#node)
 	+ [Upgrading cluster](#upgrading-cluster)
+	+ [Troubleshooting](#troubleshooting)
 + [API](#api)
 	+ [Request](#request)
 	+ [Curl](#curl)
@@ -31,6 +32,7 @@
 	+ [Label](#label)
 	+ [Annotation](#annotation)
 + [Monitoring](#monitoring)
+	+ [Events](#events)
 + [Network](#network)
 	+ [Service](#service)
 	+ [Endpoint](#endpoint)
@@ -97,6 +99,11 @@ Worker components (also present on control plane node):
 + [container runtime](#container-runtime)
 + [kubelet](#kubelet)
 + [kube-proxy](#proxy)
+
+```shell
+# Get status on components
+$ kubectl get componentstatuses
+```
 
 ### API server
 
@@ -176,8 +183,12 @@ Pod's lifecycle.
 + ensures access to storage, Secrets and ConfigMaps 
 + executes health checks for Pod/node
 
-kubelet process is managed by systemd when building cluster with kubeadm. Once
-running it will start every Pod found in `/etc/kubernetes/manifests`. 
+`kubelet` process is managed by systemd when building cluster with `kubeadm`.
+Once running it will start every Pod found in `staticPodPath` setting (default
+is `/etc/kubernetes/manifests`). View the status and config files of `kubelet`
+with `systemctl status kubelet.service`,
+`/etc/systemd/system/kubelet.service.d/10-kubeadm.conf` - systemd unit config.
+Default `kubelet` config - `/var/lib/kubelet/config.yaml`.
 
 ---
 
@@ -432,6 +443,30 @@ $ etcdctl snapshot restore <backup_file> --data-dir=/var/lib/etcd.custom
 # 3. path: /var/lib/etcd.custom (volumes, hostPath)
 # Updating manifest triggers Pod restart (also kube-controller-manager
 # and kube-scheduler
+```
+
+## Troubleshooting
+
++ [Applications](https://kubernetes.io/docs/tasks/debug/debug-application/)
+	+ [Pods](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/)
+	+ [Services](https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/)
++ [Cluster](https://kubernetes.io/docs/tasks/debug/debug-cluster/)
+
+### Network troubleshooting
+
+__sniff__ plugin allows to see networking traffic from within, since cluster
+network traffic is encrypted. __sniff__ requires Wireshark and ability to
+export graphical display. __sniff__  command will use the first container,
+unless `-c` option is used:
+```shell
+$ kubectl krew install sniff <pod> -c <container>
+```
+
+Troubleshooting DNS can be done by creating a _Pod_ with network tools,
+creating a _Service_ and running a DNS lookup (other tools __dig__, __nc__,
+__wireshark__):
+```shell
+$ nslookup <service_name> <kube-dns_ip>
 ```
 
 # API
@@ -1047,11 +1082,6 @@ scheduler [code](https://github.com/kubernetes/kubernetes/tree/master/pkg/schedu
 Define which scheduler to use in Pod's spec, if none specified, default is
 used. If specified one isn't running, the Pod remains in __Pending__ state.
 
-```shell
-# View scheduler and other info
-$ kubectl get events
-```
-
 ## Scheduling policy
 
 __Priorities__ are functions used to weight resources. By default, node with
@@ -1466,13 +1496,6 @@ functionality.
 A records:
 + for _Pods_ - `<ip_in_dash_form>.<namespace>.pod.cluster.local`
 + for _Services_ - `<service_name>.<namespace>.svc.cluster.local`
-
-Troubleshooting DNS can be done by creating a _Pod_ with network tools,
-creating a _Service_ and running a DNS lookup (other tools __dig__, __nc__,
-__wireshark__):
-```shell
-$ nslookup <service_name> <kube-dns_ip>
-```
 
 Traffic can access a _Service_ using a name, even in a different namespace just
 by adding a namespace's name:
@@ -1973,7 +1996,24 @@ level).
 
 Only `get`, `update`, `delete` and `patch` can be used on named resources.
 
-# Monitoring and logging
+# Monitoring
+
+[Kubernetes Metrics Server](https://github.com/kubernetes-sigs/metrics-server)
+collects resource metrics from `kubelet`s and exposes them via API server. This
+includes CPU and memory usage info for Pods and nodes. Intended to be used
+internally by the cluster - feed data to scheduler in horizontal and vertical
+autoscalers (not to feed third-party monitoring solutions). Once installed
+accessible at `/apis/metrics/k8s.io`.
+
+Can use labels, selectors and `--sort-by` parameters as well.
+```shell
+# Access exposed metrics
+$ kubectl top pods
+# per container utilization
+$ kubectl top pods --containers
+
+$ kubectl top nodes
+```
 
 Install Kubernetes dashboard (runs Pods in `kubernetes-dashboard` namespace):
 + deploy
@@ -1991,12 +2031,67 @@ Install Kubernetes dashboard (runs Pods in `kubernetes-dashboard` namespace):
 	$ kubectl -n kube-system describe secret $(kubectl -n kube-system get secret | awk '/^deployment-controller-token-/{print $1}') | awk '$1=="token:"{print $2}'
 	```
 
++ [Comparing monitoring options](http://rancher.com/comparing-monitoring-options-for-docker-deployments/)
+
+## Events
+
+Events show cluster operations on resources defined in the cluster, such as
+scheduling decisions, scaling operation, etc. Retained for one hour.
+```shell
+$ kubectl get events
+# sort chronologically
+$ kubectl get events --sort-by='.metadata.creationTimestamp'
+# filter events
+$ kubectl get events --field-selector type=Warning,reason=Failed
+
+# specific object events
+$ kubectl describe <type> <name>
+```
+
+# Logging
+
+Kubernetes keeps container's logs in a file. The location depends on the
+container runtime (default for containerd is `/var/logs/containers`). Two logs
+are retained on a node - current and, if container has restarted, the previous
+run log. Access the one before recent restart with `--previous` parameter.
+```shell
+$ kubectl logs <pod>
+# multicontainer Pod
+$ kubectl logs <pod> -c container
+# logs come in sequence - container1 -> container2 ...
+$ kubectl logs <pod> --all-containers
+```
+
+Once container is removed, so is its logs. Use aggregation tools, such as
+[Fluentd](https://www.fluentd.org/) to gather logs for safekeeping and
+analysis. [ELK](https://www.elastic.co/videos/introduction-to-the-elk-stack)
+is a common stack for aggregation, search and visualization of logging data.
+
+Nodes run `kubelet` and `kube-proxy`. On systemd systems `kubelet` runs as a
+systemd service, which means its logs are stored in journald. `kube-proxy` runs
+as a Pod in general (same logs access methods apply). If it doesn't run inside
+a Pod, logs are stored in `/var/log/kube-proxy`.
+```shell
+# -u <service_name>
+# opens in pager format: f (forward), b (back)
+# add --no-pager parameter to disable it
+$ journalctl -u kubelet.service
+# narrow down time frame
+$ journalctl -u kubelet.service --since today
+# non-systemd
+$ tail /var/log/kubelet.log
+```
+
+```shell
+# Locate apiserver log file on a node (systemd)
+$ kubectl find / -name "*apiserver*log"
+```
+
 + [why logging](https://theagileadmin.com/2010/08/20/logging-for-success/)
 + [Logging with kibana and elasticsearch](https://kubernetes.io/docs/tasks/debug-application-cluster/logging-elasticsearch-kibana/)
 + [Logging with fluentd, kibana and elasticsearch](https://logz.io/blog/kubernetes-log-analysis/)
 + [Fluentd architecture](https://www.fluentd.org/architecture)
 + [cAdvisor](https://hub.docker.com/r/google/cadvisor/)
-+ [Comparing monitoring options](http://rancher.com/comparing-monitoring-options-for-docker-deployments/)
 
 # kubectl
 
@@ -2139,11 +2234,48 @@ run in host namespace, node's filesystem will be mounted at `/host`)
 $ kubectl debug node/<name> -ti --image=<image_name>
 ```
 
-### Events
-
-Record events
+Troubleshoot a Pod that doesn't have necessary utilities or shell altogether.
+Adds a new container to a running Pod. This will be listed as `ephemeral
+container`. Added via handler (via API call), not Pod's spec. `--target` option
+adds new container to the same namespace (so that `ps` would show all
+processes) - must be implemented by container runtime, otherwise added in its
+own separate namespace.
 ```shell
-$ kubectl get events --watch &
+$ kubectl debug -it <pod> --image=busybox --target=<pod>
+```
+
+## Access objects
+
+To build up `jsonpath` parameter output desired objects with `-o json` first.
+
+```shell
+# get names of all Pods
+$ kubectl get pod -o jsonpath='{ .items[*].metadata.name }'
+# get images used in all namespaces
+$ kubectl get pod -A -o jsonpath='{ .items[*}.spec.containers[*].image }'
+```
+
+Filter specific field instead of retrieving all elements in a list with `*`.
+`?` - define a filter, `@` - refer to current object.
+```shell
+# Retrieve internal IPs of all nodes
+$ kubectl get nodes -o jsonpath="{ .items[*].status.addresses[?(@.type=='InternalIP')].address }"
+```
+
+Output can be formatted for easy reading:
+```shell
+$ kubectl get pod -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'
+```
+
+Sorting can be done based on any string or numeric field with `--sort-by`
+parameter. Also data can be presented in columns; usually used in with
+`custom-columns` (e.g. to outputs fields that are not part of default
+`kubectl` output).
+```shell
+$ kubectl get pod -o jsonpath='{ .items[*].metadata.name }' --sort-by=.metadata.name
+$ kubectl get pod -o jsonpath='{ .items[*].metadata.name }' \
+	--sort-by=.metadata.creationTimestamp \
+	--output=custom-columns='Name:metadata.name,CREATIONTIMESTAMP:metadata.creationTimestamp'
 ```
 
 ## useful notes
@@ -2168,6 +2300,16 @@ various files are created for different components at `/etc/kubernetes`.
 `admin.conf` is cluster admin account. `kubelet.conf`,
 `controller-manager.conf`, `scheduler.conf` include location of api server and
 client certificate to use.
+
+## krew
+
+[krew](https://github.com/kubernetes-sigs/krew/) is a plugin (extensions)
+manager for `kubectl`. Plugins introduce new commands, but don't overwrite or
+extend existing `kubectl` commands.
+[Extend kubectl with plugins](https://kubernetes.io/docs/tasks/extend-kubectl/kubectl-plugins/).
+
+Ensure that __PATH__ includes plugins (`krew`'s home directory, most likely
+`$HOME/.krew`).
 
 # References
 
