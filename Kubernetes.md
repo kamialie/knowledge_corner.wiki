@@ -11,6 +11,7 @@
 + [API](#api)
 	+ [Request](#request)
 	+ [Curl](#curl)
+	+ [Custom Resource Definition](#custom-resource-definition)
 + [Manifest](#manifest)
 + [Pod](#pod)
 	+ [Static Pod](#static-pod)
@@ -553,6 +554,67 @@ $ kubectl proxy &
 $ curl localhost:8001/<request>
 ```
 
+## Custom Resource Definition
+
+Custom resources can be part of declarative API, which also requires a
+controller that is able to retrieve structured data and maintain the declared
+state. There are two ways: Custom Resource Definition (CRD) can be added to the
+cluster or Aggregated APIs (AA) could be implanted via new API server, which
+would run alongside main `apiserver` (more flexible).
+
+CRD objects can only use the same API functionality as build-in objects
+(responds to REST requests, configuration state validated and storage). Object
+can be namespaced or be available for entire cluster. New CRDs are available
+at `apiextentions.k8s.io/v1` API path.
+
+`name` must match spec declared later. `group` and `version` will be part of
+REST API - `/apis/<group>/<version>` (e.g. `/apis/stable/v1`), and used as
+`apiVersion` in resource manifest. `scope` is one of `Namespaced` or `Cluster`,
+defines if an object exist in a single namespace or cluster-wide. `plural`
+defines the last part of the API URL - `/apis/stable/v1/backups`. `singular`
+and `shortNames` are used for display and CLI. `kind` is used in resource
+manifests.
+```yaml
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: backups.stable.linux.com
+spec:
+  group: stable.linux.com
+  version: v1
+  scope: Namespaced
+  names:
+    plural: backups
+    singular: backup
+    shortNames:
+    - bks
+    kind: BackUp
+```
+
+`spec` field depends on the controller. Validation is performed by controller;
+only existence of the variable is checked by default.
+```
+apiVersion: "stable.linux.com/v1"
+kind: BackUp
+metadata:
+  name: a-backup-object
+spec:
+  timeSpec: "* * * * */5"
+  image: linux-backup-image
+replicas: 5
+```
+
+### Finalizer
+
+Asynchronous pre-delete hook is a __Finalizer__. Once delete request is
+received, `metadata.deletionTimestamp` is updated, then controller triggers
+configured finalizer.
+```yaml
+metadata:
+  finalizers:
+  - finalizer.stable.linux.com
+```
+
 # Manifest
 
 Minimal _Deployment_ manifest explained:
@@ -825,6 +887,8 @@ _Controllers_ or _operators_ are series of watch-loops that request _API
 server_ for a particular object state and modify the object until desired state
 is achieved. Kubernetes comes with a set of default controllers, while others
 can be added using custom resource definitions.
+
+Create custom controller via [operator framework](https://operatorframework.io/).
 
 ## ReplicaSet
 
