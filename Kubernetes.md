@@ -2477,15 +2477,80 @@ $ kubectl run <name> --rm -i --tty --image ubuntu -- bash
 
 ## kubeconfig
 
-`kubeconfig` files define connection settings to a cluster: client
-certificates, cluster api server network location. often ca certificate that
-was used to sign the certificate of api server is also included, thus, client
-can trust the certificate presented by api server upon connection.
+`kubeconfig` files define connection settings to the cluster: mainly client
+certificates and `api-server` network location. Often CA certificate that
+was used to sign the certificate of `api-server` is also included, thus, client
+can trust the certificate presented by `api-server` upon connection.
 
-various files are created for different components at `/etc/kubernetes`.
-`admin.conf` is cluster admin account. `kubelet.conf`,
-`controller-manager.conf`, `scheduler.conf` include location of api server and
-client certificate to use.
+During `kubeadm` bootstrapping `kubeconfig` files for various components are
+placed at `/etc/kubernetes`:
++ `admin.conf` - cluster admin account (`kubernetes-admin`)
++ `kubelet.conf`
++ `controller-manager.conf`
++ `scheduler.conf`
+
+Each worker node also has `kubeconfig.conf` file that is used by `kubelet` to
+authenticate to the API server. `kube-proxy`'s `kubeconfig` file is stored as
+ConfigMap in `kube-system` namespace.
+
+`kubeconfig` consists of 3 sections: clusters, users, and contexts (combination
+of a user and a cluster with optionally a namespace). Each has a `name` field
+for reference. Context name convention - `<user_name>@<cluster_name>`.
+`current-context` field specifies the default context to use with all `kubectl`
+commands. `User` defines a user name and either one of
+certificate/token/password.
++ cluster
+	+ `certificate-authority-data` - base64-encoded `ca.crt`
+	+ `server` - URL, location of API server
++ user
+	+ `client-certificate-data` - base64-encoded certificate that is presented
+	  to API server for authentication (username is encoded inside certificate)
+	+ `client-key-data` - correlated private key
++ context
+	+ `cluster` - referenced by name
+	+ `user` - referenced by name
+
+`kubectl config` is used to interact with `kubeconfig` file. Default user
+location - `$HOME/.kube/config`. User `--kubeconfig` parameter or `KUBECONFIG`
+environment variable to use a different file in a custom location.
+```shell
+# View contents
+# Certificate data is refacted
+$ kubectl config view
+# View all including certificates (base64 encoded)
+$ kubectl config view --raw
+$ kubectl config view --kubeconfig=/path/to/kubeconfig
+
+# Remove entries
+$ kubectl config delete-context <context>
+$ kubectl config delete-cluster <cluster>
+$ kubectl config unset users.<user>
+```
+
+Manually create `kubeconfig` file using user certificates obtained earlier:
+```shell
+# Define cluster
+# Optionally specify --kubeconfig to use custom file instead of default
+# --embed-certs base64 encodes certificate data and inserts it
+$ kubectl config set-cluster <cluster_name> \
+	--server=<api_server_url> \
+	--certificate-authority=<path_to_ca.crt> \
+	--embed-certs=true \
+	--kubeconfig=<path_to_kubeconfig.conf>
+
+# Define a credential
+$ kubectl config set-credentials <user_name> \
+	--client-key=<path_to_user.key> \
+	--client-certificate=<path_to_user.crt> \
+	--embed-certs=true \
+	--kubeconfig=<path_to_kubeconfig.conf>
+
+# Define context
+$ kubectl config set-context <context_name> \
+	--cluster=<cluster_name> \
+	--user=<user_name> \
+	--kubeconfig=<path_to_kubeconfig.conf>
+```
 
 ## krew
 
