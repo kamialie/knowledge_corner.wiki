@@ -43,10 +43,12 @@
 	+ [Secret](#secret)
 	+ [PersistentVolume](#persistentvolume)
 + [Security](#security)
+	+ [Authentication](#authentication)
+	+ [Authorization](#authorization)
+		+ [RBAC](#rbac)
 	+ [Certificate authority](#certificate-authority)
-	+ [Authentication and authorization](#authentication-and-authorization)
+		+ [Certificates](#certificates)
 	+ [Service account](#service-account)
-	+ [RBAC](#rbac)
 + [kubectl](#kubectl)
 	+ [kube config](#kube-config)
 	+ [Useful notes](#useful-notes)
@@ -2000,47 +2002,57 @@ spec:
 
 # Security
 
-## Certificate authority
+Every request to API server goes through the 3 step process:
+1. Authentication
+2. Authorization
+3. Admissions (validate contents of the request, optionally modify it)
 
-By default self signed CA is created. However, an external PKI (Public Key
-Infrastructure) can also be joined. CA is used for secure cluster
-communications (API server) and for authentication of users and cluster
-components. Files are located at `/etc/kubernetes/pki` and distributed to each
-node upon joining the cluster.
+Kubernetes provides two types of identities: normal user and service account.
+Users are not created nor managed by the API (there is no API object), but
+should be managed by external systems. Service Accounts are created by
+Kubernetes itself to provide identity for processes in Pods to interact with
+API server.
 
-## Authentication and authorization
-
-Kubernetes provides two types of users: normal user and service account. Normal
-users are managed outside Kubernetes, while service accounts are created by
-Kubernetes itself to provide identity for processes in pods to intereact with
-Kubernetes cluster. Each namespace has default service account.
-
-After successful authentication, there are two main ways to authorize what an
-account can do: Cloud IAM and RBAC (Kubernetes roles-base access control). Cloud
-IAM is access control system to use cloud resources and perform operations on
-project and cluster levels (outside cluster - view and change configuration of
-Kubernetes cluster). RBAC provides permission inside cluster at the cluster and
-namespace levels (view and change Kubernetes objects).
-
-API server listens for remote requests on HTTPS port and all requests must be
-authenticated before it's acted upon. API server provides 3 methods for
-authentication: OpenID connect tokens, x509 client certs and basic
-authentication using static passwords. While OpenID is preferred method, last
-two are disabled by default in GKE.
+[Controlling access to the Kubernetes API](https://kubernetes.io/docs/concepts/security/controlling-access/).
 
 ```shell
 # check allowed action as current or any given user
 $ kubectl auth can-i create deployments
-$ kubectl auth can-i create deployments --as bob
+$ kubectl auth can-i create deployments --as <user_name>
+$ kubectl auth can-i list pods --as=system:serviceaccount:<namespace>:<service_account>
+$ kubectl get pods -v6 --as=system:serviceaccount:<namespace>:<service_account>
 ```
 
-## Service account
+`kubeadm`-based cluster creates a self-signed [CA](#certificate-authority),
+which is used to create certificates for system components and signed user
+certificates. `kubernetes-admin` user is also created, which has all access
+across the cluster.
 
-Provides an identifier for processes in a Pod to access API server and perform
-actions.  Certificates for are made available to a _Pod_ at
-`/var/run/secrets/kubernetes.io/serviceaccount/`.
+## Authentication
 
-## RBAC
+Authentication validation is performed by authentication plugin. Below are the
+main methods:
+| Method	| Description	|
+|:---------:|---------------|
+| client certificate	| Username is included in the certificate itself (`Common Name` field). Most commonly used `kubeadm`-bootstrapped and cloud managed clusters	|
+| authentication token	| Included in HTTP authorization header. Used with Service Accounts, in bootstrapping, and can also authenticate users via Static Token File, which is read only at API server startup, changes in this file require API server restart	|
+| basic HTTP	| User credentials are stored in Static password file. This file is also read only at API server startup. However, easy to set up and use for dev environments	|
+| OpenID provider	| Allow external identity providers for authentication services, also possible SSO	|
+
+Authentication type is defined in API server startup options.
+[Documentation](https://kubernetes.io/docs/reference/access-authn-authz/authentication/).
+
+## Authorization
+
+Authorization plugins:
++ [RBAC](#rbac)
++ Node - grant access to `kubelet`s on nodes
++ ABAC (Attribute-based Access Control) - policies with attributes
+
+In `kubeadm`-based clusters RBAC and Node authorization plugins are enabled by
+default.
+
+### RBAC
 
 [How to configure](https://docs.bitnami.com/kubernetes/how-to/configure-rbac-in-your-kubernetes-cluster/)
 
@@ -2059,6 +2071,116 @@ level).
 `patch` and `update` are also usually used together as a unit.
 
 Only `get`, `update`, `delete` and `patch` can be used on named resources.
+
+```shell
+$ kubectl create role <name> --verb=<list_of_verbs> --resource=<list_of_resource>
+$ kubectl create rolebinding <name> --role=<role_name> --serviceaccount=<namespace>:<service_account>
+
+$ kubectl create role newrole --verb=get,list --resource=pods
+$ kubectl create rolebinding newrolebinding --role=newrole --serviceaccount=default:newsvcaccount
+```
+
+```shell
+$ kubectl create clusterrolebinding <name> \
+	--clusterrole=view \
+	--user=<user_name>
+```
+
+## Service account
+
+Namespaced API object that provides an identifier for processes in a Pod to
+access API server and perform actions. Certificates are mounted as a volume
+and are made available to a Pod at `/var/run/secrets/kubernetes.io/serviceaccount/`.
+
+Each namespace has a default Service Account (created automatically with a
+namespace). All Pods must have a Service Account defined; if none is specified,
+default is used.
+
+Each Service Account is tied to a Secret (created and deleted automatically)
+stored in the cluster. That Secret contains CA certificate, authentication
+token and namespace of Service Account.
+
+Create Service Account:
++ Declaratively:
+	```yaml
+	apiVersion: v1
+	kind: ServiceAccount
+	metadata:
+	  name: mysvcaccount
+	```
++ Imperatively:
+	```shell
+	$ kubectl create serviceaccount mysvcaccount
+	```
+
+## Certificate authority
+
+In `kubeadm`-based cluster self signed CA is created by default. However, an
+external PKI (Public Key Infrastructure) can also be joined. CA is used for
+secure cluster communications (API server) and for authentication of users and
+cluster components.
+
+### Certificates
+
+CA and core cluster component certificates and keys, etcd cert setup and more
+are located at `etc/kubernetes/pki`. Service Account tokens are seeded from
+`sa.key` and `sa.pub` also located there.
+
+`ca.crt` is a CA certificate that is used by clients to trust certificates
+issued by this CA (presented by API server to encrypt communication). It is
+distributed to:
++ nodes during bootstrapping
++ clients, users, to interact with the cluster (e.g. `kubeconfig`)
++ included in the Secret that is created as part of Service Account
+
+`ca.key` is a private key that is matched with `ca.crt`.
+
+API server exposes an API to create and sign x509 certificates (through
+Certificate Signing Request, CSR).
+
+Create a user certificate:
++ create a private key (openssl or cfssl)
+	```shell
+	$ openssl genrsa -out <user_name>.key 2048
+	```
++ create a CSR (openssl or cfssl), needs to be base64 encoded, header and
+  trailer need to be trimmed out
+	```shell
+	# CN - username
+	# O - group
+	$ openssl req -new -key <user_name>.key -out <user_name>.csr -subj "/CN=new_user"
+	$ cat <user_name>.csr | base64 | tr -d "\n" > <user_name>.base64.csr
+	```
++ create and submit CSR object
+	```yaml
+	apiVersion: certificates.k8s.io/v1
+	kind: CertificateSigningRequest
+	metadata:
+	  name: <csr_name>
+	spec:
+	  groups:
+	    - system:authenticated
+	  request: <contents of <user_name>.base64.csr>
+	  signerName: kubernetes.io/kube-apiserver-client
+	  usages:
+	    - client auth
+	```
+	```shell
+	$ kubectl apply -f <csr>.yaml
+	$ kubectl get csr
+	```
++ approve CSR
+	```shell
+	$ kubectl certificate approve <csr_name>
+	```
++ retrieve certificate
+	```shell
+	$ kubectl get certificatesigningrequests <csr_name> \
+		-o jsonpath='{ .status.certificate }' | base64 --decode > <user_name>.crt
+	```
+
+CSR objects are garbage collected from the API server in 1 hour - CSR approval
+and certificate retrieval must be done within that 1 hour.
 
 # Monitoring
 
