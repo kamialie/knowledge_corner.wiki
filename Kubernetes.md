@@ -2101,65 +2101,60 @@ default.
 
 [Configure RBAC](https://docs.bitnami.com/kubernetes/how-to/configure-rbac-in-your-kubernetes-cluster/).
 
-Built on 3 base elements: subject (who - users or processes that can make
-requests to Kubernetes API), which (resources - API objects such as pods,
-deployments..), what (verbs, operations such as get, watch, create).
+Base elements:
++ subject (who) - users or processes that can make requests to API server
++ resources (on what) - API objects such as pods, deployments, etc
++ actions (what) - verbs, operations such as get, watch, create
 
-Elements are connected together using 2 RBAC API objects: Roles (connect API
-resources and verbs) and RoleBidnings (connect Roles to subjects). Both can be
-applied on a cluster or namespace level.
+Elements are connected together using 2 RBAC API objects: roles (connect API
+resources and actions) and role bindings (connect roles to subjects). Both can
+be applied on a cluster or namespace level.
 
-RBAC has Roles (defined at namespace level) and ClusterRoles (define at cluster
-level). ClusterRole enables access to cluster scoped resources, such as Nodes,
-PersistentVolumes, etc and to more that one or all namespaces.
+Roles are _what_ can be done to resources. A Role includes one or many Rules
+that specify allowed _verbs_ on resources. Rules are permissive; default action
+is deny (there is no deny permission). Subjects are users, groups or Service
+Accounts.
 
 `get`, `list` and `watch` are often used together to provide read-only access.
-`patch` and `update` are also usually used together as a unit.
+`patch` and `update` are also usually used together as a unit. Only `get`,
+`update`, `delete` and `patch` can be used on named resources. `*` represents
+all actions, full access.
 
-Only `get`, `update`, `delete` and `patch` can be used on named resources.
-
-`*` on verbs represents all actions, full access.
-
-```shell
-$ kubectl create role <name> --verb=<list_of_verbs> --resource=<list_of_resource>
-$ kubectl create rolebinding <name> --role=<role_name> --serviceaccount=<namespace>:<service_account>
-
-$ kubectl create role newrole --verb=get,list --resource=pods
-$ kubectl create rolebinding newrolebinding --role=newrole --serviceaccount=default:newsvcaccount
-```
-
-```shell
-$ kubectl create clusterrolebinding <name> \
-	--clusterrole=view \
-	--user=<user_name>
-```
-
-Rules are permissive, default action is deny (not deny permission). Subjects are users, groups or
-Service Accounts.
-
-Roles are _what_ can be done to resources. They include one or many Rules, that
-specify allowed _verbs_ on resources.
-
-RoleBinding defines subjects and refers to Role/ClusterRole. Role and
-RoleBinding must be in the same namespace. ClusterRole and RoleBinding do not
-have to be in the same namespace, because the scope may potentially be the
+Role and RoleBinding are defined at namespace level and must be in the same
+namespace. ClusterRole is defined at cluster level and enables access to
+cluster scoped resources, such as Nodes, PersistentVolumes and so on; also to
+resources in more than one or all namespaces. ClusterRole and RoleBinding do
+not have to be in the same namespace, because the scope may potentially be the
 whole cluster. That way a cluster wide access is granted in a particular
 namespace. ClusterRoleBinding provides access across all namespaces.
 
+| Combination			| Scope	|
+|-----------------------|-------|
+| Role + RoleBinding	| single namespace scope	|
+| ClusterRole + RoleBinding	| several or potentially all namespaces	|
+| ClusterRole + ClusterRoleBinding	| all namespaces or cluster-scoped resources	|
 
-Role + RoleBinding -> single namespace scope
-ClusterRole + RoleBinding -> several or potentially all namespaces
-ClusterRole + ClusterRoleBinding -> all namespaces or cluster-scoped resources
+
+```shell
+# Role and RoleBinding
+$ kubectl create role <name> --verb=<list_of_verbs> --resource=<list_of_resource>
+$ kubectl create rolebinding <name> --role=<role_name> --serviceaccount=<namespace>:<service_account>
+$ kubectl create rolebinding <name> --role=<role_name> --user <user_name>
+
+$ kubectl create role newrole --verb=get,list --resource=pods
+$ kubectl create rolebinding newrolebinding --role=newrole --serviceaccount=default:newsvcaccount
+
+# ClusterRoleBinding
+$ kubectl create clusterrolebinding <name> --clusterrole=view --user=<user_name>
+```
 
 Default ClusterRoles:
-+ cluster-admin - cluster-wide super user, with RoleBinding gives admins access
-  within a namespace (Roles, RoleBindings, ResourceQuotas)
-+ admin - full access within a namespace, with RoleBidning gives admin access
-  within a namespace (Roles, RoleBindings)
-+ edit - read/write access within a namespace (can't view/edit Roles,
-  RoleBindings, ResourceQuotas), can access Secrets
-+ view - read only access within a namespace, (can't view/edit Roles,
-  RoleBindings, ResourceQuotas), no access to Secrets
+| Name	| Description	|
+|:-----:|---------------|
+| cluster-admin	| Cluster-wide super user, with RoleBinding gives admins access within a namespace (Roles, RoleBindings, ResourceQuotas)	|
+| admin	| Full access within a namespace, with RoleBinding gives admin access within a namespace (Roles, RoleBindings)	|
+| edit	| Read/write access within a namespace. Can't view/edit Roles, RoleBindings, ResourceQuotas, can access Secrets	|
+| view	| Read-only access within a namespace. Can't view/edit Roles, RoleBindings, ResourceQuotas, no access to Secrets	|
 
 Define Role or ClusterRole
 + Rule
@@ -2202,11 +2197,6 @@ roleRef:
     - apiGroup: rbac.authorization.k8s.io/v1
 	  kind: User
 	  name: demouser
-```
-
-```shell
-$ kubectl create role demorole --verbs=get,list --resources=pods --namespace=ns1
-$ kubectl create rolebinding demobinding --role demorole --user demouser --namespace ns1
 ```
 
 ## Admission controller
