@@ -1597,6 +1597,27 @@ $ curl <service_name>
 $ curl <service_name>.<namespace>
 ```
 
+### Network Security Policy
+
+By default all traffic for Pods, but can be restricted via __NetworkPolicy__.
+Add a policy that drops all traffic, then other policies, which allow desired
+ingress and egress traffic. Spec can include namespace, podSelector and
+ingress/egress settings. Not all network plugins support it though.
+
+[GitHub page](https://github.com/ahmetb/kubernetes-network-policy-recipes).
+
+Default ingress deny example:
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+```
+
 ## Service
 
 Provides persistent endpoint for clients (virtual IP and DNS). Load balances
