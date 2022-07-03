@@ -18,6 +18,7 @@
 	+ [Resources](#resources)
 	+ [Probes](#probes)
 	+ [Lifecycle](#lifecycle)
+	+ [Security context](#security-context)
 + [Controllers](#controllers)
 	+ [ReplicaSet](#replicaset)
 	+ [Deployment](#deployment)
@@ -46,6 +47,7 @@
 	+ [Authentication](#authentication)
 	+ [Authorization](#authorization)
 		+ [RBAC](#rbac)
+	+ [Admission controller](#admission-controller)
 	+ [Certificate authority](#certificate-authority)
 		+ [Certificates](#certificates)
 	+ [Service account](#service-account)
@@ -882,6 +884,28 @@ Restart policy:
 + Always (default) - restarts all containers in a Pod, if one stops running
 + OnFailure - restarts only on non-graceful termination (non-zero exit codes)
 + Never
+
+## Security context
+
+A security limitation that can be set for Pods and containers inside, such as
+UID of the process, Linux capabilities (container level), filesystem group.
+[Configuring a security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/).
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nginx
+spec:
+  securityContext:
+    runAsNonRoot: true
+  containers:
+  - image: nginx
+    name: nginx
+```
+
+Automate security enforced namespace-wide with [Pod Security
+Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/).
 
 # Controllers
 
@@ -2054,7 +2078,7 @@ default.
 
 ### RBAC
 
-[How to configure](https://docs.bitnami.com/kubernetes/how-to/configure-rbac-in-your-kubernetes-cluster/)
+[Configure RBAC](https://docs.bitnami.com/kubernetes/how-to/configure-rbac-in-your-kubernetes-cluster/).
 
 Built on 3 base elements: subject (who - users or processes that can make
 requests to Kubernetes API), which (resources - API objects such as pods,
@@ -2065,12 +2089,15 @@ resources and verbs) and RoleBidnings (connect Roles to subjects). Both can be
 applied on a cluster or namespace level.
 
 RBAC has Roles (defined at namespace level) and ClusterRoles (define at cluster
-level).
+level). ClusterRole enables access to cluster scoped resources, such as Nodes,
+PersistentVolumes, etc and to more that one or all namespaces.
 
 `get`, `list` and `watch` are often used together to provide read-only access.
 `patch` and `update` are also usually used together as a unit.
 
 Only `get`, `update`, `delete` and `patch` can be used on named resources.
+
+`*` on verbs represents all actions, full access.
 
 ```shell
 $ kubectl create role <name> --verb=<list_of_verbs> --resource=<list_of_resource>
@@ -2084,6 +2111,98 @@ $ kubectl create rolebinding newrolebinding --role=newrole --serviceaccount=defa
 $ kubectl create clusterrolebinding <name> \
 	--clusterrole=view \
 	--user=<user_name>
+```
+
+Rules are permissive, default action is deny (not deny permission). Subjects are users, groups or
+Service Accounts.
+
+Roles are _what_ can be done to resources. They include one or many Rules, that
+specify allowed _verbs_ on resources.
+
+RoleBinding defines subjects and refers to Role/ClusterRole. Role and
+RoleBinding must be in the same namespace. ClusterRole and RoleBinding do not
+have to be in the same namespace, because the scope may potentially be the
+whole cluster. That way a cluster wide access is granted in a particular
+namespace. ClusterRoleBinding provides access across all namespaces.
+
+
+Role + RoleBinding -> single namespace scope
+ClusterRole + RoleBinding -> several or potentially all namespaces
+ClusterRole + ClusterRoleBinding -> all namespaces or cluster-scoped resources
+
+Default ClusterRoles:
++ cluster-admin - cluster-wide super user, with RoleBinding gives admins access
+  within a namespace (Roles, RoleBindings, ResourceQuotas)
++ admin - full access within a namespace, with RoleBidning gives admin access
+  within a namespace (Roles, RoleBindings)
++ edit - read/write access within a namespace (can't view/edit Roles,
+  RoleBindings, ResourceQuotas), can access Secrets
++ view - read only access within a namespace, (can't view/edit Roles,
+  RoleBindings, ResourceQuotas), no access to Secrets
+
+Define Role or ClusterRole
++ Rule
+	+ apiGroups - empty string represents the Core API Group (Pods, etc)
+	+ resources - pods, services, etc
+	+ verbs - get, list, create, update, patch, watch, delete,
+	  deletecollection; `*` represents all verbs
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demorole
+  namespace: ns1
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+	verbs: ["get", "list"]
+```
+
+Define RoleBinding or ClusterRoleBinding
++ roleRef - Role or ClusterRole reference (RoleBinding can reference Role or
+  ClusterRole, while ClusterRoleBinding can only reference ClusterRole)
++ Subjects
+	+ kind (user, group, SA)
+	+ Name
+	+ Namespace (optionally for SA, since user and group are not namespaced)
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demobinging
+  namespace: ns1
+roleRef:
+  apiGroup: rbac.authorization.k8s.io/v1
+  kind: Role
+  name: demorole
+  subjects:
+    - apiGroup: rbac.authorization.k8s.io/v1
+	  kind: User
+	  name: demouser
+```
+
+```shell
+$ kubectl create role demorole --verbs=get,list --resources=pods --namespace=ns1
+$ kubectl create rolebinding demobinding --role demorole --user demouser --namespace ns1
+```
+
+## Admission controller
+
+Admission controller has access to the content of the objects being created,
+able to modify and validate it, and potentially can deny the request.
+Controllers are compiled into API server binary, can be enabled or disabled
+during startup: `--enable-admission-plugins=Initializers`,
+`--disable-admission-plugins=PodNodeSelector`.
+
+__Initializer__ allows dynamic modification of the API request,
+__ResourceQuota__ ensures the object created doesn't violate any existing
+quotas.
+
+```shell
+# View list of enabled and/or disabled admission controllers
+$ sudo grep admission /etc/kubernetes/manifests/kube-apiserver.yaml
 ```
 
 ## Service account
