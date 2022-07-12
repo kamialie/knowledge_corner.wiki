@@ -56,14 +56,14 @@
 	+ [Useful notes](#useful-notes)
 + [References](#references)
 
-Registration (new nodes can easily register with a master node and accept a
-workload) and service discovery (automatic detection of new services via DNS or
+Registration (new nodes register with a control plane and accept a workload)
+and service discovery (automatic detection of new services via DNS or
 environment variables) enable easy scalability and availability.
 
 Containers are isolated user spaces per running application code. The user
-space is all the code that resides above the kernel, and includes the
-applications and their dependencies. Abstraction is at the level of the
-application and its dependencies.
+space is all the code that resides above the kernel, that includes applications
+and their dependencies. Abstraction is at the level of the application and its
+dependencies.
 
 Containerization helps with dependency isolation and integration problem
 troubleshooting.
@@ -71,16 +71,17 @@ troubleshooting.
 Core technologies that enhanced containerization:
 + process - each process has its own virtual memory address space separate from
 others
-+ Linux namespaces - used to control what application can see (process ID
++ Linux namespaces - are used to control what application can see (process ID
 numbers, directory trees, IP addresses, etc)
-+ cgroups - controls what resources an application can use (CPU time, memory, IO
++ cgroups - control what resources application can use (CPU time, memory, IO
 bandwidth, etc)
 + union file system - encapsulating application with its dependencies
 
 Everything in Kubernetes is represented by an object with state and attributes
-that user can change. Each object has two elements: object spec (desired state)
-and object state (current state). All Kubernetes objects are identified by a
-unique name(set by user) and a unique identifier(set by Kubernetes).
+that user can change. Each object has two elements: object _spec_ (desired
+state) and object _state_ (current state). All Kubernetes objects are
+identified by a unique name(set by user) and a unique identifier(set by
+Kubernetes).
 
 Sample image for testing `gcr.io/google-samples/hello-app:1.0`.
 
@@ -89,16 +90,16 @@ Sample image for testing `gcr.io/google-samples/hello-app:1.0`.
 + [Networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
 + [Kubernetes networking model](https://sookocheff.com/post/kubernetes/understanding-kubernetes-networking-model/)
 
-Cluster Add-on pods provide special services to the cluster, f.e. DNS, Ingress
-(HTTP load balancer), dashboard. Popular option for logging - Fluentd, metrics
-- Prometheus.
+Cluster Add-on Pods provide special services in the cluster, e.g. DNS, Ingress
+(HTTP load balancer), dashboard. Popular option for logging - Fluentd, metrics -
+Prometheus.
 
 Control plane (master) components:
-+ [kube-APIserver](#api-server) 
-+ [kube-scheduler](#scheduler)
-+ [kube-controller-manager](#controller-manager)
++ [kube-apiserver](#kube-apiserver)
++ [kube-scheduler](#kube-scheduler)
++ [kube-controller-manager](#kube-controller-manager)
 + [etcd](#etcd)
-+ [kube-cloud-manager](#cloud-manager)
++ [kube-cloud-manager](#kube-cloud-manager)
 
 Worker components (also present on control plane node):
 + [container runtime](#container-runtime)
@@ -110,7 +111,7 @@ Worker components (also present on control plane node):
 $ kubectl get componentstatuses
 ```
 
-### API server
+### kube-apiserver
 
 Exposes RESTFUL operations and accepts commands to view or change the state of
 a cluster (user interacts with it via `kubectl`). Handles all calls, both
@@ -120,42 +121,43 @@ connection to it.
 
 ---
 
-### Scheduler
+### kube-scheduler
 
 Watches API server for unscheduled Pods and schedules them on nodes. Uses an
 algorithm to determine where a Pod can be scheduled: first current quota
 restrictions are checked, then taints, tolerations, labels, etc. Scheduling is
-done by simply adding the node in Pod's data.
+done by simply adding the node in Pod's object data.
 
 ---
 
-### Controller manager
+### kube-controller-manager
 
 Continuously monitors cluster's state through API server. If state does not
 match, contacts necessary controller to match the desired state. Multiple roles
 are included in a single binary:
 + node controller - worker state
 + replication controller - maintaining correct number of Pods
-+ endpoint controller - joins services and pods together
++ endpoint controller - joins services and Pods together
 + service account and token controller - access management
 
 `pod-eviction-timeout` (default 5m) specifies a timeout after which Kubernetes
-should give up on a node and reschedule _Pod(s)_ to a different node.
+should give up on a node and reschedule Pod(s) to a different node.
 
 ---
 
-### ETCD
+### etcd
 
 Cluster's [database](https://etcd.io/) (distributed b+tree key-value store) for
 storing cluster, network states and other persistent info. Instead of updating
 existing data, new data is always appended to the end; previous copies are
 marked for removal.
 
-The `etcdctl` command allows for __snapshot save__ and __snapshot restore__.
+The `etcdctl` command provides for __snapshot save__ and __snapshot restore__
+actions.
 
 ---
 
-### Cloud manager
+### kube-cloud-manager
 
 Manages controllers that interact with external cloud providers.
 
@@ -165,13 +167,12 @@ Manages controllers that interact with external cloud providers.
 
 ### Container runtime
 
-Container runtime, which handles container's lifecycle. Kubernetes supports
-the following and can use any other that is CRI (Container Runtime Interface)
-compliant:
+Handles container's lifecycle. Kubernetes supports the following runtimes and
+can use any other that is CRI (Container Runtime Interface) compliant:
 + docker
 + [containerd](https://containerd.io/), includes `ctr` for managing images and
   `crictl` for managing containers
-+ [CRI-O](https://cri-o.io/)s
++ [CRI-O](https://cri-o.io/)
 + [frakti](https://github.com/kubernetes/frakti#frakti)
 
 Each node can run different container runtime.
@@ -197,7 +198,7 @@ Default `kubelet` config - `/var/lib/kubelet/config.yaml`.
 
 ---
 
-### Proxy
+### kube-proxy
 
 Provides network connectivity to Pods and maintains all networking rules using
 `iptables` entries. Works as a local load-balancer, forwards TCP and UDP
@@ -211,16 +212,16 @@ traffic, implements services.
 ## High availability
 
 HA cluster (stacked etcd topology) has at least 3 control plane nodes, since
-etcd requires at least 2 nodes online to reach a quorum. API server and etcd
-Pods run on all control plane nodes, which `scheduler` and `controller-manager`
-are on standby node, which ensures only one replica is running at any given
-time (implemented via lease mechanism). Load balancer in front of API server
-evenly distributes traffic from nodes and outside the cluster. Since API server
-and etcd are linked together on a given control plane node, there is a linked
-redundancy between components.
+etcd requires at least 3 nodes online to reach a quorum. `apiserver` and etcd
+Pods run on all control plane nodes, `scheduler` and `controller-manager` run
+only on active node, which ensures only one replica is running at any given
+time (implemented via lease mechanism). Load balancer in front of `apiserver`
+evenly distributes traffic from worker nodes and from outside the cluster.
+Since `apiserver` and etcd are linked together on a given control plane node,
+there is a linked redundancy between components.
 
 In external etcd topology etcd cluster (at least 3 nodes) is set up separately
-from the control plane. API server references this etcd cluster, while the rest
+from the control plane. `apiserver` references this etcd cluster, while the rest
 is the same as in previous topology.
 
 # Installation and configuration
@@ -234,7 +235,7 @@ Recommended minimum hardware requirements:
 Cluster network ports:
 | Component	| Default port	| Used by	|
 |:----------|:-------------:|-----------|
-| API server	| 6443			| all	|
+| apiserver	| 6443			| all	|
 | etcd		| 2379-2380		| API/etcd	|
 | scheduler	| 10251			| self
 | controller manager | 10252	| self	|
@@ -256,7 +257,7 @@ Self-install options:
   Mac](https://medium.com/backbase/kubernetes-in-local-the-easy-way-f8ef2b98be68)
 
 
-## Bootstrapping with kubeadm
+## kubeadm
 
 `kubeadm init` performs the following actions in the order by default (highly
 customizable):
@@ -275,6 +276,22 @@ customizable):
 	$ kubeadm token create
 	```
 8. Start add-on Pods (DNS, kube-proxy, etc)
+
+### High Availability
+
+`kubeadm` allows joining multiple control plane nodes with
+collocated etcd databases. At least 2 more instances are required for etcd to
+be able to determine a quorum and select a leader. Common architecture also
+includes a load balancer in front of control planes.
+
+Additional control planes are added similar to workers, but with a
+`--control-plane` and `--certificate-key` parameters. New key needs to be
+generated, unless secondary nodes are added within two hours of initial
+boostrapping.
+
+It is also possible to set up external etcd cluster. etcd must be configured
+first, then certificates are copied over to the first control plane, redundant
+control planes are added one at a time, fully initialized.
 
 ## Pod networking
 
@@ -307,7 +324,7 @@ network that all Pods can use for intercommunication. Popular network add-ons:
 Node is an API object outside a cluster representing an virtual/physical
 instance. All nodes reside in `kube-node-lease` namespace.
 
-Scheduling Pods on the node on/off with `kubectl cordon/uncordon`.
+Scheduling Pods on the node can be turned on/off with `kubectl cordon/uncordon`.
 
 ```shell
 # Remove node from cluster
@@ -322,18 +339,18 @@ $ kubectl describe node <node_name>
 ```
 
 If node is rebooted, Pods running on that node stay scheduled on it, until
-`kubelet`'s eviction timeout parameter (default 5m) is exceeded,
+`kubelet`'s eviction timeout parameter (default 5m) is exceeded.
 
 ## Upgrading cluster
 
 `kubeadm upgrade`
-+ __plan__ - check installed version against newest in the repository, and
++ `plan` - check installed version against newest in the repository, and
   verify that upgrade is possible
-+ __apply__ - upgrade first cp node to the specified version
-+ __diff__ - (similar to __apply --dry-run__) show difference applied during an
-  upgrade
-+ __node__ - allows updating `kubelet` of worker node or control planes of
- other cp node; accesses __phase__ command to step through the process
++ `apply` - upgrade first Control Plane node to the specified version
++ `diff` - show difference applied during an upgrade (similar to `apply
+  --dry-run`)
++ `node` - allows updating `kubelet` of worker node or Control Planes of
+ other Control Plane node; accesses `phase` command to step through the process
 
 Control plane node(s) should be upgraded first. Steps are similar for control
 plane and worker nodes.
@@ -342,17 +359,19 @@ kubeadm-based cluster can only be upgraded by one minor version (e.g 1.16 -> 1.1
 
 ### Control plane upgrade
 
-Check available and current versions. Then upgrade `kubeadm` and verify. Drain the
-Pods (ignoring DaemonSets). Verify upgrade plan and apply it. `kubctl get nodes`
-would still show old version at this point. Upgrade `kubelet`, `kubectl` and restart the daemon. Now `..get nodes` should be
-updated. Allow pods to be scheduled on the node.
+Check available and current versions. Then upgrade `kubeadm` and verify. Drain
+the Pods (ignoring DaemonSets). Verify upgrade plan and apply it. `kubectl get
+nodes` would still show old version at this point. Upgrade `kubelet`, `kubectl`
+and restart the daemon. Now `..get nodes` should output updated version. Allow
+Pods to be scheduled on the node.
 
 ---
 
 ### Worker upgrade
 
 Same process as on control plane, except `kubeadm upgrade` command
-difference, and `kubectl` commands being executed on control plane.
+is different, and `kubectl` commands are still being executed from control
+plane node.
 
 ---
 
@@ -372,7 +391,7 @@ difference, and `kubectl` commands being executed on control plane.
 	$ sudo apt-mark hold kubeadm
 	$ sudo kubeadm version
 	```
-+ drain pods (from control plane for both)
++ drain Pods (from control plane for both)
 	```shell
 	$ kubectl drain <node_name> --ignore-daemonsets
 	```
@@ -394,7 +413,7 @@ difference, and `kubectl` commands being executed on control plane.
 	$ sudo systemctl daemon-reload
 	$ sudo systemctl restart kubelet
 	```
-+ allow pods to be deployed on the node
++ allow Pods to be deployed on the node
 	```shell
 	$ kubectl uncordon <node_name>
 	```
@@ -414,9 +433,11 @@ stored at `/var/lib/etcd`, which is backed by `hostPath` volume on the node.
 find out.
 
 ```shell
-$ ETCDCTL_API=3 etcdctl --endpoints=<host>:<port> <command> <args>
+$ export ETCDCTL_API=3
+
+$ etcdctl --endpoints=<host>:<port> <command> <args>
 # Running etcdctl on master node
-$ ETCDCTL_API=3 etcdctl --endpoints=http://127.0.0.1:2379
+$ etcdctl --endpoints=http://127.0.0.1:2379
 	--cacert=/etc/kubernetes/pki/etcd/ca.crt \
 	--cert=/etc/kubernetes/pki/etcd/server.crt \
 	--key=/etc/kubernetes/pki/etcd/server.key \
@@ -428,6 +449,7 @@ $ etcdctl --write-out=table snapshot status <backup_file>
 Restoring the backup to the default location:
 ```shell
 $ export ETCDCTL_API=3
+
 # Restore backup to another location
 # By default restores in the current directory at subdir ./default.etcd
 $ etcdctl snapshot restore <backup_file>
@@ -467,8 +489,8 @@ unless `-c` option is used:
 $ kubectl krew install sniff <pod> -c <container>
 ```
 
-Troubleshooting DNS can be done by creating a _Pod_ with network tools,
-creating a _Service_ and running a DNS lookup (other tools __dig__, __nc__,
+Troubleshooting DNS can be done by creating a Pod with network tools, creating
+a Service and running a DNS lookup (other tools include __dig__, __nc__,
 __wireshark__):
 ```shell
 $ nslookup <service_name> <kube-dns_ip>
@@ -490,18 +512,18 @@ metadata:
   name: nginx-pod
 spec:
   containers:
-  - name: nginx
-    image: nginx
+    - name: nginx
+      image: nginx
 ```
 
-Core (Legacy) group includes fundamental objects such as _Pod_, _Node_,
-_Namespace_, _PersistentVolume_, etc. Other objects are grouped under named API
-groups such as __apps__ (_Deployment_), __storage.k8s.io__ (_StorageClass_),
-_rbac.authorization.k8s.io_ (_Role_) and so on
+Core (Legacy) group includes fundamental objects such as Pod, Node, Namespace,
+PersistentVolume, etc. Other objects are grouped under named API groups such as
+__apps__ (Deployment), __storage.k8s.io__ (StorageClass),
+__rbac.authorization.k8s.io__ (Role) and so on.
 
 Versioning follows `Alpha->Beta->Stable` lifecycle:
 + Alpha (`v1alpha1`) - disabled by default
-+ Beta (`b1beta1`) -  enabled by default, more stable, considered safe and tested,
++ Beta (`v1beta1`) -  enabled by default, more stable, considered safe and tested,
   forward changes are backward compatible
 + Stable (`v1`) - backwards compatible, production ready
 
@@ -516,16 +538,16 @@ Special API requests:
 
 API resource location:
 + Core API:
-	+ `http://apiserver:port/api/$VERSION/$RESOURCE_TYPE`
-	+ `http://apiserver:port/api/$VERSION/namespaces/$NAMESPACE/$RESOURCE_TYPE/$RESOURCE_NAME (in namespace)`
+	+ `http://<apiserver>:<port>/api/<version>/<resource_type>`
+	+ (in namespace) `http://<apiserver>:<port>/api/<version>/namespaces/<namespace>/<resource_type>/<resource_name>`
 + API groups
-	+ `http://apiserver:port/apis/$GROUP_NAME/$VERSION/$RESOURCE_TYPE`
-	+ `http://apiserver:port/apis/$GROUP_NAME/$VERSION/namespace/$NAMESPACE/$RESOURCE_TYPE/$RESOURCE_NAME`
+	+ `http://<apiserver>:<port>/apis/<group_name>/<version>/<resource_type`
+	+ (in namespace) `http://<apiserver>:<port>/apis/<group_name>/<version>/namespace/<namespace>/<resource_type>/<resource_name>`
 
 Response codes:
-+ `2xx` (success) - f.e. 201 (created), 202 (request accepted and performed
++ `2xx` (success) - e.g. 201 (created), 202 (request accepted and performed
   async)
-+ `4xx` (client side errors) - f.e. 401 (unauthorized, not authenticated),
++ `4xx` (client side errors) - e.g. 401 (unauthorized, not authenticated),
   403 (access denied), 404 - not found
 + `5xx` (server side errors) - 500 (internal error)
 
@@ -544,9 +566,10 @@ $ echo $auth | base64 -d - > ./ca.pem
 
 Make requests using keys and certificates from previous step:
 ```shell
-$ curl --cert client.pem --key client-key.pem \  
-	--cacert ca.pem \   
-	https://k8sServer:6443/api/v1/pods 
+$ curl --cert client.pem \
+		--key client-key.pem \
+		--cacert ca.pem \
+		https://k8sServer:6443/api/v1/pods
 ```
 
 Another way to make authenticated request is to start a proxy session in the
@@ -567,17 +590,17 @@ cluster or Aggregated APIs (AA) could be implanted via new API server, which
 would run alongside main `apiserver` (more flexible).
 
 CRD objects can only use the same API functionality as build-in objects
-(responds to REST requests, configuration state validated and storage). Object
+(respond to REST requests, configuration state validation and storage). Object
 can be namespaced or be available for entire cluster. New CRDs are available
 at `apiextentions.k8s.io/v1` API path.
 
 `name` must match spec declared later. `group` and `version` will be part of
 REST API - `/apis/<group>/<version>` (e.g. `/apis/stable/v1`), and used as
 `apiVersion` in resource manifest. `scope` is one of `Namespaced` or `Cluster`,
-defines if an object exist in a single namespace or cluster-wide. `plural`
-defines the last part of the API URL - `/apis/stable/v1/backups`. `singular`
-and `shortNames` are used for display and CLI. `kind` is used in resource
-manifests.
+defines if an object exists in a single namespace or available cluster-wide.
+`plural` defines the last part of the API URL - `/apis/stable/v1/backups`.
+`singular` and `shortNames` are used for display and CLI. `kind` is used in
+resource manifests.
 ```yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
@@ -591,13 +614,13 @@ spec:
     plural: backups
     singular: backup
     shortNames:
-    - bks
+      - bks
     kind: BackUp
 ```
 
 `spec` field depends on the controller. Validation is performed by controller;
 only existence of the variable is checked by default.
-```
+```yaml
 apiVersion: "stable.linux.com/v1"
 kind: BackUp
 metadata:
@@ -605,23 +628,23 @@ metadata:
 spec:
   timeSpec: "* * * * */5"
   image: linux-backup-image
-replicas: 5
+  replicas: 5
 ```
 
 ### Finalizer
 
-Asynchronous pre-delete hook is a __Finalizer__. Once delete request is
+Asynchronous pre-delete hook is a Finalizer_. Once delete request is
 received, `metadata.deletionTimestamp` is updated, then controller triggers
-configured finalizer.
+configured _Finalizer_.
 ```yaml
 metadata:
   finalizers:
-  - finalizer.stable.linux.com
+    - finalizer.stable.linux.com
 ```
 
 # Manifest
 
-Minimal _Deployment_ manifest explained:
+Minimal Deployment manifest explained:
 ```yaml
 # API version
 # if API changes, API objects follow and may introduce breaking changes
@@ -635,24 +658,23 @@ metadata:
   name: foo-deployment
   # specification details of an object
   spec:
-  # number of pods
-  replicas: 1
-  # a way for a deployment to identify which pods are members of it
-  selector:
-    matchLabels:
-      app: foo
-  # pod specifications
-  template:
-    metadata:
-    # assigned to each pod
-    # must match the selector
-      labels:
+    # number of pods
+    replicas: 1
+    # a way for a deployment to identify which pods are members of it
+    selector:
+      matchLabels:
         app: foo
-    # container specifications
-    spec:
-      containers:
-      - image: nginx
-        name: foo
+    # Pod specifications
+    template:
+      metadata:
+        # assigned to each Pod, must match the selector
+        labels:
+          app: foo
+      # container specifications
+      spec:
+        containers:
+          - name: foo
+            image: nginx
 ```
 
 Generate with `--dry-run` parameter:
@@ -665,7 +687,7 @@ $ kubectl create deployment hello-world \
 
 + Root `metadata` should have at least a name.
 + `generation` represents a number of changes made to the object.
-+ `resourceVersion` value is tied to etcd to hepl with concurrency of objects.
++ `resourceVersion` value is tied to etcd to help with concurrency of objects.
   Any changes in database will change this number.
 + `uid` - unique id of the object throughout its lifetime.
 
@@ -673,39 +695,39 @@ $ kubectl create deployment hello-world \
 
 [Pod](https://kubernetes.io/docs/concepts/workloads/pods/) is the smallest
 deployable object (not container). Pod embodies the environment where container
-lives, which can hold one or more containers. If there are several containers in
-a Pod, they share all resources like networking (unique IP is assigned to a
-Pod), access to storage and namespace (Linux). Containers in a Pod start in parallel
-(no way to determine which container becomes available first, but
-__InitContainers__ can set the start up order). Loopback interface, writing to
+lives, which can hold one or more containers. If there are several containers
+in a Pod, they share all resources like networking (unique IP is assigned to a
+Pod), access to storage and namespace (Linux). Containers in a Pod start in
+parallel (no way to determine which container becomes available first, but
+_InitContainers_ can set the start up order). Loopback interface, writing to
 files in a common filesystem or inter-process communication (IPC) can be used
 by containers within a Pod for communication.
 
 Secondary container may be used for logging, responding to requests, etc.
-Popular terms are __sidecar__, __adapter__, __ambassador__.
+Popular terms are _sidecar_, _adapter_, _ambassador_.
 
 Pod states:
 + `Pending` - image is retrieved, but container hasn't started yet
-+ `Running` - pod is scheduled on a node, all containers are created, at
++ `Running` - Pod is scheduled on a node, all containers are created, at
   least one is running
 + `Succeded` - containers terminated successfully and won't be restarting
 + `Failed` - all container have terminated with at least one with failed
   status
 + `Unknown` - most likely communication error between master and kubelet
 + `CrashLoopBackOff` - one of containers unexpectedly exited after it was
-  restarted at least once (most likely pod isn't configured correctly); k8s
-  repeatedly makes new attempts
+  restarted at least once (most likely Pod isn't configured correctly);
+  Kubernetes repeatedly makes new attempts
 
 ### Environment variables
 
-_User defined_ environment variables are defined in _Pod_ spec as key/value pairs
-or via `valueFrom` parameter referencing some location or other Kubernetes
-resource.
+_User defined_ environment variables are defined in Pod's spec as key/value
+pairs or via `valueFrom` parameter referencing some location or other
+Kubernetes resource.
 
-_System defined_ environment variables include _Service_ names available at the
-time of _Pod_ creation.
+_System defined_ environment variables include Service names available at the
+time of Pod's creation.
 
-Both types can not be updated once _Pod_ is created.
+Both types can not be updated once Pod is created.
 
 ---
 
@@ -714,49 +736,50 @@ Both types can not be updated once _Pod_ is created.
 _Pause container_ is used to get an IP address, prior to other containers,
 which is then used in a shared network namespace. This container is not seen
 within Kubernetes, but can be discovered by container engine tools.
-Container(s) will have `eth0@tunl0` interface. IP persists through the life of
-a Pod.
+Container(s) will have `eth0@tunl0` interface. IP persists throughout the life
+of a Pod.
 
 ---
 
 ### Init container
 
-__InitContainer__ runs (must successfully complete) before main application container. 
- Multiple __init containers__ can be specified, in which case they run sequentially (in Pod spec
-order). Primary reasons are setting up environment, separating duties
-(different storage and security settings) and environment verification (block
-main application start up if environment is not properly set up).
+_InitContainer_ runs (must successfully complete) before main application
+container.  Multiple _init containers_ can be specified, in which case they run
+sequentially (in Pod spec order). Primary use cases are setting up environment,
+separating duties (different storage and security settings) and environment
+verification (block main application start up if environment is not properly
+set up).
 ```yaml
 spec:
   containers:
-  - name: main-app
-    image: databaseD
+    - name: main-app
+      image: databaseD
   initContainers:
-  - name: wait-database
-    image: busybox
-    command: ['sh', '-c', 'until ls /db/dir ; do sleep 5; done; ']
+    - name: wait-database
+      image: busybox
+      command: ['sh', '-c', 'until ls /db/dir ; do sleep 5; done; ']
 ```
 
 ## Static Pod
 
-Static _Pod_ is managed by kubelet (not API server) on _Nodes_. _Pod's_
-manifest is placed on a specific location on a node, `staticPodPath`, that
-kubelet is continuously watching. Default is `/etc/kubernetes/manifests`.
-Kubelet's configuration - `/var/lib/kubelet/config.yaml`.
+_Static_ Pod is managed by `kubelet` (not `apiserver`) on nodes. Pod's manifest
+is placed on a specific location on a node, `staticPodPath`, that `kubelet` is
+continuously watching. Default is `/etc/kubernetes/manifests`. `kubelet`'s
+configuration - `/var/lib/kubelet/config.yaml`.
 
-Kubelet creates a _mirror_ Pod, so that it is visible to API server commands.
-However, deleting those Pods through API server will not affect those, and
+`kubelet` creates a _mirror_ Pod, so that it is visible to `apiserver` commands.
+However, deleting this Pods through `apiserver` will not affect it, and
 _mirror_ Pod will be shown again.
 
-Control Plane core component manifests - etcd, API server, controller manager,
-scheduler are static _Pods_.
+Control plane core component manifests - etcd, `apiserver`,
+`controller-manager`, `scheduler` are static Pods.
 
 ## Resources
 
 Kubernetes does not have a direct manipulation on a container level, but
-resources can be managed through __resources__ section in __PodSpec__, where CPU
-and memory resources that a container can consume can be specified.
-__ResourceQuota__ object can set hard and soft limits (and of more types of
+resources can be managed through _resources_ section in Pod's spec, where CPU
+and memory resources that a container can consume are specified.
+_ResourceQuota_ object can set hard and soft limits (and of more types of
 resources) in a namespace, thus, on multiple objects.
 
 Example:
@@ -789,25 +812,25 @@ spec:
         app: hog
     spec:
       containers:
-      - image: vish/stress
-        imagePullPolicy: Always
-        name: stress
-        resources:
-          limits:
-            cpu: "1"
-            memory: "2Gi"
-          requests:
-            cpu: "0.5"
-            memory: "500Mi"
+        - image: vish/stress
+          imagePullPolicy: Always
+          name: stress
+          resources:
+            limits:
+              cpu: "1"
+              memory: "2Gi"
+            requests:
+              cpu: "0.5"
+              memory: "500Mi"
         args:
-        - -cpus
-        - "2"
-        - -mem-total
-        - "950Mi"
-        - -mem-alloc-size
-        - "100Mi"
-        - -mem-alloc-sleep
-        - "1s"
+          - -cpus
+          - "2"
+          - -mem-total
+          - "950Mi"
+          - -mem-alloc-size
+          - "100Mi"
+          - -mem-alloc-sleep
+          - "1s"
         terminationMessagePath: /dev/termination-log
         terminationMessagePolicy: File
       dnsPolicy: ClusterFirst
@@ -819,14 +842,14 @@ spec:
 
 ## Probes
 
-Probes let you run custom health checks on container(s) in a _Pod_.
+Probes let you run custom health checks on container(s) in a Pod.
 + `livenessProbe` is a continuous check to see if a container is running.
   Restart policy is applied on failure event.
 + `readinessProbe` is diagnostic check to see if a container is ready to
-  receive requests. On failure event _Pod's_ IP address is removed from all
+  receive requests. On failure event Pod's IP address is removed from all
   service endpoints by the endpoint controller (restart policy is not applied).
   Usually used to protect applications that temporary can't serve requests.
-+ `startupProbe` - one time check during startup process , ensuring containers
++ `startupProbe` - one time check during startup process, ensuring containers
   are in a `Ready` state. All other probes are disabled until `startupProbe`
   succeeds. On failure event restart policy is applied. Usually used for
   applications requiring long startup times.
@@ -836,8 +859,8 @@ Probes can be defined using 3 types of handlers: command, HTTP, and TCP.
 	```yaml
 	exec:
 	  command:
-	  - cat
-	  - /tmp/ready
+	    - cat
+	    - /tmp/ready
 	```
 + HTTP GET request return code `=> 200 and < 400`:
 	```yaml
@@ -865,10 +888,10 @@ Settings:
 ## Lifecycle
 
 Stopping/terminating Pod:
-When stop command is sent to a Pod, __SIGTERM__ is sent to containers and
-__Pod's__ status is set to __Terminating__. If container is not terminated by
-the end of grace period timer (default 30s) __SIGKILL__ is sent, API server and
-etcd are updated.
+When stop command is sent to a Pod, __SIGTERM__ is sent to containers and Pod's
+status is set to __Terminating__. If container is not terminated by the end of
+grace period timer (default 30s), __SIGKILL__ is sent, `apiserver` and etcd are
+updated.
 ```shell
 # if termination is stuck
 # to immediately delete records from API and etcd
@@ -876,7 +899,7 @@ etcd are updated.
 $ kubectl delete pod <name> --grace-perioud=0 --force
 ```
 
-Container(s) in a _Pod_ can restart independent of the Pod. Restart process is
+Container(s) in a Pod can restart independent of the Pod. Restart process is
 protected by exponential backoff - 10s, 20s, 40s and up to 5m. Resets to 0s
 after 10m of continuous successful run.
 
@@ -904,41 +927,41 @@ spec:
     name: nginx
 ```
 
-Automate security enforced namespace-wide with [Pod Security
+Automate security enforcement namespace-wide with [Pod Security
 Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/).
 
 # Controllers
 
-_Controllers_ or _operators_ are series of watch-loops that request _API
-server_ for a particular object state and modify the object until desired state
-is achieved. Kubernetes comes with a set of default controllers, while others
+_Controllers_ or _operators_ are series of watch-loops that request `apiserver`
+for a particular object state and modify the object until desired state is
+achieved. Kubernetes comes with a set of default controllers, while others
 can be added using custom resource definitions.
 
 Create custom controller via [operator framework](https://operatorframework.io/).
 
 ## ReplicaSet
 
-Deploy and maintain defined number of _Pods_. Usually, not used by itself, but
+Deploy and maintain defined number of Pods. Usually, not used by itself, but
 through _Deployment_ controller. Consists of a selector, number of replicas and
-_Pod_ spec.
+Pod spec.
 
 _ReplicaSet_ selector can be of `matchLabels` or `matchExpression` type. The latter
 allows the use of operators `In`, `NotIn`, `Exists` and `DoesNotExist`.
 ```yaml
 matchExpressions:
-- key: foo
-  operator: In
-  values:
-  - bar
+  - key: foo
+    operator: In
+    values:
+      - bar
 ```
 
 ## Deployment
 
-Manages the state of _ReplicaSet_ and the _Pods_ within, thus, providing
-flexibility with upgrades and administration. Rolling upgrade is performed by
-creating a second _ReplicaSet_ and increasing/descreasing _Pods_ in two sets.
-It is also possible to roll back to a previous version, pause the deployment and make
-changes.
+Manages the state of _ReplicaSet_ and the Pods within, thus, providing
+flexibility with updates and administration. Rolling updates is performed by
+creating a second _ReplicaSet_ and increasing/descreasing Pods in two sets. It
+is also possible to roll back to a previous version, pause the deployment and
+make changes.
 
 Designed for stateless applications, like web front end that doesn't store data
 or application state to a persistent storage.
@@ -959,38 +982,38 @@ $ kubectl rollout undo deployment <name>
 $ kubectl rollout undo deployment <name> --to-revision=<number>
 ```
 
-Restart all _Pods_. New _ReplicaSet_ is created with the same _Pod_ spec.
+Restart all Pods. New _ReplicaSet_ is created with the same _Pod_ spec.
 Specified update strategy is applied.
 ```shell
 $ kubectl rollout restart deployment <name>
 ```
 
 Pod names are constructed as follows -
-`<deployment_name>-<pod_template_hash>-<pod_ip>`. `pod_template_hash` is unique
-_ReplicaSet_ hash within _Deployment_. `pod_id` is unique _Pod_ identifier within
+`<deployment_name>-<pod_template_hash>-<pod_id>`. `pod_template_hash` is unique
+_ReplicaSet_ hash within _Deployment_. `pod_id` is unique Pod identifier within
 _ReplicaSet_.
 
 Create _Deployment_:
 + declaratively via YAML file:
 	```shell
-	$ kubectl apply -f [DEPLOYMENT_FILE]
+	$ kubectl apply -f <deployment_file>
 	```
 + imperatively using `kubectl run` command:
 	```shell
 	$ kubectl create deployment <name> \
-				--image [IMAGE]:[TAG]
-				--replicas 3
-				--labels [KEY]:[VALUE]
-				--port 8080
-				--generator deployment/apps.v1 # api version to be used
+				--image <image>:<tag> \
+				--replicas <number> \
+				--labels <key>:<value> \
+				--port <port_number> \
+				--generator deployment/apps.v1 \ # api version to be used
 				--save-config # saves the yaml config for future use
 	```
 
 ### Scaling
 
 ```shell
-$ kubectl scale deployment [DEPLOYMENT_NAME] -replicas=5 # manual scaling
-$ kubectl autoscale deployment [DEPLOYMENT_NAME] \
+$ kubectl scale deployment <name> -replicas=<number> # manual scaling
+$ kubectl autoscale deployment <name> \
 				--min=5 \
 				--max=15 \
 				--cpu-percent=75 # autoscale based on cpu threshold
@@ -1009,8 +1032,8 @@ specifying a wait period before next down scale; default is 5 minute delay).
 `RollingUpdate` (default) strategy - new _ReplicaSet_ starts scaling up, while
 old one starts scaling down. `maxUnavailable` specifies number of _Pods_ from
 the total number in a _ReplicaSet_ that can be unavailable, `maxSurge`
-specifies number of _Pods_ allowed to run concurrently on top of total number
-of replicas in a _ReplicaSet_. Both can be specified as a number of _Pods_ or
+specifies number of Pods allowed to run concurrently on top of total number of
+replicas in a _ReplicaSet_. Both can be specified as a number of Pods or
 percentage.
 
 `Recreate` strategy - all old _Pods_ are terminated before new ones are
@@ -1037,15 +1060,15 @@ persistent storage and ordered operations for scaling and rolling updates.
 
 Each pod maintains a persistent identity and has an ordinal index with a relevant
 pod name, stable hostname, and stable identified storage. Ordinal index is just
-a unique sequential number given for each pod representing the order in
-sequence of pods. Deployment, scaling and updates are performed based on this
-index. For example, second pod waits until first one is ready and running before
-it is deployed. Scaling and updates happen is reverse order. Can be changed in
-pod management policy, where `OrderedReady` is default and can be switched to
-`Parallel`. Each pod has it's own unique PVC, which uses `ReadWriteOnce` access
+a unique sequential number given to each Pod representing the order in sequence
+of Pods. Deployment, scaling and updates are performed based on this index. For
+example, second pod waits until first one is ready and running before it is
+deployed. Scaling and updates happen is reverse order. Can be changed in Pod
+management policy, where `OrderedReady` is default and can be switched to
+`Parallel`. Each Pod has it's own unique PVC, which uses `ReadWriteOnce` access
 mode.
 
-`StatefulSet` require a service to control their networking. `example.yml`
+_StatefulSet_ require a service to control its networking. `example.yml`
 specifies headless service with no load balancing by `clusterIP: None` option.
 
 Examples are database workloads, caching servers, application state for web
@@ -1058,42 +1081,42 @@ IP) allows applications to use cluster DNS to locate replicas by name.
 
 ## DaemonSet
 
-Ensures that a specific single _Pod_ is always running on all or some subset of the
-nodes. If new nodes are added, _DaemonSet_ will automatically set up _Pods_ on
+Ensures that a specific single Pod is always running on all or some subset of the
+nodes. If new nodes are added, _DaemonSet_ will automatically set up Pods on
 those nodes with the required specification. The word `daemon` is a computer
 science term meaning a non-interactive process that provides useful services to
 other processes.
 
 Examples include logging (`fluentd`), monitoring, metric and storage daemons.
 
-`RollingUpdate` (default) update strategy terminates old _Pods_ and creates new
+`RollingUpdate` (default) update strategy terminates old Pods and creates new
 in their place. `maxUnavailable` can be set to integer or percentage value,
-default is 1. In `OnDelete` strategy old _Pods_ are not removed automatically.
-Only if administrator removes them manually, new _Pods_ are created.
+default is 1. In `OnDelete` strategy old Pods are not removed automatically.
+Only if administrator removes them manually, new Pods are created.
 
 ## Job
 
-Define, run and ensure that specified number of _Pods_ successfully terminate.
+Define, run and ensure that specified number of Pods successfully terminate.
 
 `restartPolicy` must be set to either `OnFailure` or `Never`, since default
-policy is `Always`. In case of restart failed _Pods_ are recreated with an
+policy is `Always`. In case of restart failed Pods are recreated with an
 exponentially increasing delay: 10, 20, 40... seconds, to a maximum of 6
 minutes.
 
-No matter how _Job_ completes (success or failure) _Pods_ are not deleted (for
+No matter how _Job_ completes (success or failure) Pods are not deleted (for
 logs and inspection). Administrator can delete _Job_ manually, which will also
-delete _Pods_.
+delete Pods.
 
 + `activeDeadlineSeconds` - max duration time, has precedence over
   `backoffLimit`
 + `backoffLimit` - number of retries before being marked as `Failed`, defaults
   to 6
-+ `completions` - number of _Pods_ that need to finish successfully
-+ `parallelism` - max number of _Pods_ running in a _Job_ simultaneously
++ `completions` - number of Pods that need to finish successfully
++ `parallelism` - max number of Pods running in a _Job_ simultaneously
 
 ### Non-parallel
 
-Creates only one pod at a time; job is completed when pod terminates
+Creates only one pod at a time; _Job_ is completed, when Pod terminates
 successfully or, if completion counter is defined, when the required number of
 completions is performed.
 
@@ -1106,35 +1129,34 @@ $ kubectl run pi --image perl --restart Never -- perl -Mbignum -wle 'print bpi(2
 
 ### Parallel
 
-Parallel job can launch multiple pods to run the same task. There are 2 types of
-parallel jobs - fixed task completion count and the other which processes a work
-queue.
+Parallel _Job_ can launch multiple Pods to run the same task. There are 2 types
+of parallel _Jobs_ - fixed task completion count and a work queue.
 
 Work queue is created by leaving `completions` field empty. Job controller
-launches specified number of _Pods_ simultaneously and waits until one of them
-signals successful completion. Then it stops and removes all pods.
+launches specified number of Pods simultaneously and waits until one of them
+signals successful completion. Then it stops and removes all Pods.
 
-In a situation of a job with both completion and parallelism options set, the
-controller won't start new containers if the remaining number of completions is
-less that parallelism value.
+In a situation of a _Job_ with both completion and parallelism options set, the
+controller won't start new containers, if the remaining number of completions
+is less that parallelism value.
 
 ## CronJob
 
 Create and manage _Jobs_ on a defined schedule. _CronJob_ is created at the
-time of submission to API server, but _Job_ is created on schedule.
+time of submission to `apiserver`, but _Job_ is created on schedule.
 
 + `suspend` - set to `true` to not run _Jobs_ anymore
 + `concurrencyPolicy` - `Allow` (default), `Forbid`, or `Replace`. Depending on
-  how frequently jobs are scheduled and how long it takes to finish a _Job_,
+  how frequently _Jobs_ are scheduled and how long it takes to finish a _Job_,
   _CronJob_ might end up executing more than one job concurrently.
 
 In some cases may not run during a time period or run twice, thus, requested
-_Pod_ should be idempotent.
+Pod should be idempotent.
 
-Kubernetes retains number of successful and failed jobs in history, which is by
-default 3 and 1 respectively. Options `successfulJobsHistoryLimit` and
+Kubernetes retains number of successful and failed _Jobs_ in history, which is
+by default 3 and 1 respectively. Options `successfulJobsHistoryLimit` and
 `failedJobsHistoryLimit` may be used to control this behavior. Deleting
-_CronJob_ also deletes all _Pods_.
+_CronJob_ also deletes all Pods.
 
 # Scheduling
 
@@ -1145,14 +1167,14 @@ Node selection goes through 3 stages:
 + Filtering - remove nodes that can not run the Pod (apply hard constraints,
   such as available resources, `nodeSelectors`, etc)
 + Scoring - gather list of nodes that can run the Pod (apply scoring functions
-  to prioritize node list for the most appropriate node to run workload);
+  to prioritize node list for the most appropriate node to run the workload);
   ensure Pods of the same service are spread evenly across nodes, node
   affinity and taints are also applied
 + Binding - updating node name in Pod's object
 
 `PriorityClass` and `PriorityClassName` Pod's settings can be used to evict
 lower priority Pods to allow higher priority ones to be scheduled (scheduler
-determines a node where a pending Pod could run if one or more lower priority
+determines a node where a pending Pod could run, if one or more lower priority
 ones were to be evicted). Pod Disruption Budget can limit number of Pods to be
 evicted and ensure enough Pods are running at all times, but it could still
 be violated by scheduler, if no other option is available.
@@ -1224,7 +1246,7 @@ must be met, but node could have more labels.
 
 ## Affinity
 
-Like node selector uses labels on nodes to make scheduling decisions, but with
+Like `nodeSelector` uses labels on nodes to make scheduling decisions, but with
 _matchExpressions_. _matchLabels_ can still be used with affinity as well for
 simple matching.
 
@@ -1253,14 +1275,14 @@ spec:
   ...
   affinity:
     podAffinity:
-	  requiredDuringSchedulingIgnoredDuringExecution:
-	    - labelSelector:
-	        matchExpressions:
-		      - key: app
-		        operator: In
-			    values:
-			  - webserver
-	      topologyKey: "kubernetes.io/hostname"
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values:
+                  - webserver
+            topologyKey: "kubernetes.io/hostname"
 ```
 
 ## Taints and tolerations
@@ -1279,7 +1301,7 @@ $ kubectl taint nodes <node_name> key:<effect>-
 Effects:
 + `NoSchedule` - do not schedule Pod on a node, unless toleration is present,
   existing Pods continue to run
-+ `PreferNoSchedule` - try to avoid particular node, running pods are
++ `PreferNoSchedule` - try to avoid particular node, already running Pods are
   unaffected
 + `NoExecute` - evacuate all existing Pods, unless one has a toleration, and do
   not schedule new Pods; `tolerationSeconds` can specify for how long a Pod can
@@ -1298,8 +1320,8 @@ spec:
   tolerations:
   - key: <key>
     operator: "Equal"
-	value: <value>
-	effect: NoSchedule
+    value: <value>
+    effect: NoSchedule
 ```
 
 ## Node cordoning
@@ -1322,8 +1344,8 @@ managed by a controller. Add `--force` option to remove.
 
 ### Horizontal Pod Autoscaler
 
-Automatically scales Replication Controllers, ReplicaSets, or Deployments to
-based on target of 50% CPU by default.
+Automatically scales Replication Controllers, ReplicaSets, or Deployments based
+on resource utilization percentage, such as CPU and memory.
 
 ---
 
@@ -1343,7 +1365,7 @@ In development. Adjust the amount of CPU and memory requested by Pods.
 ## ResourceQuota
 
 Define limits for total resource consumption in a namespace. Applying
-_ResourceQuota_ with a limit less than already consumed resources doesn't
+ResourceQuota with a limit less than already consumed resources doesn't
 affect existing resources and objects consuming them.
 
 ```yaml
@@ -1360,8 +1382,8 @@ spec:
 ## LimitRange
 
 Define limits for resource consumption per objects. For example:
-+ min/max compute resource per _Pod_ or container
-+ min/max storage request per _PersistentVolumeClaim_
++ min/max compute resource per Pod or container
++ min/max storage request per PersistentVolumeClaim
 
 # Observability
 
