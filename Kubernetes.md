@@ -27,6 +27,11 @@
 	+ [Job](#job)
 	+ [CronJob](#cronjob)
 + [Scheduling](#scheduling)
+	+ [Scheduling policy](#scheduling-policy)
+	+ [Node selector](#node-selector)
+	+ [Affinity](#affinity)
+	+ [Taints and tolerations](#taints-and-tolerations)
+	+ [Node cordoning](#node-cordoning)
 + [Autoscaling](#autoscaling)
 + [Resource management](#resource-management)
 + [Observability](#observability)
@@ -35,14 +40,15 @@
 	+ [Annotation](#annotation)
 + [Monitoring](#monitoring)
 	+ [Events](#events)
++ [Logging](#logging)
 + [Network](#network)
 	+ [Service](#service)
 	+ [Endpoint](#endpoint)
 	+ [Ingress](#ingress)
 + [Storage](#storage)
+	+ [PersistentVolume](#persistentvolume)
 	+ [ConfigMap](#configmap)
 	+ [Secret](#secret)
-	+ [PersistentVolume](#persistentvolume)
 + [Security](#security)
 	+ [Authentication](#authentication)
 	+ [Authorization](#authorization)
@@ -1390,20 +1396,21 @@ Define limits for resource consumption per objects. For example:
 ## Namespace
 
 Namespaces can abstract single physical layer into multiple clusters. They
-provide scope for naming resources like pods, controllers and deployments.
-Primarily used for resource isolation/organization.  User
-can create namespaces, while Kubernetes has 3 default ones:
+provide scope for naming resources like Pods, controllers and Deployments.
+Primarily used for resource isolation/management. User can create namespaces,
+while Kubernetes has 3 default ones:
 + `default` - for objects with no namespace defined
 + `kube-system` - for objects created by Kubernetes itself (ConfigMap, Secrets,
-Controllers, Deployments); by default these items are excluded, when using
-kubectl command (can be viewed explicitly)
+  Controllers, Deployments); by default these items are excluded, when using
+  kubectl command (can be viewed explicitly)
 + `kube-public` - for objects publicly readable for all users
++ `kube-node-lease` - worker node lease info
 
 Creating a _Namespace_ also creates DNS subdomain
 `<ns_name>.svc.<cluster_domain>`.
 
 Can also be used as a security boundary for RBAC or naming boundary (same
-resource name in different namespaces). An given object can exist only in one
+resource name in different namespaces). A given object can exist only in one
 namespace. Not all objects are namespaced (generally physical objects like
 PersistenVolumes and Nodes).
 ```shell
@@ -1411,12 +1418,9 @@ $ kubectl api-resources --namespaced=true
 $ kubectl api-resources --namespaced=false
 ```
 
-Can be applied for a resource in command line or manifest file, while first
-option is preferred for manifest file to be more flexible.
-
-Deleting namespace deletes all resources inside of it as well.
-
-Namespace is defined in metadata section on an object.
+_Namespace_ can be specified in command line or manifest file. Deleting a
+_Namespace_ deletes all resources inside of it as well. _Namespace_ is defined
+in metadata section on an object.
 ```yaml
 apiVersion:
 kind:
@@ -1424,38 +1428,14 @@ metadata:
   namespace:
 ```
 
-Some related commands:
-+ create namespace
-
-	```shell
-	$ kubectl create namespace [NAME]
-	```
-+ deploy object in a specific namespace, append `-n [NAMESPACE_NAME]`
-
-Set namespace for all subsequent commands:
 ```shell
+# Create namespace
+$ kubectl create namespace [NAME]
+
 $ kubectl config set-context --current --namespace=<insert-namespace-name-here>
 # Validate it
 $ kubectl config view --minify | grep namespace:
 ```
-
-Not all resources are in a namespace. Use commands below to list resources that
-are in a namespace and those that are not.
-```shell
-# In a namespace
-$ kubectl api-resources --namespaced=true
-
-# Not in a namespace
-$ kubectl api-resources --namespaced=false
-```
-
-Four default namespaces:
-+ default - assumed namespace
-+ kube-node-lease - worker node lease info
-+ kube-public - readable by all, even not authenticated, general info
-+ kube-system - infrastructure pods
-
-Specify in metadata section of an object.
 
 ## Label
 
@@ -1486,10 +1466,10 @@ $ kubectl get <object> -l '<key1> in (<value1>,<value2>)'
 $ kubectl get <object> -l '<key1> notin (<value1>,<value2>)'
 ```
 
-_Controllers_ and _Services_ match _Pods_ using labels. _Pod_ scheduling (f.e.
+Controllers and Services match Pods using labels. Pod scheduling (e.g.
 based on hardware specification, SSD, GPU, etc) uses _labels_ as well.
 
-_Deployment_ and _Service_ example, all labels must match:
+Deployment and Service example, all labels must match:
 ```yaml
 kind: Deployment
 ...
@@ -1501,7 +1481,7 @@ spec:
   template:
     metadata:
       labels:
-	    <key>: <value>
+        <key>: <value>
     spec:
       containers:
 ---
@@ -1512,7 +1492,7 @@ spec:
     <key>: <value>
 ```
 
-_Labels_ are also used to schedule _Pods_ on a specific _Node(s)_:
+_Labels_ are also used to schedule Pods on a specific Node(s):
 ```shell
 kind: Pod
 ...
@@ -1523,822 +1503,35 @@ spec:
 
 ## Annotation
 
-Annotations include object's metadata that can be useful outside cluster's object
-interaction. For example, timestamp, pointer to related objects from other
-ecosystems, developer's email responsible for the object.
-
-Used to add additional info about objects in the cluster. Mostly used by people
-or third-party applications. Non-hierarchical key/value pairs (up to 63
-characters, 256KB). Can't be used for querying/selecting.
+Annotations include object's metadata that can be useful outside cluster's
+object interaction, that is used by people or third-party applications. For
+example, timestamp, pointer to related objects from other ecosystems,
+developer's email responsible for the object and so on. Non-hierarchical
+key/value pairs (up to 63 characters, 256KB). Can't be used for
+querying/selecting.
 
 Operations:
 + manifest file
-```yaml
-kind: Pod
-...
-metadata:
-  annotation:
-	owner: Max
-```
+	```yaml
+	kind: Pod
+	...
+	metadata:
+	  annotation:
+		owner: Max
+	```
 + cli
-```shell
-$ kubectl annotate <object_type> <name> key=<value>
-$ kubectl annotate <object_type> --all key=<value> --namespace <name>
-$ kubectl annotate <object_type> <name> key=<new_value> --overwrite
-# delete
-$ kubectl annotate <object_type> <name> <key>-
-```
-
-# Network
-
-All _Pods_ can communicate with each other on all nodes. Software (agents) on a
-given node can communicate with all _Pods_ on that node.
-
-Network types:
-+ node (real infrastructure)
-+ pod - implemented by network plugin, IPs are assigned from `PodCidrRange`,
-  but could also be assigned from the node network
-+ cluster - used by _Services_ using `ClusterIP` type, assigned from
-  `ServiceClusterIpRange` parameter from API server and controller manager
-  configurations
-
-Pod-to-Pod communication on the same node goes through bridge interface. On
-different nodes could use Layer 2/Layer 3/overlay options. _Services_ are
-implemented by `kube-proxy` able to expose _Pods_ both internally and
-externally.
-
-Pause/Infrastructure container starts first and sets up the namespace and
-network stack inside a _Pod_, which is then used by the application container(s).
-This let's container(s) restart without interrupting network namespace. Pause
-container has a lifecycle of the _Pod_ (created and deleted along with the _Pod_).
-
-Container Network Interface (CNI) is abstraction for implementing container and
-pod networking (setting namespaces, interfaces, bridge configurations, IP
-addressing). CNI sits between k8s and container runtime. CNI plugins are usually
-deployed as _Pods_ controlled by _DaemonSets_ running on each node.
-
-Expose container directly to the client:
-```shell
-$ kubectl port-forward <pod_name> <localhost_port>:<pod_port>
-```
-
-### DNS
-
-DNS is available as a _Service_ in a cluster, and _Pods_ by default are configured
-to use it. Provided by CoreDNS (since v1.13). Configuration is stored as _ConfigMap_ `coredns`
-in `kube-system` namespace, which is mounted to `coredns` _Pods_ as
-`/etc/coredns/Corefile`. Updates to _ConfigMap_ get propagated to CoreDNS _Pods_ in
-about 1-2 minutes - check logs for reload message. More
-[plugins](https://coredns.io/plugins/) can be enabled for additional
-functionality.
-
-`dnsPolicy` settings in _Pod_ spec can be set to the following:
-+ `ClusterFirst` (default) - send DNS queries with cluster prefix to `coredns`
-  service
-+ `Default` - inherit node's DNS
-+ `None` - specify DNS settings via another parameter, `dnsConfig`
-	```yaml
-	spec:
-	  dnsPolicy: "None"
-	  dnsConfig:
-		nameservers:
-		- 9.9.9.9
-	```
-
-A records:
-+ for _Pods_ - `<ip_in_dash_form>.<namespace>.pod.cluster.local`
-+ for _Services_ - `<service_name>.<namespace>.svc.cluster.local`
-
-Traffic can access a _Service_ using a name, even in a different namespace just
-by adding a namespace's name:
-```shell
-# will fail if service is in different namespace
-$ curl <service_name>
-
-# works across namespaces
-$ curl <service_name>.<namespace>
-```
-
-### Network Security Policy
-
-By default all traffic for Pods, but can be restricted via __NetworkPolicy__.
-Add a policy that drops all traffic, then other policies, which allow desired
-ingress and egress traffic. Spec can include namespace, podSelector and
-ingress/egress settings. Not all network plugins support it though.
-
-[GitHub page](https://github.com/ahmetb/kubernetes-network-policy-recipes).
-
-Default ingress deny example:
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: default-deny
-spec:
-  podSelector: {}
-  policyTypes:
-  - Ingress
-```
-
-## Service
-
-Provides persistent endpoint for clients (virtual IP and DNS). Load balances
-traffic to _Pods_ and automatically updates during _Pod_ controller operations.
-Labels and selectors are used to determine which _Pods_ are part of a
-_Service_. Default and popular implementation is `kube-proxy` on the node's
-iptables.
-
-Acts as a network abstraction for Pod access. Allows communication between sets
-of deployments. A unique ID is assigned at creation time, which can be used by
-other Pods to talk to each other.
-
-_Service_ is a operator inside `kube-controller-manager`, which sends requests
-via `kube-apiserver` to network plugin (f.e. Calico) and `kube-proxy` on nodes.
-Also creates an _Endpoint_ operator, which queries _Pods_ with specific label
-for ephemeral IPs.
-
-Imperatively create a new _Service_ (`NodePort` type):
-```shell
-# create a service
-$ kubectl expose deployment <name> \
-	--port 80 \
-	--target-port 8080
-```
-
-Service lists _endpoints_ which are individual IP:PORT pairs of underlying
-pods. Can access directly for troubleshooting.
-
-`service/kubernetes` is a API server service.
-
-A _Service_ is an controller which listens to _endpoint_ controller to provide
-persistent IP for Pods. Send messages (settings) via API server to `kube-proxy`
-on every node, and to network plugin. Also handles access policies for inbound
-requests.
-
-Creates an _Endpoint_ object. See the routing IPs:
-```shell
-$ kubectl describe endpoints <service_name>
-```
-
-Each _Service_ gets a DNS A/AAAA record in cluster DNS in the form
-`<svc_name>.<namespace>.svc.<cluster_domain>`.
-
-`kubectl proxy` command create a local proxy allowing requests to Kubernetes API:
-```shell
-$ kubectl proxy &
-# access foo service
-$ http://localhost:8001/api/v1/namespaces/default/services/foo
-# if service has a port_name configured
-$ http://localhost:8001/api/v1/namespaces/default/services/foo:<port_name>
-```
-
-### ClusterIP
-
-Default _Service_ type. Exposes the _Service_ on a cluster-internal IP (exists
-in iptables on the nodes). IP is chosen from a range specified as a
-`ServiceClusterIPRange` parameter both on API server and controller manager
-configurations. If service is created before corresponding _Pods_, they get
-hostname and IP address as environment variables.
-
----
-
-### NodePort
-
-Exposes the _Service_ on the IP address of each node in the cluster at a
-specific port number, making it available outside the cluster. Built on top of
-`ClusterIP` _Service_ - creates `ClusterIP` _Service_ and allocates port on all
-nodes with a firewall rule to direct traffic on that node to `ClusterIP` persistent
-IP. `NodePort` option is set automatically from the range 30000 to 32767 or can be
-specified by user, if it falls within the range.
-
-Regardless of which node is requested traffic is routed to `ClusterIP`
-_Service_ and then to _Pod(s)_ (all implemented by `kube-proxy` on the node).
-
----
-
-### LoadBalancer
-
-Exposes the service externally, using a load balancing service provided by a
-cloud provider or add-on.
-
-Creates a `NodePort` _Service_ and makes an async request for to use a load
-balancer. If listener does not answer (no load balancer is created), stays in
-_Pending_ state.
-
-With GKE it is implemented using GCP's network Load Balancer. GCP will assign
-assign static IP address to load balancer, which directs traffic to
-nodes (random). `kube-proxy` will choose random _Pod_, which may reside on a
-different node to ensure even balance (this is default). Respond will take same
-route back. Use `externalTrafficPolicy: Local` option to disable this behaviour
-and enforce `kube-proxy` to direct traffic to local pods.
-
----
-
-### ExternalName
-
-Provides service discovery for external services. Kubernetes creates a `CNAME`
-record for external DNS record, allowing _Pods_ to access external services
-(does not have selectors, defined _Endpoints_ or ports).
-
----
-
-### Headless services
-
-Allows interfacing with other service discovery mechanisms (not tied to
-Kubernetes). Define by explicitly specifying `None` in `spec.clusterIP` field.
-`ClusterIP` is not allocated and `kube-proxy` does not handle this _Service_
-(no load balancing nor proxying).
-
-_Service_ with selectors - _Endpoint_ controller creates endpoint records and
-modifies DNS config to return A records (IP addresses) pointing directly to
-_Pods_. Client decides which one to use. Often used with stateful applications.
-
-_Service_ without selectors - no _Endpoints_ are created. DNS config may look
-for CNAME record for `ExternalName` type or any _Endpoint_ records that share
-a name with a _Service_ (_Endpoint_ object(s) needs to be created manually, and
-can also include external IP).
-
-## Endpoint
-
-Usually not managed directly, represents IPs for _Pods_ that match particular
-service. If _Endpoint_ is empty, meaning no matching _Pods_, service definition
-might be wrong.
-
-## Ingress
-
-Consists of _Ingress_ object describing various rules on how HTTP traffic gets
-routed to _Services_ (and ultimately to _Pods_) and _Ingress_ controller
-(daemon in a _Pod_) watching for new rules (`/ingresses` endpoint in the API
-server). Cluster may have multiple _Ingress_ controllers. _Ingress_ class or annotation can be used to
-associated an object with a particular controller (can also create a default
-class). Absense of an Ingress class or annotation will cause every controller
-to try to satisfy the traffic.
-
-Both L4 and L7 can be configured.
-_Ingress_ also provides load balancing directly to _Endpoint_ bypassing
-`ClusterIP`. Name-based virtual hosting is available via host header in HTTP
-request. Also provides path-based routing and TLS termination.
-
-_Ingress_ controller can be implemented in various ways: nginx _Pods_, external
-hardware (f.e. Citrix), cloud-ingress provider (f.e. AppGW, AWS ALB).
-
-Main difference with a `LoadBalancer` _Service_ is that this resource operates
-on level 7, which allows it to provide name-based virtual hosting, path-based
-routing, tls termination and other capabilities.
-
-```yaml
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: example-ingress
-spec:
-  ingressClassName: nginx
-  # non-matching traffic or when no rules are defined
-  defaultBackend:
-    service:
-	  name: example-service
-	  port:
-	    number: 80
-```
-
-Currently 3 Ingress Controllers are supported: AWS, GCE, nginx.
-[Nginx Ingress setup](https://github.com/kubernetes/ingress-nginx/blob/main/docs/deploy/index.md).
-
-# Storage
-
-[Rook](https://rook.io/) is a storage orchestration solution.
-
-Kubernetes provides storage abstraction as volumes and persistent volumes.
-Volumes is a method by which storage is attached to _Pods_ (not containers).
-
-Volume is a persistent storage deployed as part of of _Pod_ spec, including
-implementation details of particular _Volume_ type (`nfs`, `ebs`). Has a same
-lifecycle as _Pod_.
-
-Volumes are declared with `spec.volumes` and mount points are declared with
-`spec.containers.volumeMounts` parameters.
-
-Access modes:
-+ `ReadWriteOnce` - read/write to a single node
-+ `ReadOnlyMany` - read-only by multiple nodes
-+ `ReadWriteMany` - read/write by multiple nodes
-
-Kubernetes groups volumes with the same access mode together and sorts them by
-size from smallest to largest. Claim is checked against each volume in the
-access mode group until matching size is found.
-
-## PersistentVolume
-
-Storage abstraction with a separate from _Pod_ lifecycle. Managed by `kubelet`
-- maps storage on the node and exposes it as a mount.
-
-Persistent volume abstraction has 2 components: _PersistentVolume_ and
-_PersistentVolumeClaim_. _PersistentVolume_ is a durable and persistent storage
-resource managed at the cluster level. _PersistentVolumeClaim_ are request and
-claim made by _Pods_ to use `PersistentVolumes`. User specifies volume size,
-access mode, and other storage characteristics. If a claim matches a volume,
-then claim is bound to that volume and _Pod_ can consume that resource.
-If no match can be found, Kubernetes will try to allocate one dynamically.
-
-_PersistentVolume_ is not a namespaced object, while _PersistentVolumeClaim_ is.
-
-Static provisioning workflow includes manually creating _PersistentVolume_,
-_PersistentVolumeClaim_, and specifying volume in _Pod_ spec.
-
-_PersistentVolume_:
-```yaml
-apiVersion: v1
-kind: PersistentVolume
-metadata:
-  name: nfs-store
-spec:
-  capacity:
-    storage: 10Gi
-  accessModes:
-  - ReadWriteMany
-  nfs:
-    ...
-```
-
-_PersistentVolumeClaim_
-```yaml
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: nfs-store
-spec:
-  accessModes:
-  - ReadWriteMany
-  resources:
-    requests:
-	  storage: 10Gi
-```
-
-### Reclaim policy
-
-When _PersistentVolumeClaim_ object is deleted, _PersistentVolume_ may be
-deleted depending on reclaim policy.
-
-With `Retain` reclaim policy _PersistentVolume_ is not reclaimed after
-_PersistentVolumeClaim_ is deleted. _PersistentVolume_ changes to
-`Released` status. Creating new _PersistentVolumeClaim_ doesn't provide access
-to that storage, and if no other volume is available, claim stays in `Pending`
-state.
-
----
-
-### Dynamic provisioning
-
-_StorageClass_ resource allows admin to create a persistent volume provisioner
-(with type specific configurations). User requests a claim, and API server
-auto-provisions a _PersistentVolume_. The resource is reclaimed according to
-reclaim policy stated in _StorageClass_.
-
-Dynamic provisioning workflow includes creating a _StorageClass_ object and
-_PersistentVolumeClaim_ pointing to this class. When a _Pod_ is created,
-_PersistentVolume_ is dynamically created. `Delete` reclaim policy in
-_StorageClass_ will delete a _PersistentVolume_, if _PersistentVolumeClaim_
-is deleted.
-
-_StorageClass_
-```yaml
-apiVersion: storage.k8s.io/v1
-kind: StorageClass
-metadata:
-  name: main
-provisioner:
-  kubernetes.io/azure-disk
-parameters:
-  ...
-```
-
-GKE has a default `standard` storage class that uses Compute Engine standard
-Persistent Disk. In GKE PVC with no defined storage class will use the
-`standard` one.
-
-## emptyDir
-
-Simply empty directory that can be mount to container in a _Pod_. When a _Pod_
-is destroyed, the directory is deleted. Kubernetes creates `emptyDir` volume
-from a node's local disk or using a memory band file system.
-
-## ConfigMap
-
-Can ingest data from a literal value, from a file or from a directory of files.
-
-Provides a way to inject application configuration data into pods. Can be
-referenced in a volume.
-
-Used to store config files, command line arguments, environment variables, port
-number, etc.
-
-`kubelet` periodically syncs with `ConfigMap`s to keep `ConfigMap` volume up to
-date. Data is updated even if it is already connected to a pod (matter of
-seconds-minutes).
-
-Volume _ConfigMap_ can be updated. Can be set as immutable, meaning can't be
-changed once created. Namespaced.
-
-Creating individual key value pairs, f.e. via `--from-literal`, results in a
-map, while `--from-file` results in a single key with file's contents as a
-value.
-
-```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: app1config
-data:
-  key: value
-```
-
-_ConfigMap_ from command line:
-```shell
-# create
-$ kubectl create configmap [NAME] [DATA]
-$ kubectl create configmap [NAME] --from-file=[KEY_NAME]=[FILE_PATH]
-
-# examples
-$ kubectl create configmap demo --from-literal=lab.difficulty=easy
-$ kubectl create configmap demo --from-file=color.properties
-$ cat color.properties
-color.good=green
-color.bad=red
-```
-
-_Pods_ can refer to _ConfigMap_ in 3 ways:
-+ environment variables - `valueFrom` specifies each key individually,
-  `envFrom` creates a variable for each key/value pair in _ConfigMap_
-	```yaml
-	spec:
-	  containers:
-	  - name: app1
-	    env:
-		- name: username
-		  valueFrom:
-		    configMapKeyRef:
-			  name: app1config
-			  key: username
-	     envFrom:
-		 - configMapRef:
-		     name: app1env
-	```
-+ volume - depending on how _ConfigMap_ is created could result in one file
-  with many values or many files with value in each one
-	```yaml
-	spec:
-	  volumes:
-	    - name: app1config
-		  configMap:
-		    name: app1config
-	  containers:
-	  - name; app1
-	    volumeMounts:
-		- name: app1config
-		  mountPath: /etc/config
-	```
-+ _Pods_ commands
-
-System components and controllers can also use _ConfigMaps_.
-
-## Secret
-
-Similar to `ConfigMap`, but used to store sensitive data.
-
-In case of passing value from files, they should have single entries. File's name
-serves as a key, while value is it's content.
-
-`Kubelet` syncs `Secret` volumes just as `ConfigMap` volumes.
-
-By default values are only base64 encoded, but [encryption can also be set
-up](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/).
-_Secret_ resource is namespaced, and only _Pods_ in the same namespace can
-reference given _Secret_.
-
-Values passed will be base64 encoded strings (check result with commands below):
-```shell
-$ echo -n "admin" | base64
-$ echo -n "password" | base64
-```
-
-_Secret_ types:
-+ `generic` - creating secrets from files, directories or literal values
-+ TLS - private-public encryption key pair; pass Kubernetes public key
-certificate encoded in PEM format, and also supply the private key of that
-certificate
-+ `docker-registry` - credentials for a private docker registry (Docker Hub,
-  cloud based container registries)
-
-Can be exposed to _Pod_ as environment variable or volume/file, latter being
-able to be updated and reflected in a _Pod_. A _Secret_ can be marked as
-`immutable` - can no be changed after creation. A _Pod_ using such _Secret_
-must also be deleted to be able to read a new _Secret_ with the same name and
-updated value.
-
-_Secrets_ can be specified individually or all from a _Secret_ object, in which
-case keys will be used as environment names:
-```yaml
-spec:
-  containers:
-  - name: one
-    env:
-	- name: APP_USERNAME
-	  valueFrom:
-	    secretKeyRef:
-		  name: app1
-		  key: USERNAME
-  - name: two
-    envFrom:
-	- secretKeyRef:
-        name: app2
-```
-
-Exposing as a file creates a file for each key and puts its value inside the
-file:
-```yaml
-spec:
-  volumes:
-  - name: appconfig
-    secret:
-	  secretName: app
-  containers:
-    volumeMounts:
-	- name: appconfig
-	  mountPath: /etc/appconfig
-```
-
-# Security
-
-Every request to API server goes through the 3 step process:
-1. Authentication
-2. Authorization
-3. Admissions (validate contents of the request, optionally modify it)
-
-Kubernetes provides two types of identities: normal user and service account.
-Users are not created nor managed by the API (there is no API object), but
-should be managed by external systems. Service Accounts are created by
-Kubernetes itself to provide identity for processes in Pods to interact with
-API server.
-
-[Controlling access to the Kubernetes API](https://kubernetes.io/docs/concepts/security/controlling-access/).
-
-```shell
-# check allowed action as current or any given user
-$ kubectl auth can-i create deployments
-$ kubectl auth can-i create deployments --as <user_name>
-$ kubectl auth can-i list pods --as=system:serviceaccount:<namespace>:<service_account>
-$ kubectl get pods -v6 --as=system:serviceaccount:<namespace>:<service_account>
-```
-
-`kubeadm`-based cluster creates a self-signed [CA](#certificate-authority),
-which is used to create certificates for system components and signed user
-certificates. `kubernetes-admin` user is also created, which has all access
-across the cluster.
-
-## Authentication
-
-Authentication validation is performed by authentication plugin. Below are the
-main methods:
-| Method	| Description	|
-|:---------:|---------------|
-| client certificate	| Username is included in the certificate itself (`Common Name` field). Most commonly used `kubeadm`-bootstrapped and cloud managed clusters	|
-| authentication token	| Included in HTTP authorization header. Used with Service Accounts, in bootstrapping, and can also authenticate users via Static Token File, which is read only at API server startup, changes in this file require API server restart	|
-| basic HTTP	| User credentials are stored in Static password file. This file is also read only at API server startup. However, easy to set up and use for dev environments	|
-| OpenID provider	| Allow external identity providers for authentication services, also possible SSO	|
-
-Authentication type is defined in API server startup options.
-[Documentation](https://kubernetes.io/docs/reference/access-authn-authz/authentication/).
-
-## Authorization
-
-Authorization plugins:
-+ [RBAC](#rbac)
-+ Node - grant access to `kubelet`s on nodes
-+ ABAC (Attribute-based Access Control) - policies with attributes
-
-In `kubeadm`-based clusters RBAC and Node authorization plugins are enabled by
-default.
-
-### RBAC
-
-[Configure RBAC](https://docs.bitnami.com/kubernetes/how-to/configure-rbac-in-your-kubernetes-cluster/).
-
-Base elements:
-+ subject (who) - users or processes that can make requests to API server
-+ resources (on what) - API objects such as pods, deployments, etc
-+ actions (what) - verbs, operations such as get, watch, create
-
-Elements are connected together using 2 RBAC API objects: roles (connect API
-resources and actions) and role bindings (connect roles to subjects). Both can
-be applied on a cluster or namespace level.
-
-Roles are _what_ can be done to resources. A Role includes one or many Rules
-that specify allowed _verbs_ on resources. Rules are permissive; default action
-is deny (there is no deny permission). Subjects are users, groups or Service
-Accounts.
-
-`get`, `list` and `watch` are often used together to provide read-only access.
-`patch` and `update` are also usually used together as a unit. Only `get`,
-`update`, `delete` and `patch` can be used on named resources. `*` represents
-all actions, full access.
-
-Role and RoleBinding are defined at namespace level and must be in the same
-namespace. ClusterRole is defined at cluster level and enables access to
-cluster scoped resources, such as Nodes, PersistentVolumes and so on; also to
-resources in more than one or all namespaces. ClusterRole and RoleBinding do
-not have to be in the same namespace, because the scope may potentially be the
-whole cluster. That way a cluster wide access is granted in a particular
-namespace. ClusterRoleBinding provides access across all namespaces.
-
-| Combination			| Scope	|
-|-----------------------|-------|
-| Role + RoleBinding	| single namespace scope	|
-| ClusterRole + RoleBinding	| several or potentially all namespaces	|
-| ClusterRole + ClusterRoleBinding	| all namespaces or cluster-scoped resources	|
-
-
-```shell
-# Role and RoleBinding
-$ kubectl create role <name> --verb=<list_of_verbs> --resource=<list_of_resource>
-$ kubectl create rolebinding <name> --role=<role_name> --serviceaccount=<namespace>:<service_account>
-$ kubectl create rolebinding <name> --role=<role_name> --user <user_name>
-
-$ kubectl create role newrole --verb=get,list --resource=pods
-$ kubectl create rolebinding newrolebinding --role=newrole --serviceaccount=default:newsvcaccount
-
-# ClusterRoleBinding
-$ kubectl create clusterrolebinding <name> --clusterrole=view --user=<user_name>
-```
-
-Default ClusterRoles:
-| Name	| Description	|
-|:-----:|---------------|
-| cluster-admin	| Cluster-wide super user, with RoleBinding gives admins access within a namespace (Roles, RoleBindings, ResourceQuotas)	|
-| admin	| Full access within a namespace, with RoleBinding gives admin access within a namespace (Roles, RoleBindings)	|
-| edit	| Read/write access within a namespace. Can't view/edit Roles, RoleBindings, ResourceQuotas, can access Secrets	|
-| view	| Read-only access within a namespace. Can't view/edit Roles, RoleBindings, ResourceQuotas, no access to Secrets	|
-
-Define Role or ClusterRole
-+ Rule
-	+ apiGroups - empty string represents the Core API Group (Pods, etc)
-	+ resources - pods, services, etc
-	+ verbs - get, list, create, update, patch, watch, delete,
-	  deletecollection; `*` represents all verbs
-
-```yaml
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: demorole
-  namespace: ns1
-rules:
-  - apiGroups: [""]
-    resources: ["pods"]
-	verbs: ["get", "list"]
-```
-
-Define RoleBinding or ClusterRoleBinding
-+ roleRef - Role or ClusterRole reference (RoleBinding can reference Role or
-  ClusterRole, while ClusterRoleBinding can only reference ClusterRole)
-+ Subjects
-	+ kind (user, group, SA)
-	+ Name
-	+ Namespace (optionally for SA, since user and group are not namespaced)
-
-```yaml
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: demobinging
-  namespace: ns1
-roleRef:
-  apiGroup: rbac.authorization.k8s.io/v1
-  kind: Role
-  name: demorole
-  subjects:
-    - apiGroup: rbac.authorization.k8s.io/v1
-	  kind: User
-	  name: demouser
-```
-
-## Admission controller
-
-Admission controller has access to the content of the objects being created,
-able to modify and validate it, and potentially can deny the request.
-Controllers are compiled into API server binary, can be enabled or disabled
-during startup: `--enable-admission-plugins=Initializers`,
-`--disable-admission-plugins=PodNodeSelector`.
-
-__Initializer__ allows dynamic modification of the API request,
-__ResourceQuota__ ensures the object created doesn't violate any existing
-quotas.
-
-```shell
-# View list of enabled and/or disabled admission controllers
-$ sudo grep admission /etc/kubernetes/manifests/kube-apiserver.yaml
-```
-
-## Service account
-
-Namespaced API object that provides an identifier for processes in a Pod to
-access API server and perform actions. Certificates are mounted as a volume
-and are made available to a Pod at `/var/run/secrets/kubernetes.io/serviceaccount/`.
-
-Each namespace has a default Service Account (created automatically with a
-namespace). All Pods must have a Service Account defined; if none is specified,
-default is used.
-
-Each Service Account is tied to a Secret (created and deleted automatically)
-stored in the cluster. That Secret contains CA certificate, authentication
-token and namespace of Service Account.
-
-Create Service Account:
-+ Declaratively:
-	```yaml
-	apiVersion: v1
-	kind: ServiceAccount
-	metadata:
-	  name: mysvcaccount
-	```
-+ Imperatively:
 	```shell
-	$ kubectl create serviceaccount mysvcaccount
+	$ kubectl annotate <object_type> <name> key=<value>
+	$ kubectl annotate <object_type> --all key=<value> --namespace <name>
+	$ kubectl annotate <object_type> <name> key=<new_value> --overwrite
+	# delete
+	$ kubectl annotate <object_type> <name> <key>-
 	```
-
-## Certificate authority
-
-In `kubeadm`-based cluster self signed CA is created by default. However, an
-external PKI (Public Key Infrastructure) can also be joined. CA is used for
-secure cluster communications (API server) and for authentication of users and
-cluster components.
-
-### Certificates
-
-CA and core cluster component certificates and keys, etcd cert setup and more
-are located at `etc/kubernetes/pki`. Service Account tokens are seeded from
-`sa.key` and `sa.pub` also located there.
-
-`ca.crt` is a CA certificate that is used by clients to trust certificates
-issued by this CA (presented by API server to encrypt communication). It is
-distributed to:
-+ nodes during bootstrapping
-+ clients, users, to interact with the cluster (e.g. `kubeconfig`)
-+ included in the Secret that is created as part of Service Account
-
-`ca.key` is a private key that is matched with `ca.crt`.
-
-API server exposes an API to create and sign x509 certificates (through
-Certificate Signing Request, CSR).
-
-Create a user certificate:
-+ create a private key (openssl or cfssl)
-	```shell
-	$ openssl genrsa -out <user_name>.key 2048
-	```
-+ create a CSR (openssl or cfssl), needs to be base64 encoded, header and
-  trailer need to be trimmed out
-	```shell
-	# CN - username
-	# O - group
-	$ openssl req -new -key <user_name>.key -out <user_name>.csr -subj "/CN=new_user"
-	$ cat <user_name>.csr | base64 | tr -d "\n" > <user_name>.base64.csr
-	```
-+ create and submit CSR object
-	```yaml
-	apiVersion: certificates.k8s.io/v1
-	kind: CertificateSigningRequest
-	metadata:
-	  name: <csr_name>
-	spec:
-	  groups:
-	    - system:authenticated
-	  request: <contents of <user_name>.base64.csr>
-	  signerName: kubernetes.io/kube-apiserver-client
-	  usages:
-	    - client auth
-	```
-	```shell
-	$ kubectl apply -f <csr>.yaml
-	$ kubectl get csr
-	```
-+ approve CSR
-	```shell
-	$ kubectl certificate approve <csr_name>
-	```
-+ retrieve certificate
-	```shell
-	$ kubectl get certificatesigningrequests <csr_name> \
-		-o jsonpath='{ .status.certificate }' | base64 --decode > <user_name>.crt
-	```
-
-CSR objects are garbage collected from the API server in 1 hour - CSR approval
-and certificate retrieval must be done within that 1 hour.
-
 # Monitoring
 
 [Kubernetes Metrics Server](https://github.com/kubernetes-sigs/metrics-server)
-collects resource metrics from `kubelet`s and exposes them via API server. This
-includes CPU and memory usage info for Pods and nodes. Intended to be used
+collects resource metrics from `kubelet`s and exposes them via `apiserver`.
+This includes CPU and memory usage info for Pods and nodes. Intended to be used
 internally by the cluster - feed data to scheduler in horizontal and vertical
 autoscalers (not to feed third-party monitoring solutions). Once installed
 accessible at `/apis/metrics/k8s.io`.
@@ -2430,6 +1623,775 @@ $ kubectl find / -name "*apiserver*log"
 + [Logging with fluentd, kibana and elasticsearch](https://logz.io/blog/kubernetes-log-analysis/)
 + [Fluentd architecture](https://www.fluentd.org/architecture)
 + [cAdvisor](https://hub.docker.com/r/google/cadvisor/)
+
+# Network
+
+All Pods can communicate with each other on all nodes. Software (agents) on a
+given node can communicate with all Pods on that node.
+
+Network types:
++ node (real infrastructure)
++ Pod - implemented by network plugin, IPs are assigned from `PodCidrRange`,
+  but could also be assigned from the node network
++ cluster - used by Services using `ClusterIP` type, assigned from
+  `ServiceClusterIpRange` parameter from API server and controller manager
+  configurations
+
+Pod-to-Pod communication on the same node goes through bridge interface. On
+different nodes could use Layer 2/Layer 3/overlay options. Services are
+implemented by `kube-proxy` and can to expose Pods both internally and
+externally.
+
+Pause/Infrastructure container starts first and sets up the namespace and
+network stack inside a Pod, which is then used by the application container(s).
+This allows container(s) restart without interrupting network namespace. Pause
+container has a lifecycle of the Pod (created and deleted along with the Pod).
+
+Container Network Interface (CNI) is abstraction for implementing container and
+Pod networking (setting namespaces, interfaces, bridge configurations, IP
+addressing). CNI sits between Kubernetes and container runtime. CNI plugins are
+usually deployed as Pods controlled by DaemonSets running on each node.
+
+Expose container directly to the client:
+```shell
+$ kubectl port-forward <pod_name> <localhost_port>:<pod_port>
+```
+
+### DNS
+
+DNS is available as a Service in a cluster, and Pods by default are configured
+to use it. Provided by CoreDNS (since v1.13). Configuration is stored as
+ConfigMap `coredns` in `kube-system` namespace, which is mounted to `coredns`
+Pods as `/etc/coredns/Corefile`. Updates to ConfigMap get propagated to CoreDNS
+Pods in about 1-2 minutes - check logs for reload message. More
+[plugins](https://coredns.io/plugins/) can be enabled for additional
+functionality.
+
+`dnsPolicy` settings in Pod spec can be set to the following:
++ `ClusterFirst` (default) - send DNS queries with cluster prefix to `coredns`
+  service
++ `Default` - inherit node's DNS
++ `None` - specify DNS settings via another parameter, `dnsConfig`
+	```yaml
+	spec:
+	  dnsPolicy: "None"
+	  dnsConfig:
+	    nameservers:
+	      - 9.9.9.9
+	```
+
+A records:
++ for Pods - `<ip_in_dash_form>.<namespace>.pod.cluster.local`
++ for Services - `<service_name>.<namespace>.svc.cluster.local`
+
+Traffic can access a Service using a name, even in a different namespace just
+by adding a namespace's name:
+```shell
+# will fail if service is in different namespace
+$ curl <service_name>
+
+# works across namespaces
+$ curl <service_name>.<namespace>
+```
+
+### Network Security Policy
+
+By default manages all traffic for Pods, but can be restricted via
+__NetworkPolicy__. Add a policy that drops all traffic, then other policies,
+which allow desired ingress and egress traffic. Spec can include namespace,
+podSelector and ingress/egress settings. Not all network plugins support
+Network Security Policy.
+
+[GitHub page](https://github.com/ahmetb/kubernetes-network-policy-recipes).
+
+Default ingress deny example:
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+```
+
+## Service
+
+Provides persistent endpoint for clients (virtual IP and DNS). Load balances
+traffic to Pods and automatically updates during Pod controller operations.
+Labels and selectors are used to determine which Pods are part of a Service.
+Default and popular implementation is `kube-proxy` on the node's iptables.
+
+Acts as a network abstraction for Pod access. Allows communication between sets
+of deployments. A unique ID is assigned at creation time, which can be used by
+other Pods to talk to each other.
+
+A Service is an controller, which listens to Endpoint controller to provide
+persistent IP for Pods. Send messages (settings) via `apiserver` to network
+plugin (e.g. Calico) and to `kube-proxy` on every node. Also handles access
+policies for inbound requests.
+
+Service also creates an Endpoint object(s), which are individual IP:PORT pairs
+of underlying Pods. See the routing IPs (mostly used for troubleshooting):
+```shell
+$ kubectl describe endpoints <service_name>
+```
+
+Imperatively create a new Service (`NodePort` type):
+```shell
+# create a service
+$ kubectl expose deployment <name> \
+	--port 80 \
+	--target-port 8080
+```
+
+`service/kubernetes` is an API server service.
+
+Each Service gets a DNS A/AAAA record in cluster DNS in the form
+`<svc_name>.<namespace>.svc.<cluster_domain>`.
+
+`kubectl proxy` command creates a local proxy allowing requests to Kubernetes API:
+```shell
+$ kubectl proxy &
+# access foo service
+$ http://localhost:8001/api/v1/namespaces/default/services/foo
+# if service has a port_name configured
+$ http://localhost:8001/api/v1/namespaces/default/services/foo:<port_name>
+```
+
+### ClusterIP
+
+Default Service type. Exposes a Service on a cluster-internal IP (exists in
+iptables on the nodes). IP is chosen from a range specified as a
+`ServiceClusterIPRange` parameter both on `apiserver` and
+`kube-controller-manager` configurations. If Service is created before
+corresponding Pods, they get hostname and IP address as environment variables.
+
+---
+
+### NodePort
+
+Exposes a Service on the IP address of each node in the cluster at a specific
+port number, making it available outside the cluster. Built on top of
+`ClusterIP` Service - creates `ClusterIP` Service and allocates port on all
+nodes with a firewall rule to direct traffic on that node to the `ClusterIP`
+persistent IP. `NodePort` option is set automatically from the range 30000 to
+32767 or can be specified by user (should still fall within that range).
+
+Regardless of which node is requested traffic is routed to `ClusterIP`
+Service and then to Pod(s) (all implemented by `kube-proxy` on the node).
+
+---
+
+### LoadBalancer
+
+Exposes a Service externally, using a load balancing Service provided by a
+cloud provider or add-on.
+
+Creates a `NodePort` Service and makes an async request to use a load balancer.
+If listener does not answer (no load balancer is created), stays in _Pending_
+state.
+
+In GKE it is implemented using GCP's Network Load Balancer. GCP will assign
+static IP address to load balancer, which directs traffic to nodes (randomly).
+`kube-proxy` chooses random Pod, which may reside on a different node to ensure
+even balance (default behavior). Respond will take same route back. Use
+`externalTrafficPolicy: Local` option to disable this behavior and enforce
+`kube-proxy` to direct traffic to local Pods.
+
+---
+
+### ExternalName
+
+Provides service discovery for external services. Kubernetes creates a `CNAME`
+record for external DNS record, allowing Pods to access external services (does
+not have selectors, defined Endpoints or ports).
+
+---
+
+### Headless services
+
+Allows interfacing with other service discovery mechanisms (not tied to
+Kubernetes). Define by explicitly specifying `None` in `spec.clusterIP` field.
+`ClusterIP` is not allocated and `kube-proxy` does not handle this Service (no
+load balancing nor proxying).
+
+_Service with selectors_ - Endpoint controller creates endpoint records and
+modifies DNS config to return A records (IP addresses) pointing directly to
+Pods. Client decides which one to use. Often used with stateful applications.
+
+_Service without selectors_ - no Endpoints are created. DNS config may look
+for CNAME record for `ExternalName` type or any Endpoint records that share a
+name with a Service (Endpoint object(s) needs to be created manually, and can
+also include external IP).
+
+## Endpoint
+
+Usually not managed directly, represents IPs for Pods that match particular
+service. If Endpoint is empty, meaning no matching Pods, Service definition
+might be wrong.
+
+## Ingress
+
+Consists of an Ingress object describing various rules on how HTTP traffic gets
+routed to Services (and ultimately to Pods) and an Ingress controller (daemon
+in a Pod) watching for new rules (`/ingresses` endpoint in the `apiserver`).
+Cluster may have multiple Ingress controllers. Both L4 and L7 can be
+configured. Ingress class or annotation can be used to associate an object with
+a particular controller (can also create a default class). Absence of an
+Ingress class or annotation will cause every controller to try to satisfy the
+traffic.
+
+Ingress also provides load balancing directly to Endpoints bypassing
+`ClusterIP`. Name-based virtual hosting is available via host header in HTTP
+request. Path-based routing and TLS termination are also available.
+
+Ingress controller can be implemented in various ways: Nginx Pods, external
+hardware (e.g. Citrix), cloud-ingress provider (f.e. AppGW, AWS ALB). Currently
+3 Ingress Controllers are supported: AWS, GCE, nginx.
+[Nginx Ingress setup](https://github.com/kubernetes/ingress-nginx/blob/main/docs/deploy/index.md).
+
+
+Main difference with a `LoadBalancer` Service is that this resource operates
+on level 7, which allows it to provide name-based virtual hosting, path-based
+routing, TLS termination and other capabilities.
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: example-ingress
+spec:
+  ingressClassName: nginx
+  # non-matching traffic or when no rules are defined
+  defaultBackend:
+    service:
+      name: example-service
+      port:
+        number: 80
+```
+
+# Storage
+
+[Rook](https://rook.io/) is a storage orchestration solution.
+
+Kubernetes provides storage abstraction as volumes and persistent volumes.
+Volumes is a method by which storage is attached to Pods (not containers).
+It is a persistent storage deployed as part of Pod's spec, including
+implementation details of a particular Volume type (`NFS`, `EBS`). Has a same
+lifecycle as Pod.
+
+Volumes are declared with `spec.volumes` and mount points are declared with
+`spec.containers.volumeMounts` parameters.
+
+Access modes:
++ `ReadWriteOnce` - read/write to a single node
++ `ReadOnlyMany` - read-only by multiple nodes
++ `ReadWriteMany` - read/write by multiple nodes
+
+Kubernetes groups volumes with the same access mode together and sorts them by
+size from smallest to largest. Claim is checked against each volume in the
+access mode group until matching size is found.
+
+## PersistentVolume
+
+Storage abstraction with a separate from lifecycle Pod. Managed by `kubelet` -
+maps storage on the node and exposes it as a mount.
+
+Persistent volume abstraction has 2 components: PersistentVolume and
+PersistentVolumeClaim. PersistentVolume is a durable and persistent storage
+resource managed at the cluster level. PersistentVolumeClaim is a request and
+claim made by a Pod to use a PersistentVolume (namespaced object, same
+namespace as Pod). User specifies volume size, access mode, and other storage
+characteristics. If a claim matches a volume, then claim is bound to that
+volume and Pod can consume that resource. If n o match can be found, Kubernetes
+will try to allocate one dynamically.
+
+Static provisioning workflow includes manually creating PersistentVolume,
+PersistentVolumeClaim, and specifying volume in Pod's spec.
+
+PersistentVolume:
+```yaml
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nfs-store
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+  - ReadWriteMany
+  nfs:
+    ...
+```
+
+PersistentVolumeClaim:
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: nfs-store
+spec:
+  accessModes:
+  - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+```
+
+### Reclaim policy
+
+When PersistentVolumeClaim object is deleted, PersistentVolume may be
+deleted depending on reclaim policy.
+
+With `Retain` reclaim policy PersistentVolume is not reclaimed after
+PersistentVolumeClaim is deleted. PersistentVolume status changes to
+`Released`. Creating new PersistentVolumeClaim doesn't provide access
+to that storage, and if no other volume is available, claim stays in `Pending`
+state.
+
+---
+
+### Dynamic provisioning
+
+StorageClass resource allows admin to create a persistent volume provisioner
+(with type specific configurations). User requests a claim, and `apiserver`
+auto-provisions a PersistentVolume. The resource is reclaimed according to
+reclaim policy stated in StorageClass.
+
+Dynamic provisioning workflow includes creating a StorageClass object and
+PersistentVolumeClaim pointing to this class. When a Pod is created,
+PersistentVolume is dynamically created. `Delete` reclaim policy in
+StorageClass will delete the PersistentVolume, if PersistentVolumeClaim is
+deleted.
+
+StorageClass:
+```yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: main
+provisioner:
+  kubernetes.io/azure-disk
+parameters:
+  ...
+```
+
+GKE has a default `standard` storage class that uses Compute Engine standard
+Persistent Disk. In GKE PVC with no defined storage class will use the
+`standard` one.
+
+## emptyDir
+
+Simply empty directory that can be mount to a container in a Pod. When a Pod
+is destroyed, the directory is deleted. Kubernetes creates `emptyDir` volume
+from node's local disk or using a memory band file system.
+
+## ConfigMap
+
+Provides a way to inject application configuration data into Pods, e.g. config
+files, command line arguments, environment variables, port number, etc. Can be
+referenced in a volume. Can ingest data from a literal value, from a file or
+from a directory of files.
+
+ConfigMap can be updated. Also can be set as immutable, meaning can't be
+changed after creation. `kubelet` periodically syncs with `ConfigMap`s to keep
+`ConfigMap` volume up to date. Data is updated, even if it is already connected
+to a Pod (matter of seconds-minutes).
+
+Creating individual key value pairs, e.g. via `--from-literal`, results in a
+map, while `--from-file` results in a single key with file's contents as a
+value.
+
+System components and controllers can also use ConfigMaps.
+
+Manifest:
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app1config
+data:
+  key: value
+```
+
+CLI:
+```shell
+# create
+$ kubectl create configmap [NAME] [DATA]
+$ kubectl create configmap [NAME] --from-file=[KEY_NAME]=[FILE_PATH]
+
+# examples
+$ kubectl create configmap demo --from-literal=lab.difficulty=easy
+$ kubectl create configmap demo --from-file=color.properties
+$ cat color.properties
+color.good=green
+color.bad=red
+```
+
+Pods can reference ConfigMap in 3 ways:
++ environment variables - `valueFrom` specifies each key individually,
+  `envFrom` creates a variable for each key/value pair in ConfigMap:
+	```yaml
+	spec:
+	  containers:
+		- name: app1
+		  env:
+			- name: username
+			  valueFrom:
+				configMapKeyRef:
+				  name: app1config
+				  key: username
+		  envFrom:
+			- configMapRef:
+				name: app1env
+	```
++ volume - depending on how ConfigMap is created could result in one file with
+  many values or many files with value in each one:
+	```yaml
+	spec:
+	  containers:
+	    - name; app1
+	      volumeMounts:
+		    - name: app1config
+		      mountPath: /etc/config
+	  volumes:
+	    - name: app1config
+		  configMap:
+		    name: app1config
+	```
++ Pods commands
+
+## Secret
+
+Similar to `ConfigMap`, but is used to store sensitive data.
+
+In case of passing values from files, they should have single entries. File's
+name serves as a key, while value is it's content. `Kubelet` syncs Secrets
+volumes just as ConfigMaps.
+
+By default values are only base64 encoded, but [encryption can also be set
+up](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/).
+Secret resource is namespaced, and only Pods in the same namespace can
+reference a given Secret.
+
+Values passed will be base64 encoded strings (check result with commands below):
+```shell
+$ echo -n "admin" | base64
+$ echo -n "password" | base64
+```
+
+Secret types:
++ `generic` - creating secrets from files, directories or literal values
++ `TLS` - private-public encryption key pair; supply both Kubernetes public key
+  certificate encoded in PEM format and the private key of that certificate
++ `docker-registry` - credentials for a private docker registry (Docker Hub,
+  cloud based container registries)
+
+Can be exposed to a Pod as environment variable or volume/file, latter being
+able to be updated and reflected in a Pod. A Secret can be marked as
+_immutable_ - meaning it can not be changed after creation. A Pod using such
+Secret must also be deleted to be able to read a new Secret with the same name
+and updated value.
+
+Secrets can be specified individually or all together from a Secret object, in
+which case keys will be used as environment names:
+```yaml
+spec:
+  containers:
+  - name: one
+    env:
+      - name: APP_USERNAME
+        valueFrom:
+          secretKeyRef:
+            name: app1
+            key: USERNAME
+  - name: two
+    envFrom:
+      - secretKeyRef:
+        name: app2
+```
+
+Exposing as a file creates a file in a container for each key and puts its
+value inside the file:
+```yaml
+spec:
+  containers:
+    volumeMounts:
+      - name: appconfig
+        mountPath: /etc/appconfig
+  volumes:
+    - name: appconfig
+      secret:
+        secretName: app
+```
+
+# Security
+
+Every request to API server goes through the 3 step process:
+1. Authentication
+2. Authorization
+3. Admissions (validate contents of the request, optionally modify it)
+
+Kubernetes provides two types of identities: normal user and service account.
+Users are not created nor managed by the API (there is no API object), but
+should be managed by external systems. Service Accounts are created by
+Kubernetes itself to provide identity for processes in Pods to interact with
+`apiserver`.
+
+[Controlling access to the Kubernetes API](https://kubernetes.io/docs/concepts/security/controlling-access/).
+
+```shell
+# check allowed action as current or any given user
+$ kubectl auth can-i create deployments
+$ kubectl auth can-i create deployments --as <user_name>
+$ kubectl auth can-i list pods --as=system:serviceaccount:<namespace>:<service_account>
+$ kubectl get pods -v6 --as=system:serviceaccount:<namespace>:<service_account>
+```
+
+`kubeadm`-based cluster creates a self-signed [CA](#certificate-authority),
+which is used to create certificates for system components and signed user
+certificates. `kubernetes-admin` user is also created, which has all access
+across the cluster.
+
+## Authentication
+
+Authentication validation is performed by authentication plugin. Below are the
+main methods:
+| Method	| Description	|
+|:---------:|---------------|
+| client certificate	| Username is included in the certificate itself (`Common Name` field). Most commonly used in `kubeadm`-bootstrapped and cloud managed clusters.	|
+| authentication token	| Included in HTTP authorization header. Used with Service Accounts, during bootstrapping, and can also authenticate users via Static Token File, which is read only at `apiserver` startup, changes in this file require `apiserver` restart.	|
+| basic HTTP	| User credentials are stored in Static password file. This file is also read only at `apiserver` startup. However, easy to set up and use for dev environments.	|
+| OpenID provider	| Allow external identity providers for authentication services, SSO is also possible. |
+
+Authentication type is defined in `apiserver` startup options.
+[Documentation](https://kubernetes.io/docs/reference/access-authn-authz/authentication/).
+
+## Authorization
+
+Authorization plugins:
++ [RBAC](#rbac)
++ Node - grant access to `kubelet`s on nodes
++ ABAC (Attribute-based Access Control) - policies with attributes
+
+In `kubeadm`-based clusters RBAC and Node authorization plugins are enabled by
+default.
+
+### RBAC
+
+[Configure RBAC](https://docs.bitnami.com/kubernetes/how-to/configure-rbac-in-your-kubernetes-cluster/).
+
+Base elements:
++ subject (who) - users or processes that can make requests to `apiserver`
++ resources (on what) - API objects such as Pods, Deployments, etc
++ actions (what) - verbs, operations such as get, watch, create
+
+Elements are connected together using 2 RBAC API objects: roles (connect API
+resources and actions) and role bindings (connect roles to subjects). Both can
+be applied on a cluster or namespace level.
+
+Roles are _what_ can be done to resources. A Role includes one or many Rules
+that specify allowed _verbs_ on resources. Rules are permissive; default action
+is deny (there is no deny permission). Subjects are users, groups or Service
+Accounts.
+
+`get`, `list` and `watch` are often used together to provide read-only access.
+`patch` and `update` are also usually used together as a unit. Only `get`,
+`update`, `delete` and `patch` can be used on named resources. `*` represents
+all actions, full access.
+
+Role and RoleBinding are defined at namespace level and must be in the same
+namespace. ClusterRole is defined at cluster level and enables access to
+cluster scoped resources, such as Nodes, PersistentVolumes and so on; also to
+resources in more than one or all namespaces. ClusterRole and RoleBinding do
+not have to be in the same namespace, because the scope may potentially be the
+whole cluster. That way a cluster wide access is granted in a particular
+namespace. ClusterRoleBinding provides access across all namespaces.
+
+| Combination			| Scope	|
+|-----------------------|-------|
+| Role + RoleBinding	| single namespace scope	|
+| ClusterRole + RoleBinding	| several or potentially all namespaces	|
+| ClusterRole + ClusterRoleBinding	| all namespaces or cluster-scoped resources	|
+
+
+```shell
+# Role and RoleBinding
+$ kubectl create role <name> --verb=<list_of_verbs> --resource=<list_of_resource>
+$ kubectl create rolebinding <name> --role=<role_name> --serviceaccount=<namespace>:<service_account>
+$ kubectl create rolebinding <name> --role=<role_name> --user <user_name>
+
+$ kubectl create role newrole --verb=get,list --resource=pods
+$ kubectl create rolebinding newrolebinding --role=newrole --serviceaccount=default:newsvcaccount
+
+# ClusterRoleBinding
+$ kubectl create clusterrolebinding <name> --clusterrole=view --user=<user_name>
+```
+
+Default ClusterRoles:
+| Name	| Description	|
+|:-----:|---------------|
+| cluster-admin	| Cluster-wide super user, with RoleBinding gives admins access within a namespace (Roles, RoleBindings, ResourceQuotas)	|
+| admin	| Full access within a namespace, with RoleBinding gives admin access within a namespace (Roles, RoleBindings)	|
+| edit	| Read/write access within a namespace. Can't view/edit Roles, RoleBindings, ResourceQuotas, can access Secrets	|
+| view	| Read-only access within a namespace. Can't view/edit Roles, RoleBindings, ResourceQuotas, no access to Secrets	|
+
+Define Role or ClusterRole:
++ Rule
+	+ apiGroups - empty string represents the Core API Group (Pods, etc)
+	+ resources - Pods, Services, etc
+	+ verbs - get, list, create, update, patch, watch, delete,
+	  deletecollection; `*` represents all verbs
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demorole
+  namespace: ns1
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+```
+
+Define RoleBinding or ClusterRoleBinding:
++ roleRef - Role or ClusterRole reference (RoleBinding can reference Role or
+  ClusterRole, while ClusterRoleBinding can only reference ClusterRole)
++ Subjects
+	+ kind (user, group, SA)
+	+ Name
+	+ Namespace (optionally for SA, since user and group are not namespaced)
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demobinging
+  namespace: ns1
+roleRef:
+  apiGroup: rbac.authorization.k8s.io/v1
+  kind: Role
+  name: demorole
+  subjects:
+    - apiGroup: rbac.authorization.k8s.io/v1
+      kind: User
+      name: demouser
+```
+
+## Admission controller
+
+Admission controller has access to the content of the objects being created,
+able to modify and validate it, and potentially can deny the request.
+Controllers are compiled into `apiserver` binary, can be enabled or disabled
+during startup: `--enable-admission-plugins=Initializers`,
+`--disable-admission-plugins=PodNodeSelector`.
+
+_Initializer_ allows dynamic modification of the API request, ResourceQuota
+ensures the object created doesn't violate any existing quotas.
+
+```shell
+# View list of enabled and/or disabled admission controllers
+$ sudo grep admission /etc/kubernetes/manifests/kube-apiserver.yaml
+```
+
+## Service account
+
+Namespaced API object that provides an identifier for processes in a Pod to
+access API server and perform actions. Certificates are mounted as a volume
+and are made available to a Pod at `/var/run/secrets/kubernetes.io/serviceaccount/`.
+
+Each namespace has a default Service Account (created automatically with a
+namespace). All Pods must have a Service Account defined; if none is specified,
+default is used.
+
+Each Service Account is tied to a Secret (created and deleted automatically)
+stored in the cluster. That Secret contains CA certificate, authentication
+token and namespace of Service Account.
+
+Create Service Account:
++ Declaratively:
+	```yaml
+	apiVersion: v1
+	kind: ServiceAccount
+	metadata:
+	  name: mysvcaccount
+	```
++ Imperatively:
+	```shell
+	$ kubectl create serviceaccount mysvcaccount
+	```
+
+## Certificate authority
+
+In `kubeadm`-based cluster self signed CA is created by default. However, an
+external PKI (Public Key Infrastructure) can also be joined. CA is used for
+secure cluster communications (e.g. `apiserver`) and for authentication of
+users and cluster components.
+
+### Certificates
+
+CA and core cluster component certificates and keys, etcd cert setup and more
+are located at `etc/kubernetes/pki`. Service Account tokens are seeded from
+`sa.key` and `sa.pub` also located there.
+
+`ca.crt` is a CA certificate that is used by clients to trust certificates
+issued by this CA (presented by `apiserver` to encrypt communication). It is
+distributed to:
++ nodes during bootstrapping
++ clients, users, to interact with the cluster (e.g. `kubeconfig`)
++ included in the Secret that is created as part of Service Account
+
+`ca.key` is a private key that is matched with `ca.crt`.
+
+`apiserver` exposes an API to create and sign x509 certificates (through
+Certificate Signing Request, CSR).
+
+Create a user certificate:
++ create a private key (openssl or cfssl)
+	```shell
+	$ openssl genrsa -out <user_name>.key 2048
+	```
++ create a CSR (openssl or cfssl), needs to be base64 encoded, header and
+  trailer need to be trimmed out
+	```shell
+	# CN - username
+	# O - group
+	$ openssl req -new -key <user_name>.key -out <user_name>.csr -subj "/CN=new_user"
+	$ cat <user_name>.csr | base64 | tr -d "\n" > <user_name>.base64.csr
+	```
++ create and submit CSR object
+	```yaml
+	apiVersion: certificates.k8s.io/v1
+	kind: CertificateSigningRequest
+	metadata:
+	  name: <csr_name>
+	spec:
+	  groups:
+	    - system:authenticated
+	  request: <contents of <user_name>.base64.csr>
+	  signerName: kubernetes.io/kube-apiserver-client
+	  usages:
+	    - client auth
+	```
+	```shell
+	$ kubectl apply -f <csr>.yaml
+	$ kubectl get csr
+	```
++ approve CSR
+	```shell
+	$ kubectl certificate approve <csr_name>
+	```
++ retrieve certificate
+	```shell
+	$ kubectl get certificatesigningrequests <csr_name> \
+		-o jsonpath='{ .status.certificate }' | base64 --decode > <user_name>.crt
+	```
+
+CSR objects are garbage collected from the `apiserver` in 1 hour - CSR approval
+and certificate retrieval must be done within that 1 hour.
 
 # kubectl
 
