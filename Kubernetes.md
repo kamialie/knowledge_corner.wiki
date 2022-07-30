@@ -58,8 +58,10 @@
 		+ [Certificates](#certificates)
 	+ [Service account](#service-account)
 + [kubectl](#kubectl)
-	+ [kube config](#kube-config)
-	+ [Useful notes](#useful-notes)
+	+ [Access objects](#access-objects)
+	+ [kubeconfig](#kubeconfig)
+	+ [krew](#krew)
+	+ [Useful commands](#useful-commands)
 + [References](#references)
 
 Registration (new nodes register with a control plane and accept a workload)
@@ -182,6 +184,11 @@ can use any other that is CRI (Container Runtime Interface) compliant:
 + [frakti](https://github.com/kubernetes/frakti#frakti)
 
 Each node can run different container runtime.
+
+Use `cricrl` to view containers running on a node (for containerd):
+```shell
+$ sudo crictl --runtime-endpoint unix://run/continerd/containerd.sock ps
+```
 
 ---
 
@@ -532,6 +539,15 @@ Versioning follows `Alpha->Beta->Stable` lifecycle:
 + Beta (`v1beta1`) -  enabled by default, more stable, considered safe and tested,
   forward changes are backward compatible
 + Stable (`v1`) - backwards compatible, production ready
+
+List of known API resources (also short info):
+```shell
+$ kubectl api-resources
+$ kubectl api-resources --api-group=apps
+
+# list api versions and groups
+$ kubectl api-versions | sort
+```
 
 ## Request
 
@@ -1685,7 +1701,7 @@ A records:
 + for Services - `<service_name>.<namespace>.svc.cluster.local`
 
 Traffic can access a Service using a name, even in a different namespace just
-by adding a namespace's name:
+by adding a namespace name:
 ```shell
 # will fail if service is in different namespace
 $ curl <service_name>
@@ -2395,138 +2411,64 @@ and certificate retrieval must be done within that 1 hour.
 
 # kubectl
 
-`kubectl [command] [type] [Name] [flag]`
-
-+ apply/create - create resources
-+ run - start a pod from an image
-+ explain - documentation of object or resource
-+ delete - delete resources
-+ get - list resources
-+ get - detailed resources information
-+ exec - execute command on a container (in multi container scenario, specify
-container with `-c` or `--container`; defaults to the first declared
-container)
-+ logs - view logs on a container
-
-output formation (`-o <format>`) - wide, yaml, json, dry-run (print object
-without sending to the API server)
-
-`-v` adds verbosity to the output, can set different level, f.e. 7. Can be any
-number, starts from 0, but there is no implementation greater than 10.
-
-```shell
-# basic server info
-$ kubectl config view
-
-# list all contexts
-$ kubectl config get-contexts
-
-$ kubectl config use-context <context_name>
-
-# context, cluster info
-# useful to verify the context
-$ kubectl cluster-info
-
-# configure user credentials
-# token and username/password are mutually exclusive
-$ kubectl config set-credentials
-```
-
 + [cheatsheet](https://kubernetes.io/docs/reference/kubectl/cheatsheet/)
 + [auto-complete](https://kubernetes.io/docs/tasks/tools/install-kubectl/#enabling-shell-autocompletion)
 
-`kubectl` interacts with `kube-apiserver` and uses configuration file,
-`home/.kube/config`, as a source of server information and authentication.
-_context_ is a combination of cluster and user credentials. can be passed as
-cli params, or switch the shell contexts:
-```shell
-$ kubectl config use-context <context>
-```
-list known api resources (also short info):
-```shell
-$ kubectl api-resources
-$ kubectl api-resources --api-group=apps
+`kubectl [command] [type] [Name] [flag]`
 
-# list api versions and groups
-$ kubectl api-versions | sort
-```
+All commands can be supplied with object type and a name separately or in the
+form of `object_type/object_name`.
 
-all commands can be supplied with object type and a name separately or in the
-form `object_type/object_name`.
+Common commands:
++ apply/create - create resources
++ run - start a pod from an image
++ explain - built-in documentation of object or resource, can also pass
+  object's properties via dot notation, e.g. `pod.spec.containers`
++ delete - delete resources
++ get - list resources, `get all` shows all Pods and controller objects
++ describe - detailed information on a given resource
++ exec - execute command on a container (in multi container scenario, specify
+  container with `-c` or `--container`; defaults to the first declared
+  container)
++ logs - view logs on a container
++ `cp path/on/host <pod_name>:path/in/container` - copy files from host
++ diff - check the difference between existing object and the one defined in
+  the manifest
+	```shell
+	$ kubectl diff -f manifest.yaml
+	```
 
-`--watch` give output over time (updates when status changes)
-
-`kubectl`:
-+ `explain [object]` - show built-in documentation, can also pass object's
-properties via dot notation, fe `pod.spec.containers`
+Common flags:
++ `-o <format>` - output format, one of  `wide`, `yaml`, `json`
++ `--dry-run <option>`- either `server` or `client`, `client` is useful for
+  validating syntax and generate syntactically correct manifest, `server` sends
+  a request to `apiserver`, but doesn't persist in storage, could be used to
+  validate syntax errors
+	```shell
+	$ kubectl create deployment nginx --image nginx --dry-run=client -o yaml
+	```
++ `-v` - verbose output, can be set to different levels, e.g. 7. Any number can
+  be specified starting from 0 (less verbose), but there is no implementation
+  for greater than 10
++ `--watch` - give output over time (updates when status changes)
 + `--recursive` - show all inner fields
-+ `get [object] [name]` - show info on object group (`pods`, `deployments`,
-`all`)
-+ `--show-labels` - adds extra columb `labels` to the output
-+ `-l`, `--selector [label=value]` - search using labels; add more labels
-after comma; can also be supplied to other commands, such as `delete`
-	+ `label in (value1,value2)` - outputs objects that satisfy the
-	supplied list of possible values; `notin` operator can be used to show
-	inverse
-+ `-o yaml` - show full info in yaml format
-+ `delete [object] [name]` - delete k8s object
-+ `describe [object] [name]` - get detailed info on specific object
-+ `label [object] [name] [new_label=value]` - add a label to a resource, supply
-`--overwrite` flag if changing the existing label
-+ `label [object] [name] [label]-` - delete label
-+ `logs [pod_name]` - view logs of a pod; use `-c` flag to specify
-container; contains both stdout and stderr
-+ `--tail=[number]` - limit output to the last 20 lines
++ `--show-labels` - add extra column `labels` to the output with all labels
++ `--tail=<number>` - limit output to the last 20 lines
 + `--since=3h` - limit output based on time limit
-+ `exec [pod_name] -- [command]` - execute commands and application on a
-pod; use `-c` flag to specify container
-+ `cp path/on/host $[pod_name]:path/in/container` - copy files
-+ `top nodes` - info on nodes status
++ `--cascade=orphane` deletes the controller, but not objects it has created.
 
-imperative
-```shell
-$ kubectl create deployment nginx --image=nginx
-# single pod without a controller
-$ kubectl run nginx --image=nginx
-```
-
-use `cricrl` to view containers running on a node (for containerd):
-```shell
-$ sudo crictl --runtime-endpoint unix://run/continerd/containerd.sock ps
-```
-
-get runtime info:
-```shell
-$ kubectl get deployment <deployment_name> -o yaml | less
-$ kubectl get deployment <deployment_name> -o json | less
-```
-
-dry-run `--dry-run` either `server` or `client`.
-
-server side processed as a typical request, but aren't persisted in storage.
-could fail if syntax error is present or if object already exists. on client
-side the request is presented on _stdout_ and is useful for validating the
-syntax. could also be used to generate syntactically correct manifests:
-```shell
-$ kubectl create deployment nginx --image nginx --dry-run=client -o yaml
-```
-
-when applying change check the difference with `diff` command. outputs
-differences between objects in the cluster and the ones defined in the manifest
-to _stdout_. `kubectl diff -f manifest.yaml`.
-
-running imperative commands, adhocs, like `set`, `create`, etc does not leave
+Running imperative commands, adhocs, like `set`, `create`, etc does not leave
 any change information. `--record` option can be used to write the command to
 `kubernetes.io/change-cause` annotation to be inspected later on, for example,
 by `kubectl rollout history`.
-
-`--cascade=orphane` deletes the controller, but not objects it has created.
 
 Change manifest and object from cli (in JSON parameter specify field to change
 from root):
 ```shell
 $ kubectl patch <object_type> <name> -p <json>
 ```
+
+### Troubleshooting
 
 Get privileged access to a node through interactive debugging container (will
 run in host namespace, node's filesystem will be mounted at `/host`)
@@ -2578,23 +2520,20 @@ $ kubectl get pod -o jsonpath='{ .items[*].metadata.name }' \
 	--output=custom-columns='Name:metadata.name,CREATIONTIMESTAMP:metadata.creationTimestamp'
 ```
 
-## useful notes
-
-+ get container ids in a pod:
-```shell
-$ kubectl get pod <pod_name> -o=jsonpath='{range .status.containerstatuses[*]}{@.name}{" - "}{@.containerid}{"\n"}{end}'
-```
-+ fire up ubuntu pod:
-```shell
-$ kubectl run <name> --rm -i --tty --image ubuntu -- bash
-```
-
 ## kubeconfig
 
+`kubectl` interacts with `kube-apiserver` and uses configuration file,
+`home/.kube/config`, as a source of server information and authentication.
+_context_ is a combination of cluster and user credentials. can be passed as
+cli parameters, or switch the shell contexts:
+```shell
+$ kubectl config use-context <context>
+```
+
 `kubeconfig` files define connection settings to the cluster: mainly client
-certificates and `api-server` network location. Often CA certificate that
-was used to sign the certificate of `api-server` is also included, thus, client
-can trust the certificate presented by `api-server` upon connection.
+certificates and `apiserver` network location. Often CA certificate that
+was used to sign the certificate of `apiserver` is also included, thus, client
+can trust the certificate presented by `apiserver` upon connection.
 
 During `kubeadm` bootstrapping `kubeconfig` files for various components are
 placed at `/etc/kubernetes`:
@@ -2604,7 +2543,7 @@ placed at `/etc/kubernetes`:
 + `scheduler.conf`
 
 Each worker node also has `kubeconfig.conf` file that is used by `kubelet` to
-authenticate to the API server. `kube-proxy`'s `kubeconfig` file is stored as
+authenticate to the `apiserver`. `kube-proxy`'s `kubeconfig` file is stored as
 ConfigMap in `kube-system` namespace.
 
 `kubeconfig` consists of 3 sections: clusters, users, and contexts (combination
@@ -2625,15 +2564,28 @@ certificate/token/password.
 	+ `user` - referenced by name
 
 `kubectl config` is used to interact with `kubeconfig` file. Default user
-location - `$HOME/.kube/config`. User `--kubeconfig` parameter or `KUBECONFIG`
+location - `$HOME/.kube/config`. Use `--kubeconfig` parameter or `KUBECONFIG`
 environment variable to use a different file in a custom location.
 ```shell
-# View contents
+# View contents, basic server info
 # Certificate data is refacted
 $ kubectl config view
 # View all including certificates (base64 encoded)
 $ kubectl config view --raw
 $ kubectl config view --kubeconfig=/path/to/kubeconfig
+
+# context, cluster info
+# useful to verify the context
+$ kubectl cluster-info
+
+# list all contexts
+$ kubectl config get-contexts
+
+$ kubectl config use-context <context_name>
+
+# configure user credentials
+# token and username/password are mutually exclusive
+$ kubectl config set-credentials
 
 # Remove entries
 $ kubectl config delete-context <context>
@@ -2675,6 +2627,17 @@ extend existing `kubectl` commands.
 
 Ensure that __PATH__ includes plugins (`krew`'s home directory, most likely
 `$HOME/.krew`).
+
+## Useful commands
+
++ get container ids in a pod:
+	```shell
+	$ kubectl get pod <pod_name> -o=jsonpath='{range .status.containerstatuses[*]}{@.name}{" - "}{@.containerid}{"\n"}{end}'
+	```
++ start up ubuntu pod:
+	```shell
+	$ kubectl run <name> --rm -i --tty --image ubuntu -- bash
+	```
 
 # References
 
