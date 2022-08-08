@@ -3,11 +3,14 @@ Kubernetes package manager
 # Contents
 
 + [General](#genereal)
+	+ [Dependencies](#dependencies)
 + [Structure](#structure)
 + [Templates](#templates)
 	+ [Functions](#functions)
++ [Deployment](#deployment)
+	+ [Repository](#Repository)
 + [CLI](#cli)
-+ [Learning](#learning)
++ [References](#references)
 
 # General
 
@@ -30,6 +33,12 @@ To completely ignore some files put the patterns in `.helmignore` in the root
 directory of the chart.
 
 # Structure
+
+Helm's `create` command sets up basic Charts structure, including templates,
+helper functions file, and so on:
+```shell
+$ helm create <chart_name>
+```
 
 ```
 chart-demo
@@ -73,7 +82,7 @@ keywords:
 type: application
 appVersion: 1.16.0
 version: 0.1.0
-dependancies:
+dependencies:
   - ...
 ```
 + `apiVersion` - v1 for Helm2, v2 for Helm3
@@ -98,7 +107,7 @@ They are evaluated only on `install` command.
 
 Chart.yaml
 ```yaml
-dependancies:
+dependencies:
   - name: backend
     version: ~1.2.2
     repository: http://127.0.0.1:8879/charts
@@ -149,7 +158,7 @@ Value sources:
 + `values.yaml`
 + other yaml files - `helm install -f other.yaml`
 + cli variables (overwrite values in yaml files above) -
-`helm install - - set foo-bar`
+  `helm install --set foo=bar`
 
 Access values:
 ```yaml
@@ -372,51 +381,91 @@ Helm uses the same configurations as the `kubectl` command. To double-check
 current configuration run `kubectl config view`.
 
 ```shell
-# Add official Helm repository
-$ helm repo add stable https://charts.helm.sh/stable
-
-# install a release
-$ helm install RELEASE CHART
-
-# upgrade a release revision
-$ helm upgrade RELEASE CHART
-
-# rollback to a release revision
-$ helm rollback RELEASE REVISION
-
-# print release history
-$ helm history RELEASE
-
-# display release status
-$ helm status RELEASE
-
-# show details of the release
-$ helm get all RELEASE
-
-# uninstall a release
-$ helm uninstall RELEASE
-
-# list releases
-$ helm list
-
-# info on caching data location on client side
+# Info on caching data location on client side
 $ helm env
 ```
 
-### Repository
+# Deployment
 
-Search Charts using keywords after adding repository:
+Deployment instance is called a _release_. Multiple releases of the same chart
+can therefore coexist. Releases are stored as Kubernetes secrets, including
+redeployments and rollbacks (history events).
+
 ```shell
-$ helm repo add bitnami https://charts.bitnami.com/bitnami
-$ helm search repo bitnami
+# Install a release
+$ helm install <release> <chart>
+# Local chart
+$ helm install <release> <path_to_chart_directory>
+# Chart from repo
+$ helm install <release> <repo_name>/<chart_name>
+
+# Display release status
+$ helm status <release>
+# List releases
+$ helm list
+
+# Upgrade a release revision
+$ helm upgrade <release> <chart>
+
+# Print release history
+$ helm history <release>
+
+# Rollback to a release revision
+# Get revision number from history command output
+$ helm rollback <release> <revision>
+
+# Uninstall a release
+$ helm uninstall <release>
 ```
 
-Fetch and examine Chart files:
+## Repository
+
+```shell
+# Add repository
+# <name> is used as a reference in other commands
+$ helm repo add <name> <url>
+# Add official Helm repository
+$ helm repo add stable https://charts.helm.sh/stable
+
+# Update local index
+# E.g. new Chart was pushed since last "helm repo add ..."
+$ helm repo update
+
+# Search Charts within
+$ helm search repo <repo>/<chart>
+
+# Get details on various components of the chart
+$ helm show readme <repo>/<chart>
+$ helm show values <repo>/<chart>
+
+# Get all manifests in the chart with applied default values
+$ helm get manifest <release>
+# Show all information about the release
+# Includes status, manifests and notes file
+$ helm get all <release>
+```
+
+Fetch and examine Chart's contents:
 ```shell
 $ helm fetch bitnami/apache --untar
 $ cd apache
 ```
 
-# Learning
+[ChartMuseum](https://chartmuseum.com/) is an open-source Helm Chart repository
+server.
+
+```shell
+# Push local chart to repository
+$ curl --data-binary "@<chart>.tgz" http://<server>:<port>/api/charts
+```
+
+## Packaging
+
+```shell
+$ helm package <path_to_chart_directory> \
+	--destination <path_to_directory_to_place_tarball>
+```
+
+# References
 
 + [labs](https://github.com/phcollignon/helm3) (from pluralsight course)
