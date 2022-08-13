@@ -272,6 +272,8 @@ Self-install options:
 
 ## kubeadm
 
+[Create cluster with kubeadm](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm).
+
 `kubeadm init` performs the following actions in the order by default (highly
 customizable):
 1. Pre-flight checks (permissions on the system, hardware requirements, etc)
@@ -325,7 +327,8 @@ network that all Pods can use for intercommunication. Popular network add-ons:
   monitoring and management, route programming, ACL configuration and state
   reporting) and BIRD (dynamic IP routing) daemons - routing state is read by
   Felix and distributed to all nodes allowing a client to connect to any node
-  and get connected to a workload even if it is on a different node
+  and get connected to a workload even if it is on a different node.
+  [Quickstart](https://projectcalico.docs.tigera.io/getting-started/kubernetes/quickstart).
 + [Weave Net](https://www.weave.works/oss/net/) multi-host network typically
   used as an add-on in CNI-enabled cluster.
 + [Kube-Router](https://www.kube-router.io/)
