@@ -1,3 +1,6 @@
+ There are only two difficult things in Computer Science: cache invalidation and
+ naming things.
+
 # CLI tools
 
 `stress` can be used to imitate high load. `nproc` 
