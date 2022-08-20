@@ -12,6 +12,8 @@ Terms:
 + Schema (metadata, first row of a table - will contains a lot of different
 constraints as well)
 
+`RDBMS` (Relational Database Management System)
+
 # Contents
 
 + [Keys and indexes](#keys and indexes)
@@ -72,28 +74,56 @@ ALTER TABLE Users ADD INDEX (email) USING BTREE;
 Database design technique that reduces data redundancy and eliminates
 undesirable characteristics like Insertion, Update and Deletion Anomalies.
 
+A __transitive functional dependency__ is when changing a non-key column,
+might cause any of the other non-key columns to change.
 
 | Normal Form	| Rules	|
 |:-------------:|-------|
 | 1				| each table cell should contain a single value; each record needs to be unique	|
 | 2				| 1NF, single column primary key	|
 | 3				| 2NF, no transitive functional dependencies	|
-| Boyce-Codd	| 3NF, still there would be anomalies resulted if it has more than one Candidate Key	|
-| 4				| no database table instance contains two or more, independent and multivalued data describing the relevant entity	|
+| Boyce-Codd (BCNF)	| 3NF, still could contain anomalies, if there is more than one Candidate Key; functional dependecies	|
+| 4				| no database table instance contains two or more, independent and multivalued data describing the relevant entity'; functional and multifunctional dependencies	|
 | 5				| 4NF, cannot be decomposed into any number of smaller tables without loss of data	|
 | 6				| not standardized yet	|
 
-Notes:
-+ A __transitive functional dependency__ is when changing a non-key column, might
-cause any of the other non-key columns to change.
+### Funcitonal dependency
 
+Description: if the value of property A always corresponds to the same value of
+property B (A -> B), the latter should be stored only once.
+
+Boyce-Codd Normal form - if a set of attributes A determine all other
+attributes, then set of attributes A is a key.
+
+Types of FD:
++ trivial - if B is a subset of A
++ nontrivial - if B is not a subset of A, but have some common attributes
++ completely nontrivial - if B is not a subset of A, no common attributes at
+  all
+
+BCNF decomposition algorithm (input: relation R and FDs for R, output:
+decomposition of R into BCNF relations with _lossless join_)
++ Compute keys for R
++ Repeat until all relations are in BCNF:
+	+ Pick any R' with A -> B that violates BCNF (left side does not have keys)
+	+ Decompose R' into R1(A, B) and R2(A, rest)
+	+ Compute FDs for R1 and R2
+	+ Compute keys for R1 and R2
+
+---
+
+### Multifunctional dependency
+
++ _multifunctional dependency_ is when a direct dependency between field A and
+  B, and between field A and C, while B and C have no relationship
+	+ 4th Normal Form - separate dependent fields into separate relations
+	  (tables)
 
 # Conventions
 
 + table name start with upper letter - Users
-+ primary key should be the table name in lower case letters plus underscore id
-- `users\_id`
-+ field name are lower case
++ primary key should be the table name in lower case letters plus underscore id - `users_id`
++ field name is lower case
 + avoid using spaces in schema, table and field names
 
 # Data types
@@ -107,7 +137,14 @@ when creating table, to require that field.
 __NULL__ can also be used as keyword to perform boolean comparison. Used in
 conjunction with __IS__ or __NOT__.
 
+# CLI
+
+Oracle DB default port - 1521
+MSSQL default port - 1433
+
 # MySQL
+
+Default port - 3306
 
 Log in with credentials:
 	```shell
@@ -132,6 +169,8 @@ Get info about particular table:
 
 # PostgreSQL
 
+Default port - 5432
+
 Debian-like client package - `postgresql-client`.
 
 Log in with credentials (password will be prompted):
@@ -150,6 +189,11 @@ Enclose names in double quotes, if there are upper-case letters.
 	+ `\dt *.*` - list tables of all schemas
 + `drop schema <schema_name> cascade;` - drop all tables in `schema_name`
 + `\q` - quit psql
+
++ List users
+	```sql
+	SELECT usename, valuntil FROM pg_user;
+	```
 
 [Cheatsheet](https://postgrescheatsheet.com/#/tables)
 
