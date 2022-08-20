@@ -289,10 +289,10 @@ __SELECT__ can also use sub-query (as long as result returns single value).
 
 ### Sorting
 
-By default records are returns in the same order as they were added to database.
-__ASC__ and __DESC__ keywords are used to sort result in ascending or
-descending order, default is ascending. When working on date data types, the
-earliest date is shown on top; on numeric data types, the lowest is on top;
+By default, records are returned in the same order as they were added to
+database. __ASC__ and __DESC__ keywords are used to sort result in ascending or
+descending order. Default is ascending. When working on date data types, the
+earliest date is shown on top; on numeric data types the lowest is on top;
 string - A to Z from top to bottom.
 
 __ASC__ and __DESC__ can also be used with __WHERE__ and __LIMIT__.
