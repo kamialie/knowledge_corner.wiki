@@ -18,6 +18,7 @@
 	+ [Exceptions](#exceptions)
 	+ [Metaclass](#metaclass)
 + [Standardization](#standardization)
++ [GUI programming](#gui-programming)
 + [References](#references)
 
 # Modules
@@ -871,6 +872,65 @@ Popular fixers:
 + Black
 + YAPF
 + autopep8
+
+# GUI programming
+
+Popular standards for visual programming in Unix world - GTK, Qt.
+
+Tk (GUI toolkit, UX library) serves as an adapter to multiple standards and
+OSs, and available in multiple languages. TkInter (Tk Interface) is a Python
+module.
+
+_Modal window_ grabs whole application's focus - all widgets become deaf. F.e.
+`messagebox`.
+
+## Widgets
+
++ `Button`
++ `Label` - non-clickable, text representation
++ `Frame` - non-clickable, groups widgets to visually separate from other
+  components in the window
++ `Checkbutton` - solitary check box
++ `Radiobutton` - selection group (only one can be selected); group is created
+  by binding multiple widgets to the same variable, also each widget must
+  define different value to be distinguished from each other
++ `Entry` - input field
+
+Coordinates default to upper-left corner (x=0, y=0).
+
+Geometry managers place widgets on window's interface. Can not be mixed in one
+application. Implemented as widget object methods.
+| Name	| Description	| Parameters	|
+|:-----:|---------------|---------------|
+| Place	| Specify exact location and size	| `x`, `y`, `height`, `width` in pixels	|
+| Grid	| Automatically splits the windows area into columns. Specify general wishes, and manager will try to deploy widgets according to them.	| `column` (starts and defaults to 0), `row` defaults to the first free row from the top, `columnspan` - number of neighboring columns that the widget will occupy (defaults to 1), `rowspan` - same as `columnspan` for rows	|
+| Pack	| `tkinter` guesses the intentions and finds the best location for each widget. Widgets are _packed_ subsequently, thus, order matters. Default behaviour puts widgets in one column, one below another	| `side=s` (options: `TOP` default, `BOTTOM`, `LEFT`, `RIGHT`), `fill=f` expand widget differently that the default (`NONE` default, `X` - horizontally, `Y` - vertically, `BOTH`)	|
+
+Change colors using `fg`, `bg`, `activeforeground`, `activebackground`
+attributes. All recognized colors in English
+[here](https://www.tcl.tk/man/tcl8.4/TkCmd/colors.html) - specify in camel
+case. RGB is also accepted; start with hash - `#RRGGBB`.
+
+## Handler
+
+_Callback_ (or _handler_)  - function designed to be called by something else.
+Invoking your own handler is strictly prohibited (can confuse the event
+controller).
+
+Handler used by the button has to be parameterless.
+
+## Variables
+
+To organize internal communication between components, special variables are
+used. They can not be set directly, but rather through methods. Can be used
+with `Checkbutton` widget to get user's input - 0 for unset, 1 for set.
+Changing the state of `switch` object also changes the state or related widget.
+	```python
+	import tkinter as tk
+
+	switch = tk.Intvar()
+	switch.set(1)
+	```
 
 # Useful modules
 
