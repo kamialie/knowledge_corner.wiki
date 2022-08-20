@@ -8,9 +8,10 @@
 Security is about protecting data. Specifically it is about 3 aspects of data
 (The CIA Triad):
 + confidentiality - only authorized parties can access data; examples are
-  encryption and ACLs
-+ integrity - deny improper modification; includes knowing that data has been
-  modified
+  encryption, ACLs, principle of least privilege
++ integrity - deny improper modification at rest and in transit; verify that
+  data has not been modified (f.e. supply one-way hash of data, which receiver
+  can calculate and compare)
 + availability - protecting systems that store, process, and deliver data
 
 # Assessment
