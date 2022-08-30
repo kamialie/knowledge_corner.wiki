@@ -743,6 +743,9 @@ Pod states:
   restarted at least once (most likely Pod isn't configured correctly);
   Kubernetes repeatedly makes new attempts
 
+Specifying ports is purely informational and doesn't effect clients connecting
+to a Pod (can even be omitted).
+
 ### Environment variables
 
 _User defined_ environment variables are defined in Pod's spec as key/value
@@ -1417,7 +1420,7 @@ Define limits for resource consumption per objects. For example:
 Namespaces can abstract single physical layer into multiple clusters. They
 provide scope for naming resources like Pods, controllers and Deployments.
 Primarily used for resource isolation/management. User can create namespaces,
-while Kubernetes has 3 default ones:
+while Kubernetes has 4 default ones:
 + `default` - for objects with no namespace defined
 + `kube-system` - for objects created by Kubernetes itself (ConfigMap, Secrets,
   Controllers, Deployments); by default these items are excluded, when using
@@ -1425,8 +1428,9 @@ while Kubernetes has 3 default ones:
 + `kube-public` - for objects publicly readable for all users
 + `kube-node-lease` - worker node lease info
 
-Creating a _Namespace_ also creates DNS subdomain
-`<ns_name>.svc.<cluster_domain>`.
+Creating a Namespace also creates DNS subdomain
+`<ns_name>.svc.<cluster_domain>`, thus, Namespace name can not contain dots,
+otherwise follows RFC 1035 (Domain name) convention.
 
 Can also be used as a security boundary for RBAC or naming boundary (same
 resource name in different namespaces). A given object can exist only in one
@@ -1437,8 +1441,8 @@ $ kubectl api-resources --namespaced=true
 $ kubectl api-resources --namespaced=false
 ```
 
-_Namespace_ can be specified in command line or manifest file. Deleting a
-_Namespace_ deletes all resources inside of it as well. _Namespace_ is defined
+Namespace can be specified in command line or manifest file. Deleting a
+Namespace deletes all resources inside of it as well. Namespace is defined
 in metadata section on an object.
 ```yaml
 apiVersion:
@@ -1449,44 +1453,40 @@ metadata:
 
 ```shell
 # Create namespace
-$ kubectl create namespace [NAME]
+$ kubectl create namespace <namespace_name>
 
-$ kubectl config set-context --current --namespace=<insert-namespace-name-here>
+# Set default namespace
+$ kubectl config set-context --current --namespace=<namespace_name>
 # Validate it
-$ kubectl config view --minify | grep namespace:
+$ kubectl config view --minify | grep namespace
 ```
 
 ## Label
 
 Labels enable managing objects or collection of objects by organizing them into
-groups, including objects of different types. _Label_ selectors allow
-querying/selecting multiple  objects. Kubernetes also leverages _labels_ for
+groups, including objects of different types. Label selectors allow
+querying/selecting multiple  objects. Kubernetes also leverages Labels for
 internal operations.
 
 Non-hierarchical key/value pair (up to 63/253 characters long). Can be assigned
-at creation time or be added/edited later. Immutable.
+at creation time or be added/edited later. Add `--overwrite` parameter to
+rewrite already existing label.
 
 ```shell
 $ kubectl label <object> <name> <key1>=<value1> <key2>=<value2> 
 $ kubectl label <object> <name> <key1>=<value1 <key2>=<value2> --overwrite
 $ kubectl label <object> --all <key>=<value>
-# delete
+# Delete
 $ kubectl label <object> <name> <key>-
 
-# output additional column with all labels
+# Output additional column with all labels
 $ kubectl get <object> --show-labels
-# specify columns (labels) to show
+# Specify columns (labels) to show
 $ kubectl get <object> -L <key1>,<key2>
-
-# query
-$ kubectl get <object> --selector <key>=<value>
-$ kubectl get <object> -l '<key1>=<value1>,<key2>!=<value2>'
-$ kubectl get <object> -l '<key1> in (<value1>,<value2>)'
-$ kubectl get <object> -l '<key1> notin (<value1>,<value2>)'
 ```
 
 Controllers and Services match Pods using labels. Pod scheduling (e.g.
-based on hardware specification, SSD, GPU, etc) uses _labels_ as well.
+based on hardware specification, SSD, GPU, etc) uses Labels as well.
 
 Deployment and Service example, all labels must match:
 ```yaml
@@ -1511,13 +1511,31 @@ spec:
     <key>: <value>
 ```
 
-_Labels_ are also used to schedule Pods on a specific Node(s):
+Labels are also used to schedule Pods on a specific Node(s):
 ```shell
 kind: Pod
 ...
 spec:
   nodeSelector:
     <key>: <value>
+```
+
+### Label selector
+
+Labels can be used to query/filter set of objects.
+
+```shell
+# Long format
+$ kubectl get <object> --selector <key>=<value>
+
+# Check if label exists (or doesn't exist)
+$ kubectl get <object> -l <key>
+$ kubectl get <object> -l '!<key>'
+
+# Check multiple labels
+$ kubectl get <object> -l '<key1>=<value1>,<key2>!=<value2>'
+$ kubectl get <object> -l '<key1> in (<value1>,<value2>)'
+$ kubectl get <object> -l '<key1> notin (<value1>,<value2>)'
 ```
 
 ## Annotation
@@ -1529,23 +1547,24 @@ developer's email responsible for the object and so on. Non-hierarchical
 key/value pairs (up to 63 characters, 256KB). Can't be used for
 querying/selecting.
 
-Operations:
-+ manifest file
-	```yaml
-	kind: Pod
-	...
-	metadata:
-	  annotation:
-		owner: Max
-	```
-+ cli
-	```shell
-	$ kubectl annotate <object_type> <name> key=<value>
-	$ kubectl annotate <object_type> --all key=<value> --namespace <name>
-	$ kubectl annotate <object_type> <name> key=<new_value> --overwrite
-	# delete
-	$ kubectl annotate <object_type> <name> <key>-
-	```
+Manifest file:
+```yaml
+kind: Pod
+...
+metadata:
+  annotation:
+	owner: Max
+```
+
+```shell
+$ kubectl annotate <object_type> <name> key=<value>
+$ kubectl annotate <object_type> --all key=<value> --namespace <name>
+$ kubectl annotate <object_type> <name> key=<new_value> --overwrite
+
+# Delete
+$ kubectl annotate <object_type> <name> <key>-
+```
+
 # Monitoring
 
 [Kubernetes Metrics Server](https://github.com/kubernetes-sigs/metrics-server)
@@ -1612,6 +1631,9 @@ $ kubectl logs <pod> -c container
 $ kubectl logs <pod> --all-containers
 ```
 
+Logs are automatically rotated daily and every time the file reaches 10MB in
+size. `kubectl logs` only shows logs from the last rotation.
+
 Once container is removed, so is its logs. Use aggregation tools, such as
 [Fluentd](https://www.fluentd.org/) to gather logs for safekeeping and
 analysis. [ELK](https://www.elastic.co/videos/introduction-to-the-elk-stack)
@@ -1671,7 +1693,7 @@ Pod networking (setting namespaces, interfaces, bridge configurations, IP
 addressing). CNI sits between Kubernetes and container runtime. CNI plugins are
 usually deployed as Pods controlled by DaemonSets running on each node.
 
-Expose container directly to the client:
+Expose individual Pod directly to the client:
 ```shell
 $ kubectl port-forward <pod_name> <localhost_port>:<pod_port>
 ```
