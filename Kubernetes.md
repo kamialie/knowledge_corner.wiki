@@ -33,6 +33,7 @@
 	+ [Taints and tolerations](#taints-and-tolerations)
 	+ [Node cordoning](#node-cordoning)
 + [Autoscaling](#autoscaling)
+	+ [HorizontalPodAutoscaler](#horizontalpodautoscaler)
 + [Resource management](#resource-management)
 + [Observability](#observability)
 	+ [Namespace](#namespace)
@@ -746,6 +747,11 @@ Pod states:
 Specifying ports is purely informational and doesn't effect clients connecting
 to a Pod (can even be omitted).
 
+Containers that crash are restarted automatically by `kubelet`. Exit code is a
+sum of 2 numbers: 128 and x, where is a signal number sent to the process that
+caused it to terminate, e.g. 137 - 128 + 9 (SIGKILL), 143 - 128 + 15 (SIGTERM).
+When container is killed, a completely new container is created.
+
 ### Environment variables
 
 _User defined_ environment variables are defined in Pod's spec as key/value
@@ -970,11 +976,13 @@ Create custom controller via [operator framework](https://operatorframework.io/)
 ## ReplicaSet
 
 Deploy and maintain defined number of Pods. Usually, not used by itself, but
-through _Deployment_ controller. Consists of a selector, number of replicas and
+through Deployment controller. Consists of a selector, number of replicas and
 Pod spec.
 
-_ReplicaSet_ selector can be of `matchLabels` or `matchExpression` type. The latter
-allows the use of operators `In`, `NotIn`, `Exists` and `DoesNotExist`.
+ReplicaSet selector can be of `matchLabels` or `matchExpression` type (older
+ReplicationControler object only allowed to use direct matching for key/value
+pairs). The latter allows the use of operators `In`, `NotIn`, `Exists` and
+`DoesNotExist`.
 ```yaml
 matchExpressions:
   - key: foo
@@ -1037,22 +1045,6 @@ Create _Deployment_:
 				--save-config # saves the yaml config for future use
 	```
 
-### Scaling
-
-```shell
-$ kubectl scale deployment <name> -replicas=<number> # manual scaling
-$ kubectl autoscale deployment <name> \
-				--min=5 \
-				--max=15 \
-				--cpu-percent=75 # autoscale based on cpu threshold
-```
-
-Autoscaling creates `HorizontalPodAutoscaler` object. Autoscaling has a
-thrashing problem, that is when the target metric changes frequently, which
-results in frequent up/down scaling. Use
-`--horizontal-pod-autoscaler-downscale-delay` option to control this behavior (by
-specifying a wait period before next down scale; default is 5 minute delay).
-
 ---
 
 ### Update strategy
@@ -1096,7 +1088,7 @@ management policy, where `OrderedReady` is default and can be switched to
 `Parallel`. Each Pod has it's own unique PVC, which uses `ReadWriteOnce` access
 mode.
 
-_StatefulSet_ require a service to control its networking. `example.yml`
+StatefulSet requires a service to control its networking. `example.yml`
 specifies headless service with no load balancing by `clusterIP: None` option.
 
 Examples are database workloads, caching servers, application state for web
@@ -1110,8 +1102,8 @@ IP) allows applications to use cluster DNS to locate replicas by name.
 ## DaemonSet
 
 Ensures that a specific single Pod is always running on all or some subset of the
-nodes. If new nodes are added, _DaemonSet_ will automatically set up Pods on
-those nodes with the required specification. The word `daemon` is a computer
+nodes. If new nodes are added, DaemonSet will automatically set up Pods on
+those nodes with the required specification. The word _daemon_ is a computer
 science term meaning a non-interactive process that provides useful services to
 other processes.
 
@@ -1131,8 +1123,8 @@ policy is `Always`. In case of restart failed Pods are recreated with an
 exponentially increasing delay: 10, 20, 40... seconds, to a maximum of 6
 minutes.
 
-No matter how _Job_ completes (success or failure) Pods are not deleted (for
-logs and inspection). Administrator can delete _Job_ manually, which will also
+No matter how Job completes (success or failure) Pods are not deleted (for
+logs and inspection). Administrator can delete Job manually, which will also
 delete Pods.
 
 + `activeDeadlineSeconds` - max duration time, has precedence over
@@ -1140,51 +1132,45 @@ delete Pods.
 + `backoffLimit` - number of retries before being marked as `Failed`, defaults
   to 6
 + `completions` - number of Pods that need to finish successfully
-+ `parallelism` - max number of Pods running in a _Job_ simultaneously
-
-### Non-parallel
-
-Creates only one pod at a time; _Job_ is completed, when Pod terminates
-successfully or, if completion counter is defined, when the required number of
-completions is performed.
++ `parallelism` - max number of Pods that can run simultaneously
 
 Execute from cli:
 ```shell
 $ kubectl run pi --image perl --restart Never -- perl -Mbignum -wle 'print bpi(2000)'
 ```
 
----
-
 ### Parallel
 
-Parallel _Job_ can launch multiple Pods to run the same task. There are 2 types
-of parallel _Jobs_ - fixed task completion count and a work queue.
+Parallel Job can launch multiple Pods to run the same task. There are 2 types
+of parallel Jobs - fixed task completion count and a work queue.
 
 Work queue is created by leaving `completions` field empty. Job controller
 launches specified number of Pods simultaneously and waits until one of them
 signals successful completion. Then it stops and removes all Pods.
 
-In a situation of a _Job_ with both completion and parallelism options set, the
+In a situation of a Job with both completion and parallelism options set, the
 controller won't start new containers, if the remaining number of completions
 is less that parallelism value.
 
 ## CronJob
 
-Create and manage _Jobs_ on a defined schedule. _CronJob_ is created at the
-time of submission to `apiserver`, but _Job_ is created on schedule.
+Create and manage Jobs on a defined schedule. CronJob is created at the
+time of submission to `apiserver`, but Job is created on schedule.
 
-+ `suspend` - set to `true` to not run _Jobs_ anymore
++ `suspend` - set to `true` to not run Jobs anymore
 + `concurrencyPolicy` - `Allow` (default), `Forbid`, or `Replace`. Depending on
-  how frequently _Jobs_ are scheduled and how long it takes to finish a _Job_,
-  _CronJob_ might end up executing more than one job concurrently.
+  how frequently Jobs are scheduled and how long it takes to finish a Job,
+  CronJob might end up executing more than one job concurrently.
 
 In some cases may not run during a time period or run twice, thus, requested
-Pod should be idempotent.
+Pod should be idempotent. `startingDeadlineSeconds` ensures a Pods starts no
+later that X seconds after scheduled time. If Pod doesn't start, no new
+attempts will be made and the Job will be marked as failed.
 
-Kubernetes retains number of successful and failed _Jobs_ in history, which is
+Kubernetes retains number of successful and failed Jobs in history, which is
 by default 3 and 1 respectively. Options `successfulJobsHistoryLimit` and
 `failedJobsHistoryLimit` may be used to control this behavior. Deleting
-_CronJob_ also deletes all Pods.
+CronJob also deletes all Pods.
 
 # Scheduling
 
@@ -1370,10 +1356,28 @@ managed by a controller. Add `--force` option to remove.
 
 # Autoscaling
 
-### Horizontal Pod Autoscaler
+```shell
+# Manual scaling
+$ kubectl scale <object_type> <name> --replicas=<number>
+```
+
+### HorizontalPodAutoscaler
 
 Automatically scales Replication Controllers, ReplicaSets, or Deployments based
 on resource utilization percentage, such as CPU and memory.
+
+```shell
+$ kubectl autoscale deployment <name> \
+				--min=5 \
+				--max=15 \
+				--cpu-percent=75
+```
+
+Autoscaling has a thrashing problem, that is when the target metric changes
+frequently, which results in frequent up/down scaling. Use
+`--horizontal-pod-autoscaler-downscale-delay` option to control this behavior
+(by specifying a wait period before next down scale; default is 5 minute
+delay).
 
 ---
 
