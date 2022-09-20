@@ -2617,9 +2617,12 @@ own separate namespace.
 $ kubectl debug -it <pod> --image=busybox --target=<pod>
 ```
 
+`tutum/dnsutils` image contains `nslookup` and `dig` for DNS debugging.
+
 ## Access objects
 
-To build up `jsonpath` parameter output desired objects with `-o json` first.
+[JSONPath support docs](https://kubernetes.io/docs/reference/kubectl/jsonpath/).
+To build up JSONPath parameter output desired objects with `-o json` first.
 
 ```shell
 # get names of all Pods
