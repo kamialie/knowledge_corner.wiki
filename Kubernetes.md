@@ -2114,7 +2114,10 @@ data:
   key: value
 ```
 
-CLI:
+In command line `--from-file` option take the file name as key and contents of
+the file as value; `--from-env-file` reads lines of `key=value` pairs.
+`--from-file` also takes a directory path as value, in which case a map is
+created, where file name is a key.
 ```shell
 # create
 $ kubectl create configmap [NAME] [DATA]
@@ -2123,43 +2126,89 @@ $ kubectl create configmap [NAME] --from-file=[KEY_NAME]=[FILE_PATH]
 # examples
 $ kubectl create configmap demo --from-literal=lab.difficulty=easy
 $ kubectl create configmap demo --from-file=color.properties
+$ kubectl create configmap demo --from-file=customkey=color.properties
 $ cat color.properties
 color.good=green
 color.bad=red
 ```
 
-Pods can reference ConfigMap in 3 ways:
-+ environment variables - `valueFrom` specifies each key individually,
-  `envFrom` creates a variable for each key/value pair in ConfigMap:
-	```yaml
-	spec:
-	  containers:
-		- name: app1
-		  env:
-			- name: username
-			  valueFrom:
-				configMapKeyRef:
-				  name: app1config
-				  key: username
-		  envFrom:
-			- configMapRef:
-				name: app1env
-	```
-+ volume - depending on how ConfigMap is created could result in one file with
-  many values or many files with value in each one:
-	```yaml
-	spec:
-	  containers:
-	    - name; app1
-	      volumeMounts:
-		    - name: app1config
-		      mountPath: /etc/config
-	  volumes:
-	    - name: app1config
-		  configMap:
-		    name: app1config
-	```
-+ Pods commands
+### Reference a ConfigMap
+
+_Environment variables_ (if key contains dash, it is not converted to
+underscore, but skipped altogether; key names must be valid environment
+variable names).
+```yaml
+spec:
+  containers:
+	- name: app1
+	  # Pass individual value from ConfigMap
+	  env:
+		- name: username
+		  valueFrom:
+			configMapKeyRef:
+			  name: app1config
+			  key: username
+	  # Create environment variable for each entry in ConfigMap
+	  envFrom:
+		- configMapRef:
+			name: app1env
+```
+
+_Container command setting_ - expose as environment variable first, then refer
+to it in `command` setting:
+```yaml
+spec:
+  containers:
+	- name: app1
+	  env:
+		- name: username
+		  valueFrom:
+			configMapKeyRef:
+			  name: app1config
+			  key: username
+	  args: ["(USERNAME)"]
+```
+
+_Volume_ - depending on how ConfigMap is created could result in one file with
+many values or many files with value in each one. Default permissions are 644.
+```yaml
+spec:
+  containers:
+	- name; app1
+	  volumeMounts:
+		- name: app1config
+		  mountPath: /etc/config
+  volumes:
+	- name: app1config
+	  configMap:
+		name: app1config
+```
+
+Volume type ConfigMap can also expose individual entries via `items` attribute;
+need to specify a file name for each entry:
+```yaml
+volumes:
+  - name: config
+    configMap:
+	  name: foo
+	  items:
+	    - key: bar
+		  name: custom
+```
+
+If ConfigMap is mounted over non-empty directory, all items stored in that
+directory are hidden away. However, individual items can be mounted from a
+volume, instead of volume as a whole via `subPath` property of the
+`volumeMount`.
+```yaml
+spec:
+  containers:
+    - image: some/image
+      volumeMounts:
+        - name: myvolume
+          mountPath: /etc/someconfig.conf
+          subPath: myconfig.conf
+```
 
 ## Secret
 
