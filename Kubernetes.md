@@ -1979,13 +1979,10 @@ spec:
 [Rook](https://rook.io/) is a storage orchestration solution.
 
 Kubernetes provides storage abstraction as volumes and persistent volumes.
-Volumes is a method by which storage is attached to Pods (not containers).
-It is a persistent storage deployed as part of Pod's spec, including
-implementation details of a particular Volume type (`NFS`, `EBS`). Has a same
-lifecycle as Pod.
-
-Volumes are declared with `spec.volumes` and mount points are declared with
-`spec.containers.volumeMounts` parameters.
+Volumes share lifecycle of the Pod. That means volume persists between
+container restarts. PersistentVolume stays intact even after Pod is deleted
+though, and can be reused again. Volumes are attached to Pods, not containers.
+_volumeMount_ is used to attach volume defined in a Pod to a container.
 
 Access modes:
 + `ReadWriteOnce` - read/write to a single node
@@ -1996,9 +1993,15 @@ Kubernetes groups volumes with the same access mode together and sorts them by
 size from smallest to largest. Claim is checked against each volume in the
 access mode group until matching size is found.
 
+## EmptyDir
+
+Simply empty directory that can be mount to a container in a Pod. When a Pod
+is destroyed, the directory is deleted. Kubernetes creates `emptyDir` volume
+from node's local disk or using a memory band file system.
+
 ## PersistentVolume
 
-Storage abstraction with a separate from lifecycle Pod. Managed by `kubelet` -
+Storage abstraction with a separate lifecycle from Pod. Managed by `kubelet` -
 maps storage on the node and exposes it as a mount.
 
 Persistent volume abstraction has 2 components: PersistentVolume and
@@ -2045,7 +2048,8 @@ spec:
 ### Reclaim policy
 
 When PersistentVolumeClaim object is deleted, PersistentVolume may be
-deleted depending on reclaim policy.
+deleted depending on reclaim policy. Reclaim policy can be changed on an
+existing PersistentVolume.
 
 With `Retain` reclaim policy PersistentVolume is not reclaimed after
 PersistentVolumeClaim is deleted. PersistentVolume status changes to
@@ -2060,7 +2064,8 @@ state.
 StorageClass resource allows admin to create a persistent volume provisioner
 (with type specific configurations). User requests a claim, and `apiserver`
 auto-provisions a PersistentVolume. The resource is reclaimed according to
-reclaim policy stated in StorageClass.
+reclaim policy stated in StorageClass. Similar to PersistentVolume StorageClass
+isn't namespaced.
 
 Dynamic provisioning workflow includes creating a StorageClass object and
 PersistentVolumeClaim pointing to this class. When a Pod is created,
@@ -2080,31 +2085,22 @@ parameters:
   ...
 ```
 
-GKE has a default `standard` storage class that uses Compute Engine standard
-Persistent Disk. In GKE PVC with no defined storage class will use the
-`standard` one.
-
-## emptyDir
-
-Simply empty directory that can be mount to a container in a Pod. When a Pod
-is destroyed, the directory is deleted. Kubernetes creates `emptyDir` volume
-from node's local disk or using a memory band file system.
+If PersistentVolumeClaim doesn't specify a StorageClass, default StorageClass
+is used (default class is marked with
+`http://storageclass.beta.kubernetes.io/is-default-class: true` annotation). To
+use a preprovisioned PersistentVolume specify StorageClass as empty string.
 
 ## ConfigMap
 
 Provides a way to inject application configuration data into Pods, e.g. config
 files, command line arguments, environment variables, port number, etc. Can be
 referenced in a volume. Can ingest data from a literal value, from a file or
-from a directory of files.
+from a directory of files. Name must be DNS compliant.
 
 ConfigMap can be updated. Also can be set as immutable, meaning can't be
 changed after creation. `kubelet` periodically syncs with `ConfigMap`s to keep
 `ConfigMap` volume up to date. Data is updated, even if it is already connected
 to a Pod (matter of seconds-minutes).
-
-Creating individual key value pairs, e.g. via `--from-literal`, results in a
-map, while `--from-file` results in a single key with file's contents as a
-value.
 
 System components and controllers can also use ConfigMaps.
 
