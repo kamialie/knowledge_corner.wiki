@@ -1782,8 +1782,8 @@ Acts as a network abstraction for Pod access. Allows communication between sets
 of deployments. A unique ID is assigned at creation time, which can be used by
 other Pods to talk to each other.
 
-A Service is an controller, which listens to Endpoint controller to provide
-persistent IP for Pods. Send messages (settings) via `apiserver` to network
+A Service is an controller, which listens to Endpoints controller to provide
+persistent IP for Pods. Sends messages (settings) via `apiserver` to network
 plugin (e.g. Calico) and to `kube-proxy` on every node. Also handles access
 policies for inbound requests.
 
@@ -1795,7 +1795,7 @@ $ kubectl describe endpoints <service_name>
 
 Imperatively create a new Service (`NodePort` type):
 ```shell
-# create a service
+# Create a service
 $ kubectl expose deployment <name> \
 	--port 80 \
 	--target-port 8080
@@ -1804,16 +1804,51 @@ $ kubectl expose deployment <name> \
 `service/kubernetes` is an API server service.
 
 Each Service gets a DNS A/AAAA record in cluster DNS in the form
-`<svc_name>.<namespace>.svc.<cluster_domain>`.
+`<svc_name>.<namespace>.svc.<cluster_domain>`. If Pods and Service at in the
+same namespace, the latter can be references simply by the name. Pods that are
+created after the Service also get environment variables set with the
+information about Services available at that time.
 
 `kubectl proxy` command creates a local proxy allowing requests to Kubernetes API:
 ```shell
 $ kubectl proxy &
-# access foo service
+# Access foo service
 $ http://localhost:8001/api/v1/namespaces/default/services/foo
-# if service has a port_name configured
+# If service has a port_name configured
 $ http://localhost:8001/api/v1/namespaces/default/services/foo:<port_name>
 ```
+
+`sessionAffinity` setting can be set to `ClientIP` directing single client to
+the same Pod. Cookie based affinity isn't possible since Services operate at
+TCP/UDP level.
+
+`targetPort` setting can also refer to port names specified in Pod spec,
+instead of numbers. Thus, Pods port number can change and no change is required
+on Service side.
+```yaml
+kind: Pod
+spec:
+  containers:
+    - name: foo
+	  ports:
+	    - name: http
+		  containerPort: 8080
+		- name: https
+		  containerPort: 8443
+---
+kind: Service
+spec:
+  ports:
+    - name: http
+	  port: 80
+	  targetPort: http
+    - name: https
+	  port: 443
+	  targetPort: https
+```
+
+To manually remove a Pod from Service, add `enabled=true` as a label, and
+switch it to `false` or remove completely for a given Pod.
 
 ### ClusterIP
 
@@ -1862,15 +1897,27 @@ even balance (default behavior). Respond will take same route back. Use
 Provides service discovery for external services. Kubernetes creates a `CNAME`
 record for external DNS record, allowing Pods to access external services (does
 not have selectors, defined Endpoints or ports).
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: external-service
+spec:
+  type: ExternalName
+  externalName: someapi.somecompany.com
+  ports:
+    - port: 80
+```
 
 ---
 
 ### Headless services
 
-Allows interfacing with other service discovery mechanisms (not tied to
-Kubernetes). Define by explicitly specifying `None` in `spec.clusterIP` field.
-`ClusterIP` is not allocated and `kube-proxy` does not handle this Service (no
-load balancing nor proxying).
+Expose individual Pod IPs backing a Service directly. Define by explicitly
+specifying `None` in `spec.clusterIP` field (headless). Cluster IP is not
+allocated and `kube-proxy` does not handle this Service (no load balancing
+nor proxying). Allows interfacing with other service discovery mechanisms (not
+tied to Kubernetes).
 
 _Service with selectors_ - Endpoint controller creates endpoint records and
 modifies DNS config to return A records (IP addresses) pointing directly to
