@@ -44,9 +44,10 @@
 + [Logging](#logging)
 + [Network](#network)
 	+ [Service](#service)
-	+ [Endpoint](#endpoint)
+	+ [Endpoints](#endpoints)
 	+ [Ingress](#ingress)
 + [Storage](#storage)
+	+ [EmptyDir](#emptydir)
 	+ [PersistentVolume](#persistentvolume)
 	+ [ConfigMap](#configmap)
 	+ [Secret](#secret)
@@ -754,14 +755,23 @@ When container is killed, a completely new container is created.
 
 ### Environment variables
 
-_User defined_ environment variables are defined in Pod's spec as key/value
-pairs or via `valueFrom` parameter referencing some location or other
-Kubernetes resource.
+_User defined_ environment variables are defined in Pod's (specifically each
+container) spec as key/value pairs or via `valueFrom` parameter referencing
+some location or other Kubernetes resource.
 
-_System defined_ environment variables include Service names available at the
-time of Pod's creation.
+_System defined_ environment variables include Service names in the same
+namespace available at the time of Pod's creation.
 
 Both types can not be updated once Pod is created.
+
+Refer to another variable using `$(VAR)` syntax:
+```yaml
+env:
+  - name: FIRST_VAR
+    value: "foo"
+  - name: SECOND_VAR
+    value: "$(FIRST_VAR)foo"
+```
 
 ---
 
@@ -879,14 +889,14 @@ spec:
 Probes let you run custom health checks on container(s) in a Pod.
 + `livenessProbe` is a continuous check to see if a container is running.
   Restart policy is applied on failure event.
-+ `readinessProbe` is diagnostic check to see if a container is ready to
-  receive requests. On failure event Pod's IP address is removed from all
-  service endpoints by the endpoint controller (restart policy is not applied).
-  Usually used to protect applications that temporary can't serve requests.
-+ `startupProbe` - one time check during startup process, ensuring containers
-  are in a `Ready` state. All other probes are disabled until `startupProbe`
-  succeeds. On failure event restart policy is applied. Usually used for
-  applications requiring long startup times.
++ `readinessProbe` is a diagnostic check to see if a container is ready to
+  receive requests. On failure event Pod's IP address is removed from the
+  Endpoints object (restart policy is not applied). Usually used to protect
+  applications that temporary can't serve requests.
++ `startupProbe` is a one time check during startup process, ensuring
+  containers are in a `Ready` state. All other probes are disabled until
+  `startupProbe` succeeds. On failure event restart policy is applied. Usually
+  used for applications requiring long startup times.
 
 Probes can be defined using 3 types of handlers: command, HTTP, and TCP.
 + command's exit code of zero is considered healthy:
@@ -1871,11 +1881,11 @@ for CNAME record for `ExternalName` type or any Endpoint records that share a
 name with a Service (Endpoint object(s) needs to be created manually, and can
 also include external IP).
 
-## Endpoint
+## Endpoints
 
 Usually not managed directly, represents IPs for Pods that match particular
-service. If Endpoint is empty, meaning no matching Pods, Service definition
-might be wrong.
+Service. If Endpoints is empty, meaning no matching Pods, Service definition
+might be wrong (labels).
 
 ## Ingress
 
@@ -1950,7 +1960,7 @@ resource managed at the cluster level. PersistentVolumeClaim is a request and
 claim made by a Pod to use a PersistentVolume (namespaced object, same
 namespace as Pod). User specifies volume size, access mode, and other storage
 characteristics. If a claim matches a volume, then claim is bound to that
-volume and Pod can consume that resource. If n o match can be found, Kubernetes
+volume and Pod can consume that resource. If no match can be found, Kubernetes
 will try to allocate one dynamically.
 
 Static provisioning workflow includes manually creating PersistentVolume,
