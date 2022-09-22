@@ -2215,13 +2215,28 @@ spec:
 Similar to `ConfigMap`, but is used to store sensitive data.
 
 In case of passing values from files, they should have single entries. File's
-name serves as a key, while value is it's content. `Kubelet` syncs Secrets
+name serves as a key, while value is its content. `Kubelet` syncs Secrets
 volumes just as ConfigMaps.
 
-By default values are only base64 encoded, but [encryption can also be set
-up](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/).
 Secret resource is namespaced, and only Pods in the same namespace can
-reference a given Secret.
+reference a given Secret. Always stored in memory (tmpfs), as opposed to
+physical storage for ConfigMaps. Maximum size is 1MB.
+
+Values must be base64 encoded (when applying manifest, CLI automatically
+encodes data). The reason for base64 coding is that values could also be binary
+files. `stringData` field allows passing data without encoding, however, it is
+automatically merged with `data` field (`stringData` overrides preexisting
+field). When reading Secret's data in a Pod, both through volumes or
+environment variables, actual value is automatically decoded.
+[Encryption can also be set up](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/).
+```yaml
+kind: Secret
+apiVersion: v1
+stringData:
+  foo: bar
+data:
+  cert: LS0TL..
+```
 
 Values passed will be base64 encoded strings (check result with commands below):
 ```shell
@@ -2233,6 +2248,9 @@ Secret types:
 + `generic` - creating secrets from files, directories or literal values
 + `TLS` - private-public encryption key pair; supply both Kubernetes public key
   certificate encoded in PEM format and the private key of that certificate
+	```shell
+	$ kubectl create secret tls tls-secret --cert=tls.cert --key=tls.key
+	```
 + `docker-registry` - credentials for a private docker registry (Docker Hub,
   cloud based container registries)
 
@@ -2273,6 +2291,26 @@ spec:
       secret:
         secretName: app
 ```
+
+### Image pull secret
+
+Image pull secret is used to pull images from private registries. First, create
+a docker-registry secret A single entry `.dockercfg` is created in the Secret,
+just like Docker creates a file in user's home directory for `docker login`.
+```shell
+kubectl create secret docker-registry mydockerhubsecret \
+  --docker-username=myusername --docker-password=mypassword \
+  --docker-email=my.email@provider.com
+```
+
+Reference a Secret as `imagePullSecrets` in Pod's spec:
+```yaml
+kind: Pod
+spec:
+  imagePullSecrets:
+    - name: mydockerhubsecret
+```
+
 
 # Security
 
