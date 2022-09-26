@@ -19,6 +19,7 @@
 	+ [Probes](#probes)
 	+ [Lifecycle](#lifecycle)
 	+ [Security context](#security-context)
+	+ [Metadata](#metadata)
 + [Controllers](#controllers)
 	+ [ReplicaSet](#replicaset)
 	+ [Deployment](#deployment)
@@ -973,6 +974,79 @@ spec:
 
 Automate security enforcement namespace-wide with [Pod Security
 Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/).
+
+## Metadata
+
+Downward API allows to pass information about Pod's metadata to the
+containers inside via environment variables or files (`downwardAPI` volume).
+For example, Pod's metadata such as Pod's name, IP address, namespace it
+belongs, labels and annotations and so on.
+
+Labels and annotations can change during Pod's lifecycle. Since environment
+variables can no be updated, labels and annotations can only be exposed via
+`downwardAPI` volume - Kubernetes continuously updates it, when changes occur.
+
+Since volume is defined at the Pod level, exposing resources via volume
+requires container's name. However, this way container can access resource
+request data of other containers in the Pod.
+
++ Environment variables (resource limits require a `divisor` parameter - actual
+  value is divided by divisor)
+    ```yaml
+    kind: Pod
+    spec:
+      containers:
+        - name: main
+          ...
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: CPU_REQUESTS_MILICORES
+              valueFrom:
+                resourceFieldRef:
+                  resource: requests.cpu
+                  divisor: 1m # specify which unit
+            - name: MEMORY_LIMIT_KIBIBYTES
+              valueFrom:
+                resourceFieldRef:
+                  resource: limits.memory
+                  divisor: 1Ki # specify which unit
+    ```
++ `downwardAPI` (each item is exposed as a file, `path` parameter serving as a
+  file name):
+    ```yaml
+    kind: Pod
+    metadata:
+      labels:
+        foo: bar
+    spec:
+      containers:
+        - name: main
+          volumeMounts:
+            - name: downward
+              mountPath: /etc/downward
+      volume:
+        - name: downward
+          downwardAPI:
+            items:
+              - path: "podName"
+                fieldRef:
+                  fieldPath: metadata.name
+              - path: "labels:
+                fieldRef:
+                  fieldPath: metadata.labels
+              - path: "cpuRequestMilliCores"
+                resourceFieldRef:
+                  containerName: one
+                  resource: requests.cpu
+                  divisor: 1m
+    ```
 
 # Controllers
 
