@@ -823,9 +823,9 @@ Control plane core component manifests - etcd, `apiserver`,
 
 Kubernetes does not have a direct manipulation on a container level, but
 resources can be managed through _resources_ section in Pod's spec, where CPU
-and memory resources that a container can consume are specified.
-_ResourceQuota_ object can set hard and soft limits (and of more types of
-resources) in a namespace, thus, on multiple objects.
+and memory resources that a container can consume are specified. ResourceQuota
+object can set hard and soft limits (and of more types of resources) in a
+namespace, thus, on multiple objects.
 
 Example:
 ```yaml
@@ -1077,9 +1077,9 @@ matchExpressions:
 
 ## Deployment
 
-Manages the state of _ReplicaSet_ and the Pods within, thus, providing
+Manages the state of ReplicaSet and the Pods within, thus, providing
 flexibility with updates and administration. Rolling updates is performed by
-creating a second _ReplicaSet_ and increasing/descreasing Pods in two sets. It
+creating a second ReplicaSet and increasing/decreasing Pods in two sets. It
 is also possible to roll back to a previous version, pause the deployment and
 make changes.
 
@@ -1087,22 +1087,24 @@ Designed for stateless applications, like web front end that doesn't store data
 or application state to a persistent storage.
 
 Changes in configuration file automatically trigger rolling updates. You can
-pause, resume and check status of this behaviour. Exit code of 0 for `status`
-command indicates success, while non-zero - failure.
+pause, resume and check status of this behavior. Exit code of 0 for `status`
+command indicates success, while non-zero - failure. If Deployment is
+_paused_, the `undo` command won't do anything, until Deployment is
+_resumed_.
 ```shell
 $ kubectl rollout [pause|resume|status] deployment <name>
 
 $ kubectl rollout history deployment <name>
-# get detailed info
+# Get detailed info
 $ kubectl rollout history deployment <name> --revision=<number>
 
-# roll back to a previous version
+# Roll back to a previous version
 $ kubectl rollout undo deployment <name>
-# roll back to a specific version
+# Roll back to a specific version
 $ kubectl rollout undo deployment <name> --to-revision=<number>
 ```
 
-Restart all Pods. New _ReplicaSet_ is created with the same _Pod_ spec.
+Restart all Pods. New ReplicaSet is created with the same Pod spec.
 Specified update strategy is applied.
 ```shell
 $ kubectl rollout restart deployment <name>
@@ -1110,10 +1112,10 @@ $ kubectl rollout restart deployment <name>
 
 Pod names are constructed as follows -
 `<deployment_name>-<pod_template_hash>-<pod_id>`. `pod_template_hash` is unique
-_ReplicaSet_ hash within _Deployment_. `pod_id` is unique Pod identifier within
-_ReplicaSet_.
+ReplicaSet hash within Deployment. `pod_id` is unique Pod identifier within
+ReplicaSet.
 
-Create _Deployment_:
+Create Deployment:
 + declaratively via YAML file:
 	```shell
 	$ kubectl apply -f <deployment_file>
@@ -1129,32 +1131,36 @@ Create _Deployment_:
 				--save-config # saves the yaml config for future use
 	```
 
+To keep desired replica count the same, even when applying changed, do not
+include it in the YAML when using `kubectl apply`.
+
 ---
 
 ### Update strategy
 
-`RollingUpdate` (default) strategy - new _ReplicaSet_ starts scaling up, while
-old one starts scaling down. `maxUnavailable` specifies number of _Pods_ from
-the total number in a _ReplicaSet_ that can be unavailable, `maxSurge`
-specifies number of Pods allowed to run concurrently on top of total number of
-replicas in a _ReplicaSet_. Both can be specified as a number of Pods or
-percentage.
+`RollingUpdate` (default) strategy - new ReplicaSet starts scaling up, while
+old one starts scaling down. `maxUnavailable` specifies number of Pods from
+the total number in a ReplicaSet that can be unavailable (rounded down),
+`maxSurge` specifies number of Pods allowed to run concurrently on top of total
+number of replicas in a ReplicaSet (rounded up). Both can be specified as a
+number of Pods or percentage.
 
-`Recreate` strategy - all old _Pods_ are terminated before new ones are
+`Recreate` strategy - all old Pods are terminated before new ones are
 created. Used when two versions can't run concurrently.
 
 Other strategies that can be implemented:
-+ blue/green deployment - create completely new _Deployment_ of an application
-  and change app's version. Traffic can be redirected using _Services_. Good
++ blue/green deployment - create completely new Deployment of an application
+  and change app's version. Traffic can be redirected using Services. Good
   for testing, disadvantage in doubled resources
 + canary deployment - based on blue/green, but traffic is shifted gradually to
-  a new version. This is achieved by avoiding specifying app's version and just by
-  creating pods of a new version.
+  a new version. This is achieved by avoiding specifying app's version in the
+  Service selector and just by creating Pods of a new version. Can also be
+  achieved by pausing rolling update.
 
 Related settings:
 + `progressDeadlineSeconds` - time in seconds until a progress error is
   reported (image issues, quotas, limit ranges)
-+ `revisionHistoryLimit` (default 10) - how many old _ReplicaSet_ specs to keep for
++ `revisionHistoryLimit` (default 10) - how many old ReplicaSet specs to keep for
   rollback
 
 ## StatefulSet
