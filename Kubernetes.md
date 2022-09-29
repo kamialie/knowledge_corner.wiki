@@ -1168,18 +1168,15 @@ Related settings:
 Managing stateful application with a controller. Provides network names,
 persistent storage and ordered operations for scaling and rolling updates.
 
-Each pod maintains a persistent identity and has an ordinal index with a relevant
-pod name, stable hostname, and stable identified storage. Ordinal index is just
-a unique sequential number given to each Pod representing the order in sequence
-of Pods. Deployment, scaling and updates are performed based on this index. For
-example, second pod waits until first one is ready and running before it is
-deployed. Scaling and updates happen is reverse order. Can be changed in Pod
-management policy, where `OrderedReady` is default and can be switched to
-`Parallel`. Each Pod has it's own unique PVC, which uses `ReadWriteOnce` access
-mode.
-
-StatefulSet requires a service to control its networking. `example.yml`
-specifies headless service with no load balancing by `clusterIP: None` option.
+Each Pod maintains a persistent identity and has an ordinal index with a
+relevant Pod name, stable hostname, and stable identified storage. Ordinal
+index is just a unique zero-based sequential number given to each Pod
+representing the order in sequence of Pods. Deployment, scaling and updates are
+performed based on this index. For example, second Pod waits until first one is
+ready and running before it is deployed. Scaling and updates happen in reverse
+order. Can be changed in Pod management policy, where `OrderedReady` is default
+and can be switched to `Parallel`. Each Pod has it's own unique PVC, which uses
+`ReadWriteOnce` access mode.
 
 Examples are database workloads, caching servers, application state for web
 farms.
@@ -1188,6 +1185,29 @@ Naming must be persistent and consistent, as stateful application often needs to
 know exactly where data resides. Persistent storage ensures data is stored and
 can be retrieved later on. Headless service (without load balancer or cluster
 IP) allows applications to use cluster DNS to locate replicas by name.
+
+### Governing Service
+
+StatefulSet requires a service to control its networking. This is a headless
+Service, thus, each Pod has its own DNS entry. With _foo_ Service in _default_
+namespace Pod named `A-0` will have `a-0.foo.default.svc.cluster.local` FQDN.
+`example.yml` specifies headless service with no load balancing by using
+`clusterIP: None` option.
+
+Headless Service also create a SRV record, which points to individual Pods
+inside StatefulSet. Thus, each Pod can just perform a SRV DNS lookup to find
+out its peers.
+
+### StatefulSet storage
+
+StatefulSet keeps its state by keeping data in PVs. `volumeClaimTemplates`
+section is used to define a template, which is the used to create PVC for each
+Pod. StatefulSet automatically adds volume inside Pod's spec and configures it
+to be bound to PVC.
+
+PVCs are not deleted automatically on a scale-down event to prevent the
+deletion of potentially important data. Therefore, PVCs and PVs are to be
+removed manually.
 
 ## DaemonSet
 
@@ -1790,6 +1810,15 @@ usually deployed as Pods controlled by DaemonSets running on each node.
 Expose individual Pod directly to the client:
 ```shell
 $ kubectl port-forward <pod_name> <localhost_port>:<pod_port>
+```
+
+Use `apiserver` as proxy to reach individual Pod or Service (use with `kubectl
+proxy` to handle authentication):
+```shell
+# Pod
+$ curl <apiserver_host>:<port>/api/v1/namespaces/<namespace>/pods/<pod>/proxy/<path>
+# Service
+$ curl <apiserver_host>:<port>/api/v1/namespaces/<namespace>/services/<service>/proxy/<path>
 ```
 
 ### DNS
