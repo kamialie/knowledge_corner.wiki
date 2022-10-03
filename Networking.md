@@ -279,9 +279,9 @@ Record types:
 | AAAA	| maps a hostname to IPv6	|
 | CNAME	| (alias) maps a hostname to another hostname - A or AAAA record; does not work for root domain|
 | NS	| name servers (IP address) that can respond to DNS queries of hosted zone	|
-
-+ C (CNAME, Alias) - another name that points to the A record (thus, same IP)
-+ MX (Mail Exchange)
+| C (CNAME, Alias) | another name that points to the A record (thus, same IP) |
+| MX (Mail Exchange) |  |
+| SRV   | point to hostnames and ports of servers providing a specific service |
 
 All record types require TTL, except `CNAME`.
 
