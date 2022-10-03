@@ -130,6 +130,10 @@ internal and external. All actions are validated and authenticated. Manages
 cluster state stored in etcd database being the only component that has
 connection to it.
 
++ [Authenication](#authentication)
++ [Authorization](#authorization)
++ [Admission controller](#admission-controller)
+
 ---
 
 ### kube-scheduler
@@ -153,6 +157,10 @@ are included in a single binary:
 
 `pod-eviction-timeout` (default 5m) specifies a timeout after which Kubernetes
 should give up on a node and reschedule Pod(s) to a different node.
+
+Generally controllers use a _watch_ mechanism to be notified of changes, but
+the also perform a re-list operations periodically to make sure they haven't
+missed anything. [Controllers source code](https://github.com/kubernetes/kubernetes/tree/master/pkg/controller).
 
 ---
 
@@ -1285,7 +1293,8 @@ CronJob also deletes all Pods.
 # Scheduling
 
 The job of a scheduler is to assign new Pods to nodes. Default is
-`kube-scheduler`, but a custom one can be written and set.
+`kube-scheduler`, but a custom one can be written and set. Multiple schedulers
+can work in parallel.
 
 Node selection goes through 3 stages:
 + Filtering - remove nodes that can not run the Pod (apply hard constraints,
@@ -2451,8 +2460,10 @@ across the cluster.
 
 ## Authentication
 
-Authentication validation is performed by authentication plugin. Below are the
-main methods:
+Authentication validation is performed by authentication plugin. Multiple
+plugins can be configured, which `apiserver` calls in turn until one of them
+determines the identity of the sender - username, user ID, group it belongs
+to. Below are the main methods:
 | Method	| Description	|
 |:---------:|---------------|
 | client certificate	| Username is included in the certificate itself (`Common Name` field). Most commonly used in `kubeadm`-bootstrapped and cloud managed clusters.	|
@@ -2465,7 +2476,9 @@ Authentication type is defined in `apiserver` startup options.
 
 ## Authorization
 
-Authorization plugins:
+Similarly to authentication plugins, multiple authorization plugins can be
+configured, which `apiserver` calls in turn, until one of them determines that
+the user can do the requested action. Authorization plugins:
 + [RBAC](#rbac)
 + Node - grant access to `kubelet`s on nodes
 + ABAC (Attribute-based Access Control) - policies with attributes
@@ -2577,8 +2590,12 @@ roleRef:
 
 ## Admission controller
 
-Admission controller has access to the content of the objects being created,
-able to modify and validate it, and potentially can deny the request.
+[Admission controller](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/)
+has access to the content of the objects being created, able to modify and
+validate it, and potentially can deny the request. If a request is trying to
+create, modify, or delete a resource, it is sent to admission control. Multiple
+controls can be configured; a request goes through all of them.
+
 Controllers are compiled into `apiserver` binary, can be enabled or disabled
 during startup: `--enable-admission-plugins=Initializers`,
 `--disable-admission-plugins=PodNodeSelector`.
