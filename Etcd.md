@@ -1,4 +1,17 @@
-# Etcd
+# etcd
+
+etcd uses RAFT consensus algorithm to agree what the current state is - each
+node's state is either what the majority of nodes agree it is or one of
+previously agreed states. This algorithm requires a majority (or quorum) for
+the cluster to progress to the next state. Disconnected node may catch up, if
+it loses a connection with a cluster.
+
+etcd is usually deployed with an odd number of instances. This is because odd
+number still ensures a majority is left to allow a cluster to continue working.
+For example, both 3 and 4 instances configurations allow single node failure.
+3 - 2 nodes are left and quorum is present. 4 - 3 nodes left are able to reach
+quorum; if 2 nodes fail, the remaining 2 do not reach quorum. To allow 2 node
+failure use 5 node configuration, and so on.
 
 ## Kubernetes maintenance
 
