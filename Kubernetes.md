@@ -205,13 +205,16 @@ $ sudo crictl --runtime-endpoint unix://run/continerd/containerd.sock ps
 
 ### Kubelet
 
-Kubernetes agent on each node that interacts with API server. Responsible for
-Pod's lifecycle.
+Kubernetes agent on each node that interacts with `apiserver`. Initially
+registers a node it is running by creating Node resource. Then it continuously
+monitors `apiserver` for Pods scheduled on the node it is running on and
+start's Pod's containers. Other duties are:
 + receives `PodSpec` (Pod specification)
 + passes requests to local container runtime
 + mounts volumes to Pods
 + ensures access to storage, Secrets and ConfigMaps 
 + executes health checks for Pod/node
++ reports Pod's status, events and resource consumption to `apiserver`
 
 `kubelet` process is managed by systemd when building cluster with `kubeadm`.
 Once running it will start every Pod found in `staticPodPath` setting (default
@@ -219,6 +222,9 @@ is `/etc/kubernetes/manifests`). View the status and config files of `kubelet`
 with `systemctl status kubelet.service`,
 `/etc/systemd/system/kubelet.service.d/10-kubeadm.conf` - systemd unit config.
 Default `kubelet` config - `/var/lib/kubelet/config.yaml`.
+
+Also runs container's liveness probes, and deletes containers when Pod is
+deleted from `apiserver`.
 
 ---
 
@@ -229,9 +235,18 @@ Provides network connectivity to Pods and maintains all networking rules using
 traffic, implements services.
 
 `kube-proxy` has 3 modes:
-+ user mode
-+ `iptables` mode
-+ `ipvs` mode (alpha)
++ userspace - iptables are modified in a way that connection goes through
+  `kube-proxy` itself (the reason this components got its name) and then
+  redirected to backing Pod. This mode also ensured true round-robin load
+  balancing
++ `iptables` - current implementation, which modifies iptables, but sends
+  traffic directly to targets. Load balancing selects Pods randomly
++ `ipvs` (alpha)
+
+Services at the core are implemented by iptables rules. `kube-proxy` is
+watching for Service and Endpoints resource updates and sets rules accordingly.
+If a client sends traffic to a Service, matching iptables rules substitutes the
+destination IP with randomly selected backing Pod's IP.
 
 ## High availability
 
@@ -247,6 +262,16 @@ there is a linked redundancy between components.
 In external etcd topology etcd cluster (at least 3 nodes) is set up separately
 from the control plane. `apiserver` references this etcd cluster, while the rest
 is the same as in previous topology.
+
+[Simple leader election code
+example](https://github.com/kubernetes-retired/contrib/tree/master/election).
+
+Scheduler (or `controller-manager`) elect a leader using Endpoints resource (or
+ConfigMap already). Each replica tries to write its name in special annotation;
+one succeed based on optimistic locking mechanism, making others know that they
+should stand by. Leader also updates the resource regularly, so that other
+replicas know that it is still alive. If update doesn't happen within specified
+amount of time, new election process takes place.
 
 # Installation and configuration
 
@@ -301,7 +326,7 @@ customizable):
 	# Regenerate join token
 	$ kubeadm token create
 	```
-8. Start add-on Pods (DNS, kube-proxy, etc)
+8. Start add-on Pods (DNS, `kube-proxy`, etc)
 
 ### High Availability
 
@@ -786,11 +811,15 @@ env:
 
 ### Pause container
 
-_Pause container_ is used to get an IP address, prior to other containers,
-which is then used in a shared network namespace. This container is not seen
-within Kubernetes, but can be discovered by container engine tools.
-Container(s) will have `eth0@tunl0` interface. IP persists throughout the life
-of a Pod.
+_Pause container_ is used to provide shared Linux namespaces to user
+containers. This container is not seen within Kubernetes, but can be discovered
+by container engine tools.
+
+For example, an IP address is acquired prior to other containers, which is then
+used in a shared network namespace. Container(s) will have `eth0@tunl0`
+interface. IP persists throughout the life of a Pod.
+
+If _pause container_ dies, `kubelet` recreates it and all Pod's containers.
 
 ---
 
@@ -1466,7 +1495,7 @@ maintenance.
 ```shell
 $ kubectl cordon <node>
 # gracefuly evict Pods
-# optionally ignore daemonsets, since f.e. kube-proxy is deployed as daemonset
+# optionally ignore daemonsets, since f.e. `kube-proxy` is deployed as daemonset
 $ kubectl drain <node> --ignore-daemonsets
 ```
 
@@ -1728,15 +1757,16 @@ Install Kubernetes dashboard (runs Pods in `kubernetes-dashboard` namespace):
 ## Events
 
 Events show cluster operations on resources defined in the cluster, such as
-scheduling decisions, scaling operation, etc. Retained for one hour.
+scheduling decisions, scaling operation, etc. Retained for one hour. An Event
+is also a Kubernetes resource like any other.
 ```shell
 $ kubectl get events
-# sort chronologically
+# Sort chronologically
 $ kubectl get events --sort-by='.metadata.creationTimestamp'
-# filter events
+# Filter events
 $ kubectl get events --field-selector type=Warning,reason=Failed
 
-# specific object events
+# Specific object events
 $ kubectl describe <type> <name>
 ```
 
