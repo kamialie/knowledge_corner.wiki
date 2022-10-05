@@ -2504,6 +2504,17 @@ to. Below are the main methods:
 Authentication type is defined in `apiserver` startup options.
 [Documentation](https://kubernetes.io/docs/reference/access-authn-authz/authentication/).
 
+Groups are simple strings, representing arbitrary group names. They are used to
+grant permission to multiple identities at once.
+
+Build-in groups:
++ `system:unauthenticated` - used for requests where non of authentication
+  plugins could authenticate
++ `system:authenticated` - automatically assigned to user who is authenticated
++ `system:serviceaccounts` - encompasses all service accounts in the system
++ `system:serviceaccounts:<namespace>` - encompasses all service accounts in
+  the specific namespace
+
 ## Authorization
 
 Similarly to authentication plugins, multiple authorization plugins can be
@@ -2529,7 +2540,7 @@ Elements are connected together using 2 RBAC API objects: roles (connect API
 resources and actions) and role bindings (connect roles to subjects). Both can
 be applied on a cluster or namespace level.
 
-Roles are _what_ can be done to resources. A Role includes one or many Rules
+Roles are _what_ can be done to resources. A Role includes one or many rules
 that specify allowed _verbs_ on resources. Rules are permissive; default action
 is deny (there is no deny permission). Subjects are users, groups or Service
 Accounts.
@@ -2539,20 +2550,19 @@ Accounts.
 `update`, `delete` and `patch` can be used on named resources. `*` represents
 all actions, full access.
 
-Role and RoleBinding are defined at namespace level and must be in the same
-namespace. ClusterRole is defined at cluster level and enables access to
-cluster scoped resources, such as Nodes, PersistentVolumes and so on; also to
-resources in more than one or all namespaces. ClusterRole and RoleBinding do
-not have to be in the same namespace, because the scope may potentially be the
-whole cluster. That way a cluster wide access is granted in a particular
-namespace. ClusterRoleBinding provides access across all namespaces.
+To prevent privilege escalation, the API server only allows users to create and
+update Roles, if they already have all the permissions listed in that Role (and
+for the same scope).
+
+Default ClusterRoles and ClusterRoleBindings are updated (recreated) each time
+`apiserver` starts - in case one was accidentally deleted or new Kubernetes
+version brings updates.
 
 | Combination			| Scope	|
 |-----------------------|-------|
-| Role + RoleBinding	| single namespace scope	|
-| ClusterRole + RoleBinding	| several or potentially all namespaces	|
-| ClusterRole + ClusterRoleBinding	| all namespaces or cluster-scoped resources	|
-
+| Role + RoleBinding	| namespaced resources in a specific namespace	|
+| ClusterRole + RoleBinding	| namespaced resources in a specific namespace (reusing same ClusterRole in multiple namespaces) |
+| ClusterRole + ClusterRoleBinding	| namespaced resources in any or all namespaced, cluster level resources non-resource URLs	|
 
 ```shell
 # Role and RoleBinding
@@ -2567,18 +2577,18 @@ $ kubectl create rolebinding newrolebinding --role=newrole --serviceaccount=defa
 $ kubectl create clusterrolebinding <name> --clusterrole=view --user=<user_name>
 ```
 
-Default ClusterRoles:
-| Name	| Description	|
-|:-----:|---------------|
-| cluster-admin	| Cluster-wide super user, with RoleBinding gives admins access within a namespace (Roles, RoleBindings, ResourceQuotas)	|
-| admin	| Full access within a namespace, with RoleBinding gives admin access within a namespace (Roles, RoleBindings)	|
-| edit	| Read/write access within a namespace. Can't view/edit Roles, RoleBindings, ResourceQuotas, can access Secrets	|
-| view	| Read-only access within a namespace. Can't view/edit Roles, RoleBindings, ResourceQuotas, no access to Secrets	|
+#### Role and ClusterRole
 
-Define Role or ClusterRole:
+ClusterRole is defined at cluster level. Enables access to:
++ cluster scoped resources (Nodes, PersistentVolumes, etc)
++ resources in more than one or all namespaces (acts as a common role to be
+  bound inside individual namespaces)
++ and non-resource URL (`/healtz`, `/version`, etc); for non-resource URLs plan
+  HTTP verbs must be specified (_post_, _get_, etc, also need to be lowercase)
+
 + Rule
 	+ apiGroups - empty string represents the Core API Group (Pods, etc)
-	+ resources - Pods, Services, etc
+	+ resources - Pods, Services, etc (plural form must be used)
 	+ verbs - get, list, create, update, patch, watch, delete,
 	  deletecollection; `*` represents all verbs
 
@@ -2594,7 +2604,21 @@ rules:
     verbs: ["get", "list"]
 ```
 
-Define RoleBinding or ClusterRoleBinding:
+Default ClusterRoles:
+| Name	| Description	|
+|:-----:|---------------|
+| cluster-admin	| Cluster-wide super user, with RoleBinding gives admins access within a namespace (Roles, RoleBindings, ResourceQuotas)	|
+| admin	| Full access within a namespace, with RoleBinding gives admin access within a namespace (Roles, RoleBindings)	|
+| edit	| Read/write access within a namespace. Can't view/edit Roles, RoleBindings, ResourceQuotas, can access Secrets	|
+| view	| Read-only access within a namespace. Can't view/edit Roles, RoleBindings, ResourceQuotas, no access to Secrets	|
+
+#### RoleBinding and ClusterRoleBinding
+
+Role binding always references a single role, but can bind a role to multiple
+subjects. They can also bind to Service Accounts in another namespace.
+RoleBinding must be in the same namespace with Role. ClusterRoleBinding
+provides access across all namespaces.
+
 + roleRef - Role or ClusterRole reference (RoleBinding can reference Role or
   ClusterRole, while ClusterRoleBinding can only reference ClusterRole)
 + Subjects
@@ -2640,17 +2664,18 @@ $ sudo grep admission /etc/kubernetes/manifests/kube-apiserver.yaml
 
 ## Service account
 
-Namespaced API object that provides an identifier for processes in a Pod to
+Namespaced API object that provides an identity for processes in a Pod to
 access API server and perform actions. Certificates are mounted as a volume
 and are made available to a Pod at `/var/run/secrets/kubernetes.io/serviceaccount/`.
 
-Each namespace has a default Service Account (created automatically with a
+Each namespace has a _default_ Service Account (created automatically with a
 namespace). All Pods must have a Service Account defined; if none is specified,
-default is used.
+_default_ is used. This setting must be set at creation time; can not be
+changed later.
 
 Each Service Account is tied to a Secret (created and deleted automatically)
 stored in the cluster. That Secret contains CA certificate, authentication
-token and namespace of Service Account.
+token (JWT) and namespace of Service Account.
 
 Create Service Account:
 + Declaratively:
