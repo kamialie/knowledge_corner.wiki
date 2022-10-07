@@ -787,6 +787,9 @@ sum of 2 numbers: 128 and x, where is a signal number sent to the process that
 caused it to terminate, e.g. 137 - 128 + 9 (SIGKILL), 143 - 128 + 15 (SIGTERM).
 When container is killed, a completely new container is created.
 
+`hostPID`, `hostIPC`, `hostNetwork` Pod spec properties allow Pod to use host's
+resources - see process tree, network interfaces, etc.
+
 ### Environment variables
 
 _User defined_ environment variables are defined in Pod's (specifically each
@@ -992,25 +995,28 @@ Restart policy:
 
 ## Security context
 
-A security limitation that can be set for Pods and containers inside, such as
-UID of the process, Linux capabilities (container level), filesystem group.
-[Configuring a security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/).
+Security-related features that can be specified under Pod or individual
+container spec. Pod level serves as defaults for containers, which can override
+them. [Configuring a security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/).
 
-```yaml
-apiVersion: v1
-kind: Pod
-metadata:
-  name: nginx
-spec:
-  securityContext:
-    runAsNonRoot: true
-  containers:
-  - image: nginx
-    name: nginx
-```
+Some options are:
++ `runAsUser` - specify user ID
++ `runAsNonRoot` - specify `true` to enforce container to run as any other use
++ `privileged` - specify `true` to allow Pod to do anything on a node (use
+  protected system devices, kernel features, devices, etc)
++ `capabilities` - specify individual kernel _capability_ to add or drop for a
+  container (Linux kernel capabilities usually prefixed with `CAP_`; when
+  specifying in Pod spec, leave out the prefix)
++ `readOnlyRootFilesystem` - allow processes to only write to mounted volumes
++ `fsGroup` - special supplemental group, applies to all volumes attached to
+  Pod (if volume plugin allows that); can be used to share volumes between
+  containers that run as different users
++ `supplementalGroups` - list of additional groups IDs the user is associated
+  with
 
-Automate security enforcement namespace-wide with [Pod Security
-Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/).
+
+By default a container runs as a user defined in the image (in Dockerfile, if
+__USER__ directive is omitted, it defaults to root).
 
 ## Metadata
 
@@ -1860,6 +1866,12 @@ $ curl <apiserver_host>:<port>/api/v1/namespaces/<namespace>/pods/<pod>/proxy/<p
 $ curl <apiserver_host>:<port>/api/v1/namespaces/<namespace>/services/<service>/proxy/<path>
 ```
 
+By default Pods run in a separate network namespace. `hostNetwork: true` spec
+can makes Pod use host's network namespace, effectively making it behave as if
+it was running directly on a node. Process in a Pod that binds to a port, will
+be bound to node's port. `hostPort` property in `spec.containers.ports` allows
+binding to host's port, without using host network.
+
 ### DNS
 
 DNS is available as a Service in a cluster, and Pods by default are configured
@@ -1897,27 +1909,28 @@ $ curl <service_name>
 $ curl <service_name>.<namespace>
 ```
 
-### Network Security Policy
+### Network Policy
 
-By default manages all traffic for Pods, but can be restricted via
-__NetworkPolicy__. Add a policy that drops all traffic, then other policies,
-which allow desired ingress and egress traffic. Spec can include namespace,
-podSelector and ingress/egress settings. Not all network plugins support
-Network Security Policy.
+Can be used to managing Pod networking (communication between Pods). Depends
+whether networking plugin supports it. Applies to Pods that match its label
+selector, all Pods in a namespace that match namespace selector, or matching
+CIDR block.
 
-[GitHub page](https://github.com/ahmetb/kubernetes-network-policy-recipes).
-
-Default ingress deny example:
+Common practice is to drop all traffic, then adding other policies, which allow
+desired ingress and egress traffic. Default ingress deny example:
 ```yaml
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: default-deny
 spec:
-  podSelector: {}
+  podSelector: {} # applies to all Pods
   policyTypes:
     - Ingress
 ```
+
+
+[Network policy recipes](https://github.com/ahmetb/kubernetes-network-policy-recipes).
 
 ## Service
 
@@ -2662,34 +2675,6 @@ ensures the object created doesn't violate any existing quotas.
 $ sudo grep admission /etc/kubernetes/manifests/kube-apiserver.yaml
 ```
 
-## Service account
-
-Namespaced API object that provides an identity for processes in a Pod to
-access API server and perform actions. Certificates are mounted as a volume
-and are made available to a Pod at `/var/run/secrets/kubernetes.io/serviceaccount/`.
-
-Each namespace has a _default_ Service Account (created automatically with a
-namespace). All Pods must have a Service Account defined; if none is specified,
-_default_ is used. This setting must be set at creation time; can not be
-changed later.
-
-Each Service Account is tied to a Secret (created and deleted automatically)
-stored in the cluster. That Secret contains CA certificate, authentication
-token (JWT) and namespace of Service Account.
-
-Create Service Account:
-+ Declaratively:
-	```yaml
-	apiVersion: v1
-	kind: ServiceAccount
-	metadata:
-	  name: mysvcaccount
-	```
-+ Imperatively:
-	```shell
-	$ kubectl create serviceaccount mysvcaccount
-	```
-
 ## Certificate authority
 
 In `kubeadm`-based cluster self signed CA is created by default. However, an
@@ -2758,6 +2743,39 @@ Create a user certificate:
 
 CSR objects are garbage collected from the `apiserver` in 1 hour - CSR approval
 and certificate retrieval must be done within that 1 hour.
+
+## Service account
+
+Namespaced API object that provides an identity for processes in a Pod to
+access API server and perform actions. Certificates are mounted as a volume
+and are made available to a Pod at `/var/run/secrets/kubernetes.io/serviceaccount/`.
+
+Each namespace has a _default_ Service Account (created automatically with a
+namespace). All Pods must have a Service Account defined; if none is specified,
+_default_ is used. This setting must be set at creation time; can not be
+changed later.
+
+Each Service Account is tied to a Secret (created and deleted automatically)
+stored in the cluster. That Secret contains CA certificate, authentication
+token (JWT) and namespace of Service Account.
+
+Create Service Account:
++ Declaratively:
+	```yaml
+	apiVersion: v1
+	kind: ServiceAccount
+	metadata:
+	  name: mysvcaccount
+	```
++ Imperatively:
+	```shell
+	$ kubectl create serviceaccount mysvcaccount
+	```
+
+## PodSecurityAdmission
+
+Automate security enforcement namespace-wide with [Pod Security
+Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/).
 
 # kubectl
 
