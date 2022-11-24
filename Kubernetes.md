@@ -861,11 +861,10 @@ Control plane core component manifests - etcd, `apiserver`,
 
 ## Resources
 
-Kubernetes does not have a direct manipulation on a container level, but
-resources can be managed through _resources_ section in Pod's spec, where CPU
-and memory resources that a container can consume are specified. ResourceQuota
-object can set hard and soft limits (and of more types of resources) in a
-namespace, thus, on multiple objects.
+`resorces` section in container's spec is used to specify desired and maximum
+amount of resources (CPU, memory) a container requests/expected to use. Pod's
+resources is a sum of container resources it contains. If `limits` are set, but
+`requests` are not, the latter is set to `limits` values.
 
 Example:
 ```yaml
@@ -924,6 +923,46 @@ spec:
       securityContext: {}
       terminationGracePeriodSeconds: 30
 ```
+
+ResourceQuota object can set hard and soft limits (and of more types of
+resources) in a namespace, thus, on multiple objects.
+
+`scheduler` has 2 functions related to resources - _LeastRequestedPriority_
+(prefer nodes with more unallocated resources) and _MostRequestedPriority_
+(prefer nodes with less unallocated resources). Only one of function can be
+configured for `scheduler` at the time. The latter makes sure Pods are tightly
+packed, resulting in less nodes in total required to run a workload.
+
+`top` command inside container shows memory and CPU of the whole node it is
+running on, not of the container (with set limits).
+
+### Requests
+
+`requests` represent minimum amount of resources a container needs to run
+properly. `scheduler` includes this information in its decision making process.
+It considers only nodes with enough unallocated resources to meet requests of a
+Pod.
+
+CPU resource can be specified as a whole or millicores (1 = 1000m). If no
+limits are set, but requests are set, Pods share spare resources in the same
+proportion as requests are set - 2 Pods with 200m and 1000m millicores
+respectively will share all remaining CPU in 1 to 5 ratio (if, one Pod is idle,
+another one is still allowed to use all available CPU until first one needs
+more again).
+
+### Limits
+
+`limits` set the maximum amount of a resource that a container can consume.
+While CPU is compressible resource, meaning amount used by container can be
+throttled, memory is incompressible - once a chunk is given, it can only be
+released by the container itself. Thus, always set limit for memory.
+
+If CPU limit is exceeded, container isn't given more CPU time. If memory limits
+is exceeded, container is killed (_OOMKilled_, Out Of Memory).
+
+Configured CPU limits can be viewed directly in the filesystem:
++ `/sys/fs/cgroup/cpu/cpu.cfs_quota_us`
++ `/sys/fs/cgroup/cpu/cpu.cfs_period_us`
 
 ## Probes
 
