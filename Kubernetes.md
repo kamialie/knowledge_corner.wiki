@@ -964,6 +964,32 @@ Configured CPU limits can be viewed directly in the filesystem:
 + `/sys/fs/cgroup/cpu/cpu.cfs_quota_us`
 + `/sys/fs/cgroup/cpu/cpu.cfs_period_us`
 
+### Quality of Service
+
+QoS defines the priority between Pods and determines the order in which Pods
+get killed in overcommitted system. Pod's QoS is determined based on QoS of all
+containers. If all containers are assigned _Best effort_ or _Guaranteed_ class,
+Pod's class is the same; any other combination results in _Burstable_ class.
+
++ Best effort (lowest) - assigned to containers that don't have `requests` or
+  `limits` set.
++ Guaranteed (highest) - assigned to Pods that have `requests` set equal to
+  `limits` both for CPU and memory.
++ Burstable - all other containers fall within this class.
+
+_Best effort_ Pods are killed before _Burstable_ and both are killed before
+_Guaranteed_ Pods, which in turn can be killed, if system Pods need more
+resources.
+
+For Pod's in the same class OOM score is used; highest score gets
+killed first. OOM score is based on:
++ percentage of the available memory the process is using (container using more
+  of it's requested memory gets killed first)
++ fixed score adjustment based on Pod's QoS class and container's requested
+  memory
+
+QoS is shown on `kubectl describe` and in `status.qosClass` field of YAML file.
+
 ## Probes
 
 Probes let you run custom health checks on container(s) in a Pod.
