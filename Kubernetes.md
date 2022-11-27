@@ -42,6 +42,7 @@
 	+ [Annotation](#annotation)
 + [Monitoring](#monitoring)
 	+ [Events](#events)
+    + [Resource usage](#resource-usage)
 + [Logging](#logging)
 + [Network](#network)
 	+ [Service](#service)
@@ -997,9 +998,9 @@ namespace. Applies to each individual Pod/container, not total consumption in a
 namespace.
 
 LimitRange resource is used by LimitRange Admission Control plugin -
-when Pod spec is posted to `api-server` the contents are validated before being
+when Pod spec is posted to `apiserver` the contents are validated before being
 applied. Common practice is to set a limit to the biggest node, otherwise
-`api-server` would still accept a Pod with resource request that can't be
+`apiserver` would still accept a Pod with resource request that can't be
 satisfied.
 
 `min`, `max`, etc refer to limits/requests unless a setting with `Request`
@@ -1929,23 +1930,6 @@ $ kubectl annotate <object_type> <name> <key>-
 
 # Monitoring
 
-[Kubernetes Metrics Server](https://github.com/kubernetes-sigs/metrics-server)
-collects resource metrics from `kubelet`s and exposes them via `apiserver`.
-This includes CPU and memory usage info for Pods and nodes. Intended to be used
-internally by the cluster - feed data to scheduler in horizontal and vertical
-autoscalers (not to feed third-party monitoring solutions). Once installed
-accessible at `/apis/metrics/k8s.io`.
-
-Can use labels, selectors and `--sort-by` parameters as well.
-```shell
-# Access exposed metrics
-$ kubectl top pods
-# per container utilization
-$ kubectl top pods --containers
-
-$ kubectl top nodes
-```
-
 Install Kubernetes dashboard (runs Pods in `kubernetes-dashboard` namespace):
 + deploy
 	```shell
@@ -1978,6 +1962,29 @@ $ kubectl get events --field-selector type=Warning,reason=Failed
 
 # Specific object events
 $ kubectl describe <type> <name>
+```
+
+## Resource usage
+
+kubelet collects resource consumption data both on container and node levels via
+cAdvisor agent.
+
+[Kubernetes Metrics Server](https://github.com/kubernetes-sigs/metrics-server)
+collects resource metrics from `kubelet`s and exposes them via `apiserver`.
+This includes CPU and memory usage info for Pods and nodes. Intended to be used
+internally by the cluster - is used to feed data to scheduler for horizontal
+and vertical autoscalers (not to feed third-party monitoring solutions). Once
+installed accessible at `/apis/metrics/k8s.io`.
+
+Can use labels, selectors and `--sort-by` parameters as well.
+```shell
+# Access actual data resource usage
+$ kubectl top pods
+# Per container utilization
+$ kubectl top pods --containers
+
+# All Pods on a node
+$ kubectl top nodes
 ```
 
 # Logging
