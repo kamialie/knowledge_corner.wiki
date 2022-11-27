@@ -990,6 +990,62 @@ killed first. OOM score is based on:
 
 QoS is shown on `kubectl describe` and in `status.qosClass` field of YAML file.
 
+### LimitRange
+
+Provides means to specify resource limits that objects can consume in a
+namespace. Applies to each individual Pod/container, not total consumption in a
+namespace.
+
+LimitRange resource is used by LimitRange Admission Control plugin -
+when Pod spec is posted to `api-server` the contents are validated before being
+applied. Common practice is to set a limit to the biggest node, otherwise
+`api-server` would still accept a Pod with resource request that can't be
+satisfied.
+
+`min`, `max`, etc refer to limits/requests unless a setting with `Request`
+suffix is also present, in which case first ones specify only limits.
+At the Pod level only min/max limits can be set. On container level default
+limits and default requests can be set, which are applied, if an object didn't
+provide values at all. PVC min/max can also be set in LimitRange resource. All
+setting can be specified in a single resource or be split into multiple, for
+example, by type.
+```yaml
+piVersion: v1
+kind: LimitRange
+metadata:
+  name: example
+spec:
+  limits:
+    - type: Pod
+      min:
+        cpu: 50m
+        memory: 5Mi
+      max:
+        cpu: 1
+        memory: 1Gi
+    - type: Container
+      defaultRequest:
+        cpu: 100m
+        memory: 10Mi
+      default:
+        cpu: 200m
+        memory: 100Mi
+      min:
+        cpu: 50m
+        memory: 5Mi
+      max:
+        cpu: 1
+        memory: 1Gi
+      maxLimitRequestRatio:
+        cpu: 4
+        memory: 10
+    - type: PersistentVolumeClaim
+      min:
+        storage: 1Gi
+      max:
+        storage: 10Gi
+```
+
 ## Probes
 
 Probes let you run custom health checks on container(s) in a Pod.
