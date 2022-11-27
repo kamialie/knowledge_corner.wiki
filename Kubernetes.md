@@ -1046,6 +1046,89 @@ spec:
         storage: 10Gi
 ```
 
+### ResourceQuota
+
+A ResourceQuota resource limits amount of computational resources Pods can use,
+amount of storage PVC can claim and total number of API resources that can
+exist in a namespace.
+
+When a quota is set on a specific resource (CPU or memory) Pods also need to
+values to be set for that resource. Therefore, common practice is to provide
+LimitRange resource with defaults set alongside ResourceQuota.
+
+Used by ResourceQuota Admission Control plugin, which checks, if posted Pod
+spec violates rules set by ResourceQuota resource. Therefore, doesn't affect
+already running Pods in a namespace, but newly posted ones.
+
+Quotas can also be applied to a specific _quota scope_: _BestEffort_,
+_NotBestEffort_ (QoS), _Terminating_, _NotTerminating_. Last 2 scope are
+related to `activeDeadlineSeconds` setting in the Pod spec, which configures
+maximum duration a Pod can be active on a node relative to starting time.
+_Terminating_ scope is Pods that have this setting set, while _NotTerminating_
+represents Pods without this setting.
+
++ max values for requests and limits:
+    ```yaml
+    apiVersion: v1
+    kind: ResourceQuota
+    metadata:
+      name: cpu-and-mem
+    spec:
+      hard:
+        requests.cpu: 400m
+        requests.memory: 200Mi
+        limits.cpu: 600m
+        limits.memory: 500Mi
+    ```
++ limit amount of storage to be claimed by PVCs:
+    ```yaml
+    apiVersion: v1
+    kind: ResourceQuota
+    metadata:
+      name: storage
+    spec:
+      hard:
+        requests.storage: 500Gi # overall
+        ssd.storageclass.storage.k8s.io/requests.storage: 300Gi # for particular class
+        standard.storageclass.storage.k8s.io/requests.storage: 1Ti # for particular class
+    ```
++ Limit number of API objects that can be created:
+    ```yaml
+    apiVersion: v1
+    kind: ResourceQuota
+    metadata:
+      name: objects
+    spec:
+      hard:
+        pods: 10
+        replicationcontrollers: 5
+        secrets: 10
+        configmaps: 10
+        persistentvolumeclaims: 4
+        services: 5
+        services.loadbalancers: 1
+        services.nodeports: 2
+        ssd.storageclass.storage.k8s.io/persistentvolumeclaims: 2
+    ```
++ Apply quota to specific scope (Pod must match all for them to apply):
+    ```yaml
+    apiVersion: v1
+    kind: ResourceQuota
+    metadata:
+      name: besteffort-notterminating-pods
+    spec:
+      scopes:
+        - BestEffort
+        - NotTerminating
+      hard:
+        pods: 4
+    ```
+
+```shell
+# Show how much of a quota is currently used
+$ kubectl describe quota
+```
+
 ## Probes
 
 Probes let you run custom health checks on container(s) in a Pod.
