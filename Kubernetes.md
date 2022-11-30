@@ -35,6 +35,8 @@
 	+ [Node cordoning](#node-cordoning)
 + [Autoscaling](#autoscaling)
 	+ [HorizontalPodAutoscaler](#horizontalpodautoscaler)
+	+ [Vertical Pod Autoscaler](#vertical-pod-autoscaler)
+	+ [Cluster autoscaler](#cluster-autoscaler)
 + [Resource management](#resource-management)
 + [Observability](#observability)
 	+ [Namespace](#namespace)
@@ -1548,9 +1550,11 @@ Node selection goes through 3 stages:
 `PriorityClass` and `PriorityClassName` Pod's settings can be used to evict
 lower priority Pods to allow higher priority ones to be scheduled (scheduler
 determines a node where a pending Pod could run, if one or more lower priority
-ones were to be evicted). Pod Disruption Budget can limit number of Pods to be
-evicted and ensure enough Pods are running at all times, but it could still
-be violated by scheduler, if no other option is available.
+ones were to be evicted). PodDisruptionBudget resource can limit number of Pods
+to be evicted and ensure enough Pods are running at all times, but it could still
+be violated by scheduler, if no other option is available. Both percentage or
+absolute number can be specified for `minAvailable` or `maxUnavailable`
+setting.
 
 End result of a scheduling process is assigning a Binding (Kubernetes API
 object in `api/v1` group) to a Pod that specifies where it should run. Can also
@@ -1704,10 +1708,16 @@ not remove already running Pods. Used as preparatory step before reboot or
 maintenance.
 
 ```shell
+# Mark node as unschedulable
 $ kubectl cordon <node>
-# gracefuly evict Pods
-# optionally ignore daemonsets, since f.e. `kube-proxy` is deployed as daemonset
+
+# Mark node as unschedulable
+# Gracefuly evict Pods
+# Optionally ignore daemonsets, since f.e. `kube-proxy` is deployed as daemonset
 $ kubectl drain <node> --ignore-daemonsets
+
+# Mark node as schedulable again
+$ kubectl uncordon <node>
 ```
 
 Individual Pods won't be removed by _draining_ the node, since they are not
@@ -1720,12 +1730,24 @@ managed by a controller. Add `--force` option to remove.
 $ kubectl scale <object_type> <name> --replicas=<number>
 ```
 
-### HorizontalPodAutoscaler
+## HorizontalPodAutoscaler
 
-Automatically scales Replication Controllers, ReplicaSets, or Deployments based
-on resource utilization percentage, such as CPU and memory.
+Automatically scales Replication Controller, ReplicaSet, StatefulSet or
+Deployment based on resource utilization percentage, such as CPU and memory by
+updating `replicas` field. Modification is made through Scale sub-resource,
+which is exposed for previously mentioned objects only (Autoscaler can operate
+on any resource that exposes Scale sub-resource).
+
+Custom metrics can also be used. If multiple metrics are specified, target Pod
+count is calculated for each, then highest value is used.
+
+At most double of current number of Pods can be added in a single operation, if
+there are more than 2 currently running Pods. For less than 2 - max 4 Pods in a
+single step. Scale-up can happens at most once in 3 minutes, scale-down - once
+in 5 minutes.
 
 ```shell
+# Create HPA resource
 $ kubectl autoscale deployment <name> \
 				--min=5 \
 				--max=15 \
@@ -1738,18 +1760,69 @@ frequently, which results in frequent up/down scaling. Use
 (by specifying a wait period before next down scale; default is 5 minute
 delay).
 
+### Resource metric type
+
+Container resource metrics (defined in resource requests).
+
+CPU usage percentage is based on CPU requests setting, which means that it
+needs to be present on the Pod. Usage percentage can be over 100%, because Pod
+can use more than requested amount of CPU.
+
+Memory usually isn't a good metric, because application has to control memory
+consumption. If even new Pods (after killing old ones) don't use less memory,
+Kubernetes will continue endlessly adding new Pod until the limit.
+
 ---
 
-### Cluster Autoscaler
+### Pod metric type
 
-Adds or removes a node based on inability to deploy Pods or having low utilized
-nodes for at least 10 minutes.
+Any other (including custom) metric related to Pod directly, such as
+queries-per-second, message queue size, etc
+```yaml
+spec:
+  metrics:
+    - type: Pods
+      resource:
+        metricName: qps
+        targetAverageValue: 100
+```
 
 ---
 
-### Vertical Pod Autoscaler
+### Object metric type
 
-In development. Adjust the amount of CPU and memory requested by Pods.
+Metrics that don't relate to Pods, such as average request latency on Ingress
+object. Unlike other type, where an average is taken from all Pod, a single
+value is acquired.
+```yaml
+spec:
+  metrics:
+    - type: Object
+      resource:
+        metricName: latencyMillis
+        target:
+          apiVersion: extensions/v1beta1
+          kind: Ingress
+          name: frontend
+          targetValue: 20
+      scaleTargetRef:
+        apiVersion: extensions/v1beta1
+        kind: Deployment
+        name: kubia
+```
+
+## Vertical Pod Autoscaler
+
+Runs as a separate deployment, adjusts the amount of CPU and memory requested
+by Pods. Refer to the [project](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler).
+
+## Cluster Autoscaler
+
+Adds or removes node(s) based on inability to deploy Pods or having low
+utilized nodes. Contacts cloud provider API to add a new node. _Best_ node is
+determined based on available or already deployed node groups. Refer to
+[project page](https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler)
+for deployment options for particular cloud.
 
 # Resource management
 
