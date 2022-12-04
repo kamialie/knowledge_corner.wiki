@@ -1676,18 +1676,23 @@ $ kubectl taint nodes <node_name> key:<effect>-
 ```
 
 Effects:
-+ `NoSchedule` - do not schedule Pod on a node, unless toleration is present,
-  existing Pods continue to run
-+ `PreferNoSchedule` - try to avoid particular node, already running Pods are
-  unaffected
++ `NoSchedule` - do not schedule Pod on a node, unless toleration is present;
+  all existing Pods continue to run
++ `PreferNoSchedule` - try to avoid particular node; all already running Pods
+  are unaffected
 + `NoExecute` - evacuate all existing Pods, unless one has a toleration, and do
   not schedule new Pods; `tolerationSeconds` can specify for how long a Pod can
   run before being evicted, in certain cases `kubelet` could add 300 seconds to
   avoid unnecessary evictions
 
-Default operator is `Equal`. `Exists` should not be specified; if an empty key
-uses `Exists` operator, it will tolerate every taint. If effect is not
-specified, but a key and operator are declared, all effects are matched.
+Toleration with `NoExecute` effect and `tolerationSeconds` setting can be used
+to configure when Pods on unresponsive nodes should be rescheduled.
+
+Default operator is `Equal`, which is used to tolerate a specific value.
+`Exists` generally should not be specified, used to tolerate all values for a
+specific key. If an empty key uses `Exists` operator, it will tolerate every
+taint. If effect is not specified, but a key and operator are declared, all
+effects are matched.
 
 All parts have to match to the taint on the node:
 ```yaml
