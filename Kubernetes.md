@@ -1639,9 +1639,9 @@ Scheduling conditions:
   if a node with all matching conditions is not found (soft rule, preference);
   weight 1 to 100 can be assigned to each rule
 
-Affinity rules use __In__, __NotIn__, __Exists__, and __DoesNotExist__ operators.
-Particular label is required to be matched when the Pod starts, but not required,
-if the label is later removed. However,
+Affinity rules use __In__, __NotIn__, __Exists__, and __DoesNotExist__
+operators.  Particular label is required to be matched when the Pod starts, but
+is not required, if the label is later removed. However,
 `requiredDuringSchedulingRequiredDuringExecution` is planned for the future.
 
 Schedule caching Pod on the same node as a web server Pod.
@@ -1661,6 +1661,22 @@ spec:
                   - webserver
             topologyKey: "kubernetes.io/hostname"
 ```
+
+`scheduler` takes other Pods' affinity rules into account, even if the Pod to
+be scheduled doesn't define any (_InterPodAffinityPriority_) - this ensures
+that other Pods' affinity rules don't break, if initial Pod was deleted by
+accident.
+
+`topologyKey` can be any label on the node (with some exceptions). Such label
+must be present on all nodes, otherwise, it could lead to undefined behavior.
+Some well-known labels for spreading or putting Pods together:
++ `kubernetes.io/hostname` - host
++ `topology.kubernetes.io/zone` - availability zone
++ `topology.kubernetes.io/region` - region
+
+By default `labelSelector` matches only Pods in the same namespace as the Pod
+being scheduled. Pods from other namespaces can also be selected by adding
+`namespaces` field on the same level as `labelSelector`.
 
 ## Taints and tolerations
 
