@@ -1200,6 +1200,29 @@ Restart policy:
 + OnFailure - restarts only on non-graceful termination (non-zero exit codes)
 + Never
 
+Shutdown process:
+1. Deleting Pod's object via `apiserver`. `apiserver` sets _deletionTimestamp_
+   field, which also makes Pod to go to terminating state
+2. `kubelet` stops each container in a Pod with a grace period, which is
+   configurable per Pod.
+    1. Pre-stop hook (if configured) and wait for it to finish
+    2. Send SIGTERM to the main process.
+    3. Wait for clean shutdown or grace period (grace period starts countdown
+       starts from pre-hook)
+    4. Send SIGKILL
+3. When all containers stop, `kubelet` notifies `apiserver` and Pod object is
+   deleted. Force delete an object with `--grace-period=0 --force` options.
+
+`terminationGracePeriodSeconds` is 30 seconds by default. Can be specified in
+the Pod's spec and also overridden, when deleting the Pod:
+```shell
+$ kubectl delete pod foo --grace-period=5
+```
+
+The best way to to ensure orphaned data is not lost and migrated to remaining
+Pod(s) is to configure CronJob or continuously running Pod that will scan for
+such event and trigger/manage the migration of the data.
+
 ### Lifecycle hooks
 
 Lifecycle hooks are specified per container, and either perform a command
