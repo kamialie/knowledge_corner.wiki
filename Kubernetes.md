@@ -832,7 +832,7 @@ If _pause container_ dies, `kubelet` recreates it and all Pod's containers.
 ### Init container
 
 _InitContainer_ runs (must successfully complete) before main application
-container.  Multiple _init containers_ can be specified, in which case they run
+container. Multiple _init containers_ can be specified, in which case they run
 sequentially (in Pod spec order). Primary use cases are setting up environment,
 separating duties (different storage and security settings) and environment
 verification (block main application start up if environment is not properly
@@ -1199,6 +1199,52 @@ Restart policy:
 + Always (default) - restarts all containers in a Pod, if one stops running
 + OnFailure - restarts only on non-graceful termination (non-zero exit codes)
 + Never
+
+### Lifecycle hooks
+
+Lifecycle hooks are specified per container, and either perform a command
+inside a container or perform an HTTP GET against URL.
+
+Post-start hook executes immediately after container's main process is started.
+Doesn't wait for that process to start fully, and runs in parallel
+(asynchronously). Until hooks completes, container stays in _Waiting_ and
+Pod in _Pending_ states accordingly. If hook fails, main container is killed.
+Logs written to stdout aren't visible anywhere; in case of an error
+_FailedPostStartHook_ warning is written to Pod's events (make post-start hook
+to write logs to filesystem for easy debugging).
+```yaml
+spec:
+  containers:
+    - name: foo
+      image: bar
+      lifecycle:
+        postStart:
+          exec:
+            command:
+              - sh
+              - -c
+              - "echo postStart hook ran"
+```
+
+Pre-stop hook executes immediately before container is terminated - first
+configured hook is run, then SIGTERM is sent, and lastly SIGKILL is process is
+unresponsive. Regardless of the status of pre-stop hook container will be
+terminated; on failure _FailedPreStartHook_ warning is written to Pod's events
+(might happen unnoticed, since Pod is deleted shortly after).
+```yaml
+lifecycle:
+  preStop:
+    httpGet:
+      port: 8080
+      path: shutdown
+```
+
+In many cases pre-stop hook is used to pass SIGTERM to the application, because
+it seems Kubernetes (`kubelet`) doesn't send it. This may happen if image is
+configured to run a shell, which in turn runs the application - in this case
+shell "eats up" the signal. Either handle the signal in shell script and pass
+to the application or use exec from of ENTRYPOINT or CMD and run application
+directly.
 
 ## Security context
 
