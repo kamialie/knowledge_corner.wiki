@@ -1140,7 +1140,9 @@ Probes let you run custom health checks on container(s) in a Pod.
 + `readinessProbe` is a diagnostic check to see if a container is ready to
   receive requests. On failure event Pod's IP address is removed from the
   Endpoints object (restart policy is not applied). Usually used to protect
-  applications that temporary can't serve requests.
+  applications that temporary can't serve requests. If app isn't ready to serve
+  requests (and readiness probe isn't configured), clients see "connection
+  refused" type of errors.
 + `startupProbe` is a one time check during startup process, ensuring
   containers are in a `Ready` state. All other probes are disabled until
   `startupProbe` succeeds. On failure event restart policy is applied. Usually
@@ -1268,6 +1270,15 @@ configured to run a shell, which in turn runs the application - in this case
 shell "eats up" the signal. Either handle the signal in shell script and pass
 to the application or use exec from of ENTRYPOINT or CMD and run application
 directly.
+
+Pre-stop hook can also be used to ensure graceful termination of client
+requests. When Pod termination is initialized, the route for updating iptables
+(`apiserver` -> Endpoints controller -> `apiserver` -> `kube-proxy` ->
+iptables) is considerably longer than the one to remove the Pod (`apiserver` ->
+`kubelet` -> container(s)). Some meaningful delay (5-10 seconds), may be enough
+to ensure iptables are updated and no new requests are accepted. Application
+handles and waits for all active connections to finish, closes inactive ones,
+and shuts down completely after last active request is completed.
 
 ## Security context
 
@@ -2466,8 +2477,15 @@ also include external IP).
 ## Endpoints
 
 Usually not managed directly, represents IPs for Pods that match particular
-Service. If Endpoints is empty, meaning no matching Pods, Service definition
-might be wrong (labels).
+Service. Endpoint controller runs as part of `kube-controller-manager`.
+
+If Endpoints is empty, meaning no matching Pods, Service definition might be
+wrong (labels).
+
+On Pod deletion event Endpoints controller removes the Pod as an endpoint (by
+modifying Endpoints API object). `kube-proxies` that watch for changes update
+iptables on respective nodes; however, removing iptables rules doesn't break
+existing connections with clients.
 
 ## Ingress
 
