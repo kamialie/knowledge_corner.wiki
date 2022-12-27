@@ -793,6 +793,12 @@ When container is killed, a completely new container is created.
 `hostPID`, `hostIPC`, `hostNetwork` Pod spec properties allow Pod to use host's
 resources - see process tree, network interfaces, etc.
 
+`imagePullPolicy` set to `Always` commands container runtime to contact image
+registry every time a new Pod is deployed. This slows down Pod startup time,
+and can potentially completely prevent Pod from starting, if registry is
+unreachable. Prefer using proper version tag, instead of _latest_ and avoid
+using `Always` setting with `imagePullPolicy`.
+
 ### Environment variables
 
 _User defined_ environment variables are defined in Pod's (specifically each
@@ -2057,6 +2063,15 @@ spec:
     <key>: <value>
 ```
 
+Best practices include:
++ Name of application resource belongs to
++ Application tier (frontend, backend, etc)
++ Environment (dev, prod, QA, etc)
++ Version
++ Type of release (stable, canary, blue/green, etc)
++ Tenant (if multiple used in the same namespace)
++ Shard (for sharded systems)
+
 ### Label selector
 
 Labels can be used to query/filter set of objects.
@@ -2101,6 +2116,10 @@ $ kubectl annotate <object_type> <name> key=<new_value> --overwrite
 # Delete
 $ kubectl annotate <object_type> <name> <key>-
 ```
+
+Best practices include at least decryption of the resource and contact
+information of the responsible person. Also could include names of services it
+is using, build and version info, and so on.
 
 # Monitoring
 
@@ -2183,6 +2202,12 @@ Once container is removed, so is its logs. Use aggregation tools, such as
 analysis. [ELK](https://www.elastic.co/videos/introduction-to-the-elk-stack)
 is a common stack for aggregation, search and visualization of logging data.
 
+Aggregations tools treat each lines as an entry, which makes multi-line logs
+appear as separate entries. Either configure outputting logs in JSON format or
+keep human-readable logs in stdout, while writing JSON to a specific location.
+Aggregation tool will need additional node-level configuration or be deployed
+as sidecar.
+
 Nodes run `kubelet` and `kube-proxy`. On systemd systems `kubelet` runs as a
 systemd service, which means its logs are stored in journald. `kube-proxy` runs
 as a Pod in general (same logs access methods apply). If it doesn't run inside
@@ -2208,6 +2233,18 @@ $ kubectl find / -name "*apiserver*log"
 + [Logging with fluentd, kibana and elasticsearch](https://logz.io/blog/kubernetes-log-analysis/)
 + [Fluentd architecture](https://www.fluentd.org/architecture)
 + [cAdvisor](https://hub.docker.com/r/google/cadvisor/)
+
+### Termination message path
+
+A process in container can write a termination message (reason for termination)
+into specific file, which is read by `kubelet` and shown with `kubectl
+describe` in the `Message` field. Default location is `/dev/termination-log`;
+can be set to custom location with `terminationMessagePath` field in the
+container definition in the Pod spec. Can also be used in Pods that run
+completable task and terminate successfully.
+
+`terminationMessagePath` set to `FallbackToLogsOnError` will use last few lines
+in container's logs as termination message (only on unsuccessful termination).
 
 # Network
 
