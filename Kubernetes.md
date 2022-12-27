@@ -3442,3 +3442,6 @@ Ensure that __PATH__ includes plugins (`krew`'s home directory, most likely
 # References
 
 + [Tutorials](https://kubernetes.io/docs/tutorials/)
++ [Kubernetes Fundamentals](https://www.cncf.io/certification/training/#fundamentals)
++ [Certified Kubernetes Administrator Pluralsight Path](https://app.pluralsight.com/paths/certificate/certified-kubernetes-administrator)
++ Kubernetes in Action (Marko Luksa)
