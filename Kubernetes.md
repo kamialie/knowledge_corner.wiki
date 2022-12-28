@@ -856,21 +856,25 @@ spec:
 
 ## Static Pod
 
-_Static_ Pod is managed by `kubelet` (not `apiserver`) on nodes. Pod's manifest
-is placed on a specific location on a node, `staticPodPath`, that `kubelet` is
-continuously watching. Default is `/etc/kubernetes/manifests`. `kubelet`'s
-configuration - `/var/lib/kubelet/config.yaml`.
+_Static_ Pod is managed directly by `kubelet` (not `apiserver`) on nodes.
+Pod's manifest is placed in a specific location on a node (`staticPodPath` in
+`kubelet`'s configuration file) that `kubelet` is continuously watching (files
+starting with dots are ignored). Default location is
+`/etc/kubernetes/manifests`.
 
-`kubelet` creates a _mirror_ Pod, so that it is visible to `apiserver` commands.
-However, deleting this Pods through `apiserver` will not affect it, and
-_mirror_ Pod will be shown again.
+`kubelet` automatically creates a _mirror_ Pod for each _static_ Pod to make
+them visible in `apiserver`, but can not be controlled from there; deleting
+such Pods through `apiserver` will not affect it, and _mirror_ Pod will be
+recreated.
 
-Control plane core component manifests - etcd, `apiserver`,
+`kubelet` can also fetch [web-hosted static Pod manifest](https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/#pods-created-via-http).
+
+Control plane core component manifests (build by `kubeadm) - etcd, `apiserver`,
 `controller-manager`, `scheduler` are static Pods.
 
 ## Resources
 
-`resorces` section in container's spec is used to specify desired and maximum
+`resources` section in container's spec is used to specify desired and maximum
 amount of resources (CPU, memory) a container requests/expected to use. Pod's
 resources is a sum of container resources it contains. If `limits` are set, but
 `requests` are not, the latter is set to `limits` values.
@@ -2654,8 +2658,8 @@ state.
 StorageClass resource allows admin to create a persistent volume provisioner
 (with type specific configurations). User requests a claim, and `apiserver`
 auto-provisions a PersistentVolume. The resource is reclaimed according to
-reclaim policy stated in StorageClass. Similar to PersistentVolume StorageClass
-isn't namespaced.
+reclaim policy stated in StorageClass (default is `Delete`). Similar to
+PersistentVolume StorageClass isn't namespaced.
 
 Dynamic provisioning workflow includes creating a StorageClass object and
 PersistentVolumeClaim pointing to this class. When a Pod is created,
