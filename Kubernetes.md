@@ -68,6 +68,7 @@
 	+ [kubeconfig](#kubeconfig)
 	+ [krew](#krew)
 	+ [Useful commands](#useful-commands)
++ [Related products](#related-products)
 + [References](#references)
 
 Registration (new nodes register with a control plane and accept a workload)
@@ -654,9 +655,8 @@ cluster or Aggregated APIs (AA) could be implanted via new API server, which
 would run alongside main `apiserver` (more flexible).
 
 CRD objects can only use the same API functionality as build-in objects
-(respond to REST requests, configuration state validation and storage). Object
-can be namespaced or be available for entire cluster. New CRDs are available
-at `apiextentions.k8s.io/v1` API path.
+(respond to REST requests, configuration state validation and storage). New
+CRDs are available at `apiextentions.k8s.io/v1` API path.
 
 `name` must match spec declared later. `group` and `version` will be part of
 REST API - `/apis/<group>/<version>` (e.g. `/apis/stable/v1`), and used as
@@ -697,13 +697,38 @@ spec:
 
 ### Finalizer
 
-Asynchronous pre-delete hook is a Finalizer_. Once delete request is
+Asynchronous pre-delete hook is a _Finalizer_. Once delete request is
 received, `metadata.deletionTimestamp` is updated, then controller triggers
 configured _Finalizer_.
 ```yaml
 metadata:
   finalizers:
     - finalizer.stable.linux.com
+```
+
+### API server aggregation
+
+Custom `apiserver` can be created to validation of custom object; those could
+also be already "baked" in to `apiserver` without the need to use CRDs.
+Aggregated API is exposed at a central location and hides away the complexity
+from clients. Each `apiserver` can use its own etcd store ot use core
+`apiserver`'s store (in that case need to create CRDs before creating instances
+of CRD).
+
+Custom `apiserver` is run as a Pod and exposed via Service. Integrate it with
+an object below:
+```yaml
+apiVersion: apiregistration.k8s.io/v1beta1
+kind: APIService
+metadata:
+  name: v1alpha1.extentions.example.com
+spec:
+  group: extentions.example.com # API group custom apiserver is responsible for
+  version: v1alpha1 # supported version in the API group
+  priority: 150
+  service:
+    name: <service_name>
+    namespace: default
 ```
 
 # Manifest
@@ -3442,6 +3467,13 @@ Ensure that __PATH__ includes plugins (`krew`'s home directory, most likely
 	```shell
 	$ kubectl run <name> --rm -i --tty --image ubuntu -- bash
 	```
+
+# Related products
+
++ [OpenShift Online Starter](https://manage.openshift.com/) (free, multi-tenant
+  hosted solution)
++ [Minishift](https://github.com/minishift/minishift) (similar to Minikube,
+  OpenShift cluster)
 
 # References
 
