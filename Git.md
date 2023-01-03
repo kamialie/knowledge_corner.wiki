@@ -76,8 +76,8 @@ repositories of the user
 __--local__ option is the default, should be located in corresponding repository
 
 Set identity(this information is added to every commit):
-+ `git config --global user.name name`
-+ `git config --global user.email email`
++ `git config --global user.name <name>`
++ `git config --global user.email <email>`
 
 Git uses specified editor when user needs to type in a message. If not
 configured, system's default is used:
@@ -90,6 +90,7 @@ Checking settings:
 took it from
 + `git config --list --show-origin` - view all settings and there they are
 coming from
++ `git config --edit` - edit values in configured editor
 
 Turn on autocompletion in bash:
 + move `git-completion.bash` file to home directory
