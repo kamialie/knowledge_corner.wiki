@@ -39,6 +39,7 @@
 + Extra
 	+ [Tips and tricks](#tips-and-tricks)
 	+ [Useful commands](#useful-commands)
++ [References](#references)
 
 ----------
 
@@ -411,6 +412,8 @@ shows where you are on in the local repository.
 `git checkout <tag | commit | branch>` - switch to the provided commit, branch
 (moves `HEAD`)
 
+`git checkout -` - switch to the previous commit, branch
+
 `git checkout -b <name>` - create and switch to a branch at the same time
 
 Summary: creating a branch in Git is just writing small metadata file, which acts
@@ -451,6 +454,8 @@ do a fast-forward
 (in case of unmerged changes)
 
 `git push --delete origin <branch>` - delete remote branch
+
+`git merge -` - merge previous branch into current one
 
 ## Branch management
 
@@ -1012,3 +1017,9 @@ $ git fetch origin
 $ git rebase origin/master
 $ git push origin master
 ```
+
+# References
+
++ [Git book](https://git-scm.com/book/en/v2)
++ [Ry's Git Tutorial](https://freecomputerbooks.com/Rys-Git-Tutorial.html)
++ [Checkout the Previous Branch in Git](https://www.w3docs.com/snippets/git/how-to-checkout-the-previous-branch.html)
