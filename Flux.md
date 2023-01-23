@@ -460,6 +460,7 @@ along with user name and user email.
 # References
 
 + [OpenGitOps](https://opengitops.dev/)
++ [Guide to GitOps](https://www.weave.works/technologies/gitops/)
 + [Home page](https://fluxcd.io)
 + Terraform [operator](https://registry.terraform.io/providers/fluxcd/flux/latest/docs)
 + Pluralsight courses:
