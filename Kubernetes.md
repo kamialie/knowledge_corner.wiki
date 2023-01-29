@@ -128,7 +128,7 @@ $ kubectl get componentstatuses
 
 ### kube-apiserver
 
-Exposes RESTFUL operations and accepts commands to view or change the state of
+Exposes RESTful operations and accepts commands to view or change the state of
 a cluster (user interacts with it via `kubectl`). Handles all calls, both
 internal and external. All actions are validated and authenticated. Manages
 cluster state stored in etcd database being the only component that has
@@ -147,6 +147,9 @@ algorithm to determine where a Pod can be scheduled: first current quota
 restrictions are checked, then taints, tolerations, labels, etc. Scheduling is
 done by simply adding the node in Pod's object data.
 
+`pod-eviction-timeout` (default 5m) specifies a timeout after which Kubernetes
+should give up on a node and reschedule Pod(s) to a different node.
+
 ---
 
 ### kube-controller-manager
@@ -159,12 +162,9 @@ are included in a single binary:
 + endpoint controller - joins services and Pods together
 + service account and token controller - access management
 
-`pod-eviction-timeout` (default 5m) specifies a timeout after which Kubernetes
-should give up on a node and reschedule Pod(s) to a different node.
-
 Generally controllers use a _watch_ mechanism to be notified of changes, but
-the also perform a re-list operations periodically to make sure they haven't
-missed anything. [Controllers source code](https://github.com/kubernetes/kubernetes/tree/master/pkg/controller).
+also perform a re-list operations periodically to make sure they haven't missed
+anything. [Controllers source code](https://github.com/kubernetes/kubernetes/tree/master/pkg/controller).
 
 ---
 
@@ -175,7 +175,7 @@ storing cluster, network states and other persistent info. Instead of updating
 existing data, new data is always appended to the end; previous copies are
 marked for removal.
 
-The `etcdctl` command provides for __snapshot save__ and __snapshot restore__
+The `etcdctl` command provides __snapshot save__ and __snapshot restore__
 actions.
 
 ---
@@ -183,7 +183,6 @@ actions.
 ### kube-cloud-manager
 
 Manages controllers that interact with external cloud providers.
-
 [Documentation](https://kubernetes.io/docs/tasks/administer-cluster/running-cloud-controller/).
 
 ---
@@ -195,24 +194,23 @@ can use any other that is CRI (Container Runtime Interface) compliant:
 + docker
 + [containerd](https://containerd.io/), includes `ctr` for managing images and
   `crictl` for managing containers
+    ```shell
+    # View running containers on a node
+    $ sudo crictl --runtime-endpoint unix://run/continerd/containerd.sock ps
+    ```
 + [CRI-O](https://cri-o.io/)
 + [frakti](https://github.com/kubernetes/frakti#frakti)
 
 Each node can run different container runtime.
-
-Use `cricrl` to view containers running on a node (for containerd):
-```shell
-$ sudo crictl --runtime-endpoint unix://run/continerd/containerd.sock ps
-```
 
 ---
 
 ### Kubelet
 
 Kubernetes agent on each node that interacts with `apiserver`. Initially
-registers a node it is running by creating Node resource. Then it continuously
-monitors `apiserver` for Pods scheduled on the node it is running on and
-start's Pod's containers. Other duties are:
+registers a node it is running on by creating a Node resource. Then
+continuously monitors `apiserver` for Pods scheduled on the node it is running
+on and starts Pod's containers. Other duties are:
 + receives `PodSpec` (Pod specification)
 + passes requests to local container runtime
 + mounts volumes to Pods
@@ -240,11 +238,11 @@ traffic, implements services.
 
 `kube-proxy` has 3 modes:
 + userspace - iptables are modified in a way that connection goes through
-  `kube-proxy` itself (the reason this components got its name) and then
+  `kube-proxy` itself (the reason component got its name) and then get
   redirected to backing Pod. This mode also ensured true round-robin load
-  balancing
+  balancing.
 + `iptables` - current implementation, which modifies iptables, but sends
-  traffic directly to targets. Load balancing selects Pods randomly
+  traffic directly to targets. Load balancing selects Pods randomly.
 + `ipvs` (alpha)
 
 Services at the core are implemented by iptables rules. `kube-proxy` is
@@ -270,12 +268,12 @@ is the same as in previous topology.
 [Simple leader election code
 example](https://github.com/kubernetes-retired/contrib/tree/master/election).
 
-Scheduler (or `controller-manager`) elect a leader using Endpoints resource (or
-ConfigMap already). Each replica tries to write its name in special annotation;
-one succeed based on optimistic locking mechanism, making others know that they
-should stand by. Leader also updates the resource regularly, so that other
-replicas know that it is still alive. If update doesn't happen within specified
-amount of time, new election process takes place.
+Scheduler (or `controller-manager`) elects a leader using Endpoints resource
+(or ConfigMap already). Each replica tries to write its name in special
+annotation; ones succeed based on optimistic locking mechanism, making others
+know that they should stand by. Leader also updates the resource regularly, so
+that other replicas know that it is still alive. If update doesn't happen
+within specified amount of time, new election process takes place.
 
 # Installation and configuration
 
@@ -287,7 +285,7 @@ Recommended minimum hardware requirements:
 
 Cluster network ports:
 | Component	| Default port	| Used by	|
-|:----------|:-------------:|-----------|
+|:----------|:-------------:|:---------:|
 | apiserver	| 6443			| all	|
 | etcd		| 2379-2380		| API/etcd	|
 | scheduler	| 10251			| self
@@ -297,7 +295,7 @@ Cluster network ports:
 
 Self-install options:
 + [kubeadm](https://kubernetes.io/blog/2016/09/how-we-made-kubernetes-easy-to-install/)
-+ [kubespray](https://github.com/kubernetes-sigs/kubespray) - advance Ansible
++ [kubespray](https://github.com/kubernetes-sigs/kubespray) - advanced Ansible
   playbook for setting up cluster on various OSs and using different network
   providers
 + [kops](https://github.com/kubernetes/kops) (Kubernetes operations) - CLI tool
@@ -405,8 +403,8 @@ If node is rebooted, Pods running on that node stay scheduled on it, until
 + `apply` - upgrade first Control Plane node to the specified version
 + `diff` - show difference applied during an upgrade (similar to `apply
   --dry-run`)
-+ `node` - allows updating `kubelet` of worker node or Control Planes of
- other Control Plane node; accesses `phase` command to step through the process
++ `node` - allows updating `kubelet` on worker nodes or additional control plane
+  nodes; accesses `phase` command to step through the process
 
 Control plane node(s) should be upgraded first. Steps are similar for control
 plane and worker nodes.
@@ -506,7 +504,6 @@ Restoring the backup to the default location:
 ```shell
 $ export ETCDCTL_API=3
 
-# Restore backup to another location
 # By default restores in the current directory at subdir ./default.etcd
 $ etcdctl snapshot restore <backup_file>
 # Move the original data directory elsewhere
@@ -598,7 +595,7 @@ API requests are RESTful (GET, POST, PUT, DELETE, PATCH)
 
 Special API requests:
 + LOG - retrieve container logs
-+ EXEC - exec command in a container
++ EXEC - execute command in a container
 + WATCH - get change notifications on a resource
 
 API resource location:
@@ -640,9 +637,9 @@ $ curl --cert client.pem \
 Another way to make authenticated request is to start a proxy session in the
 background:
 ```shell
-# once done run fg and ctrl+C
+# Run in a separate session or fg and Ctrl+C
 $ kubectl proxy &
-# or whatever is outputed by proxy command
+# Address (port) is displayed by previous command
 $ curl localhost:8001/<request>
 ```
 
@@ -708,15 +705,15 @@ metadata:
 
 ### API server aggregation
 
-Custom `apiserver` can be created to validation of custom object; those could
+Custom `apiserver` can be created to validate custom object(s); those could
 also be already "baked" in to `apiserver` without the need to use CRDs.
 Aggregated API is exposed at a central location and hides away the complexity
 from clients. Each `apiserver` can use its own etcd store ot use core
 `apiserver`'s store (in that case need to create CRDs before creating instances
 of CRD).
 
-Custom `apiserver` is run as a Pod and exposed via Service. Integrate it with
-an object below:
+Custom `apiserver` runs as a Pod and is exposed via Service. Integrate it with
+core `apiserver` using the object below:
 ```yaml
 apiVersion: apiregistration.k8s.io/v1beta1
 kind: APIService
@@ -736,30 +733,30 @@ spec:
 Minimal Deployment manifest explained:
 ```yaml
 # API version
-# if API changes, API objects follow and may introduce breaking changes
+# If API changes, API objects follow and may introduce breaking changes
 apiVersion: apps/v1
 
-# object type
+# Object type
 kind: Deployment
 
 metadata:
-  # required, must be unique to the namespace
+  # Required, must be unique to the namespace
   name: foo-deployment
-  # specification details of an object
+  # Specification details of an object
   spec:
-    # number of pods
+    # Number of pods
     replicas: 1
-    # a way for a deployment to identify which pods are members of it
+    # A way for a deployment to identify which pods are members of it
     selector:
       matchLabels:
         app: foo
     # Pod specifications
     template:
       metadata:
-        # assigned to each Pod, must match the selector
+        # Assigned to each Pod, must match the selector
         labels:
           app: foo
-      # container specifications
+      # Container specifications
       spec:
         containers:
           - name: foo
@@ -774,7 +771,7 @@ $ kubectl create deployment hello-world \
             -o yaml > deployment.yaml
 ```
 
-+ Root `metadata` should have at least a name.
++ Root `metadata` should have at least a name field.
 + `generation` represents a number of changes made to the object.
 + `resourceVersion` value is tied to etcd to help with concurrency of objects.
   Any changes in database will change this number.
@@ -800,7 +797,7 @@ Pod states:
 + `Running` - Pod is scheduled on a node, all containers are created, at
   least one is running
 + `Succeded` - containers terminated successfully and won't be restarting
-+ `Failed` - all container have terminated with at least one with failed
++ `Failed` - all containers have terminated with at least one with failed
   status
 + `Unknown` - most likely communication error between master and kubelet
 + `CrashLoopBackOff` - one of containers unexpectedly exited after it was
@@ -811,9 +808,9 @@ Specifying ports is purely informational and doesn't effect clients connecting
 to a Pod (can even be omitted).
 
 Containers that crash are restarted automatically by `kubelet`. Exit code is a
-sum of 2 numbers: 128 and x, where is a signal number sent to the process that
-caused it to terminate, e.g. 137 - 128 + 9 (SIGKILL), 143 - 128 + 15 (SIGTERM).
-When container is killed, a completely new container is created.
+sum of 2 numbers: 128 and x, where x is a signal number sent to the process
+that caused it to terminate, e.g. 137 = 128 + 9 (SIGKILL), 143 = 128 + 15
+(SIGTERM). When container is killed, a completely new container is created.
 
 `hostPID`, `hostIPC`, `hostNetwork` Pod spec properties allow Pod to use host's
 resources - see process tree, network interfaces, etc.
@@ -889,12 +886,12 @@ starting with dots are ignored). Default location is
 
 `kubelet` automatically creates a _mirror_ Pod for each _static_ Pod to make
 them visible in `apiserver`, but can not be controlled from there; deleting
-such Pods through `apiserver` will not affect it, and _mirror_ Pod will be
+such Pod through `apiserver` will not affect it, and _mirror_ Pod will be
 recreated.
 
 `kubelet` can also fetch [web-hosted static Pod manifest](https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/#pods-created-via-http).
 
-Control plane core component manifests (build by `kubeadm) - etcd, `apiserver`,
+Control plane component manifests (build by `kubeadm`) - etcd, `apiserver`,
 `controller-manager`, `scheduler` are static Pods.
 
 ## Resources
@@ -967,8 +964,8 @@ resources) in a namespace, thus, on multiple objects.
 
 `scheduler` has 2 functions related to resources - _LeastRequestedPriority_
 (prefer nodes with more unallocated resources) and _MostRequestedPriority_
-(prefer nodes with less unallocated resources). Only one of function can be
-configured for `scheduler` at the time. The latter makes sure Pods are tightly
+(prefer nodes with less unallocated resources). Only one of functions can be
+configured for `scheduler` at a time. The latter makes sure Pods are tightly
 packed, resulting in less nodes in total required to run a workload.
 
 `top` command inside container shows memory and CPU of the whole node it is
@@ -998,7 +995,7 @@ released by the container itself. Thus, always set limit for memory.
 If CPU limit is exceeded, container isn't given more CPU time. If memory limits
 is exceeded, container is killed (_OOMKilled_, Out Of Memory).
 
-Configured CPU limits can be viewed directly in the filesystem:
+Configured CPU limits can be viewed directly in the container's filesystem:
 + `/sys/fs/cgroup/cpu/cpu.cfs_quota_us`
 + `/sys/fs/cgroup/cpu/cpu.cfs_period_us`
 
@@ -1088,9 +1085,9 @@ spec:
 
 A ResourceQuota resource limits amount of computational resources Pods can use,
 amount of storage PVC can claim and total number of API resources that can
-exist in a namespace.
+exist _in a namespace_.
 
-When a quota is set on a specific resource (CPU or memory) Pods also need to
+When a quota is set on a specific resource (CPU or memory) Pods also need 
 values to be set for that resource. Therefore, common practice is to provide
 LimitRange resource with defaults set alongside ResourceQuota.
 
@@ -1099,7 +1096,7 @@ spec violates rules set by ResourceQuota resource. Therefore, doesn't affect
 already running Pods in a namespace, but newly posted ones.
 
 Quotas can also be applied to a specific _quota scope_: _BestEffort_,
-_NotBestEffort_ (QoS), _Terminating_, _NotTerminating_. Last 2 scope are
+_NotBestEffort_ (QoS), _Terminating_, _NotTerminating_. Last 2 scopes are
 related to `activeDeadlineSeconds` setting in the Pod spec, which configures
 maximum duration a Pod can be active on a node relative to starting time.
 _Terminating_ scope is Pods that have this setting set, while _NotTerminating_
@@ -1222,9 +1219,8 @@ status is set to __Terminating__. If container is not terminated by the end of
 grace period timer (default 30s), __SIGKILL__ is sent, `apiserver` and etcd are
 updated.
 ```shell
-# if termination is stuck
-# to immediately delete records from API and etcd
-# still have to clean up resources manually
+# To immediately delete records from API and etcd, if termination is stuck
+# Still have to clean up resources manually
 $ kubectl delete pod <name> --grace-perioud=0 --force
 ```
 
@@ -1244,8 +1240,8 @@ Shutdown process:
    configurable per Pod.
     1. Pre-stop hook (if configured) and wait for it to finish
     2. Send SIGTERM to the main process.
-    3. Wait for clean shutdown or grace period (grace period starts countdown
-       starts from pre-hook)
+    3. Wait for clean shutdown or grace period (grace period countdown starts
+       from pre-hook)
     4. Send SIGKILL
 3. When all containers stop, `kubelet` notifies `apiserver` and Pod object is
    deleted. Force delete an object with `--grace-period=0 --force` options.
@@ -1256,9 +1252,9 @@ the Pod's spec and also overridden, when deleting the Pod:
 $ kubectl delete pod foo --grace-period=5
 ```
 
-The best way to to ensure orphaned data is not lost and migrated to remaining
-Pod(s) is to configure CronJob or continuously running Pod that will scan for
-such event and trigger/manage the migration of the data.
+Tip: the best way to to ensure orphaned data is not lost and migrated to
+remaining Pod(s) is to configure CronJob or continuously running Pod that will
+scan for such event and trigger/manage the migration of the data.
 
 ### Lifecycle hooks
 
@@ -1287,7 +1283,7 @@ spec:
 ```
 
 Pre-stop hook executes immediately before container is terminated - first
-configured hook is run, then SIGTERM is sent, and lastly SIGKILL is process is
+configured hook is run, then SIGTERM is sent, and lastly SIGKILL is process, if
 unresponsive. Regardless of the status of pre-stop hook container will be
 terminated; on failure _FailedPreStartHook_ warning is written to Pod's events
 (might happen unnoticed, since Pod is deleted shortly after).
@@ -1299,12 +1295,12 @@ lifecycle:
       path: shutdown
 ```
 
-In many cases pre-stop hook is used to pass SIGTERM to the application, because
-it seems Kubernetes (`kubelet`) doesn't send it. This may happen if image is
-configured to run a shell, which in turn runs the application - in this case
-shell "eats up" the signal. Either handle the signal in shell script and pass
-to the application or use exec from of ENTRYPOINT or CMD and run application
-directly.
+Tip: in many cases pre-stop hook is used to pass SIGTERM to the application,
+because it seems Kubernetes (`kubelet`) doesn't send it. This may happen, if
+image is configured to run a shell, which in turn runs the application - in
+this case shell "eats up" the signal. Either handle the signal in shell script
+and pass to the application or use exec form of ENTRYPOINT or CMD, and run
+application directly.
 
 Pre-stop hook can also be used to ensure graceful termination of client
 requests. When Pod termination is initialized, the route for updating iptables
@@ -1318,16 +1314,16 @@ and shuts down completely after last active request is completed.
 ## Security context
 
 Security-related features that can be specified under Pod or individual
-container spec. Pod level serves as defaults for containers, which can override
-them. [Configuring a security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/).
+container spec. Pod level settings serve as defaults for containers, which can
+override them. [Configuring a security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/).
 
 Some options are:
 + `runAsUser` - specify user ID
-+ `runAsNonRoot` - specify `true` to enforce container to run as any other use
++ `runAsNonRoot` - specify `true` to enforce container to run as any other user
 + `privileged` - specify `true` to allow Pod to do anything on a node (use
   protected system devices, kernel features, devices, etc)
 + `capabilities` - specify individual kernel _capability_ to add or drop for a
-  container (Linux kernel capabilities usually prefixed with `CAP_`; when
+  container (Linux kernel capabilities are usually prefixed with `CAP_`; when
   specifying in Pod spec, leave out the prefix)
 + `readOnlyRootFilesystem` - allow processes to only write to mounted volumes
 + `fsGroup` - special supplemental group, applies to all volumes attached to
@@ -1337,8 +1333,8 @@ Some options are:
   with
 
 
-By default a container runs as a user defined in the image (in Dockerfile, if
-__USER__ directive is omitted, it defaults to root).
+By default container runs as a user defined in the image (in Dockerfile; if
+__USER__ directive is omitted, defaults to root).
 
 ## Metadata
 
@@ -1348,7 +1344,7 @@ For example, Pod's metadata such as Pod's name, IP address, namespace it
 belongs, labels and annotations and so on.
 
 Labels and annotations can change during Pod's lifecycle. Since environment
-variables can no be updated, labels and annotations can only be exposed via
+variables can not be updated, labels and annotations can only be exposed via
 `downwardAPI` volume - Kubernetes continuously updates it, when changes occur.
 
 Since volume is defined at the Pod level, exposing resources via volume
@@ -1496,7 +1492,7 @@ Create Deployment:
 				--save-config # saves the yaml config for future use
 	```
 
-To keep desired replica count the same, even when applying changed, do not
+To keep desired replica count the same, even when applying changes, do not
 include it in the YAML when using `kubectl apply`.
 
 ---
@@ -1559,14 +1555,14 @@ namespace Pod named `A-0` will have `a-0.foo.default.svc.cluster.local` FQDN.
 `example.yml` specifies headless service with no load balancing by using
 `clusterIP: None` option.
 
-Headless Service also create a SRV record, which points to individual Pods
+Headless Service also creates a SRV record, which points to individual Pods
 inside StatefulSet. Thus, each Pod can just perform a SRV DNS lookup to find
 out its peers.
 
 ### StatefulSet storage
 
 StatefulSet keeps its state by keeping data in PVs. `volumeClaimTemplates`
-section is used to define a template, which is the used to create PVC for each
+section is used to define a template, which is then used to create PVC for each
 Pod. StatefulSet automatically adds volume inside Pod's spec and configures it
 to be bound to PVC.
 
