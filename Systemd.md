@@ -6,6 +6,9 @@
 + [System state management](#system-state-management)
     + [System overview](#system-overview)
     + [Targets](#targets)
++ [Journal](#journal)
+    + [Time filter](#time-filter)
++ [System time](#system-time)
 
 ## Unit
 
@@ -25,7 +28,7 @@ unit.
 
 File locations(listed in low to high priority order):
 | Location  | Description   |
-|:---------:|---------------|
+|:----------|---------------|
 | /lib/systemd/system   | Generic, vanilla, unit file. System's copy of unit files, as well as default location for units files installed by software. Shouldn't be edited, but rather overridden, if necessary, using another location which supersedes this location.   |
 | /run/systemd/system   | Run-time unit definition reside here. Can be used to apply changes to be valid for a session. Also used by systemd itself for dynamically created unit files. All changes are lost upon reboot. |
 | /etc/systemd/system   | Modifications of the whole unit file should be placed here. Best place to modify the system's copy of a unit file.   |
@@ -157,6 +160,79 @@ essential services would be stopped before running.
 ```shell
 $ systemctl list-dependencies multi-user.target
 $ systemctl isolate multi-user.target
+```
+
+## Journal
+
+The system that collects and manages all kernel and userland processes' logs.
+Implemented as `journald` daemon. Can be used together with existing `syslog`
+implementation (centralized server with local journal for multiple services),
+or can completely replace it.
+
+By default entries are shown in local time (make sure correct time zone is set
+via `timedatectl` utility); can also be viewed in UTC.
+```shell
+# Display entries with UTC timestamps
+$ journalctl --utc
+```
+
+```shell
+# List only kernel messages (typically represented by dmesg
+$ journalctl -k
+
+# List journal entries for the unit
+$ journalctl -u foo.service
+```
+
+### Time filter
+
+By default shows all log entries with a pager (usually `less`) starting from
+oldest including current and previous boots, if `journald` is configured to
+save previous boot records.
+
+To enable storing previous boot log entries set `Storage=` option under
+`[Journal]` section to `persistent` in `/etc/systemd/journald.conf` file, or
+create persistent directory:
+```shell
+$ sudo mkdir -p /var/log/journal
+```
+
+
+Boot listing: first column is an offset, second is boot ID. Both can be
+referenced in other `journalctl` commands.
+```shell
+# List entries from current boot
+$ journalctl -b
+
+# List boots that journald is aware of
+$ journalctl --list-boots
+# List entries on previous boot
+$ journalctl -b -1
+```
+
+Arbitrary time limits can be specified via `--since` and `--until` options.
+`YYYY-MM-DD HH:MM:SS` format is used to specify absolute time values. Some
+defaults are applied, if parts of the format are left off: current date is
+assumed for date, midnight time for time, `00` seconds for seconds field.
+Relative values such as `yesterday`, `today`, `tomorrow`, and `now`. Also
+prepending `-` or `+` to a numbered value or using `ago` in sentence
+construction is possible.
+```shell
+$ journalctl --since "2015-01-10" --until "2015-01-11 03:00"
+$ journalctl --since yesterday
+$ journalctl --since 09:00 --until "1 hour ago"
+```
+
+## System time
+
+```shell
+# Display system info, status may be ommited
+$ timedatectl status
+
+# List time zones
+$ timedatectl list-timezones
+# Set time zone
+$ sudo timedatectl set-timezone <zone>
 ```
 
 # References
