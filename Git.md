@@ -1,10 +1,4 @@
-### Supporting materials
-
-+ [list of supported languages for markdown code blocks](https://github.com/github/linguist/blob/master/lib/linguist/languages.yml)
-+ [git book](https://git-scm.com/book/en/v2)
-+ [git tutorial](https://git-scm.com/docs/gittutorial)
-
-+ [How to write a Git commit message](https://cbea.ms/git-commit/)
+# Git
 
 # Contents
 
@@ -1021,5 +1015,8 @@ $ git push origin master
 # References
 
 + [Git book](https://git-scm.com/book/en/v2)
++ [Git tutorial](https://git-scm.com/docs/gittutorial)
 + [Ry's Git Tutorial](https://freecomputerbooks.com/Rys-Git-Tutorial.html)
 + [Checkout the Previous Branch in Git](https://www.w3docs.com/snippets/git/how-to-checkout-the-previous-branch.html)
++ [How to write a Git commit message](https://cbea.ms/git-commit/)
++ [List of supported languages for markdown code blocks](https://github.com/github/linguist/blob/master/lib/linguist/languages.yml)
