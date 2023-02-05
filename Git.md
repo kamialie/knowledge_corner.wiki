@@ -636,6 +636,7 @@ separate stack.
 + `list` - show the list of stashed files on the stack; following commands, if
   not specified the index, assume that operation is to be done on the top most
   item
++ `show` - show stashed files and high-level summary on changes
 + `apply [--index] stash@{n}` - apply the file in the current state (branch
   and directory); does not drop the file from stash stack; `--index` flag tell
   git to apply it to the staging area; can pass `n` to specify with file to
