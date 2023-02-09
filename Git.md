@@ -282,7 +282,9 @@ reference (both staged and committed); [docs](https://git-scm.com/docs/git-rever
 Remote repositories are version of the project that is hosted elsewhere (can be
 remote server, network, internet, even local machine).
 
-Origin - default name Git gives to the server that you clone from.
+`origin` is the default name Git gives to the server that you clone from.
+`upstream` is a convention for referencing forked repositories (usually in
+open source development).
 
 __git remote__ lists configured remote repositories (on __git clone__ Git
 automatically adds remote, named _origin_, pointing to original repo)
@@ -894,6 +896,7 @@ __git cat-file__
 Show information on Git objects - one of `commit`, `tree`, `blob`, or `tag`.
 
 + `-t` - show object type, f.e. `git cat-file -t master`
++ `-p` - pretty print the object, e.g `git cat-file -p <hash>`
 
 ```shell
 $ git cat-file commit HEAD
