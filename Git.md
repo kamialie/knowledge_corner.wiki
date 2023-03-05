@@ -26,7 +26,7 @@
 	+ [Stashing and cleaning](#stashing-and-cleaning)
 	+ [Searching](#searching)
 	+ [Rewriting history](#rewriting-history)
-	+ [Reset Demystified](#reset-demystified)
+	+ [Reset demystified](#reset-demystified)
 	+ [Reflog](#reflog)
 + [Patch workflow](#patch-workflow)
 + [Plumbing](#plumbing)
@@ -141,31 +141,40 @@ conflicts)
 
 `.gitignore` - add files or patterns to ignore, [examples](https://github.com/github/gitignore);
 it is possible to have multiple gitignores in subdirectories, which will only
-apply to files inside that directory
+apply to files inside that directory. `.git/info/exclude` file can be used to
+specify which files to ignore in current repository, without sharing it with
+remote.
 + start pattern with slash (/) to avoid recursivity
 	+ `/TODO` - only ignore TODO file in the current directory, not subdir/TODO
 + end pattern with slash (/) to specify a directory
 	+ `build/` - ignore all files in any directory named build
 + negate pattern by starting it with an exclamation point (!)
-	+ `*.a`
+	+ `*.a` - all files in a repository, including in nested directories
 	+ `!lib.a` - do track lib.a, even though you ignore \*.a files
 + use 2 asterisks (\*\*) to match nested directories
 	+ `doc/**/*.pdf` - ignore all pdf files in the doc/ directory and all its
 	subdirectories
++ `*` matches anything, `?` matches any single character (both match all except
+  `/`), `[]` are used to specify ranges (`[a-z]`)
 
 __git diff__
 
 Shows changes that were introduced between two references; without arguments
-shows uncommitted changes.
+shows uncommitted (unstaged) changes. Use `git diff HEAD` to show both
+unstaged and staged changes.
 
 ```shell
 $ git diff <ref1>..<ref2>
 $ git diff HEAD~2..HEAD
+# Changes in main since feature was created from it
+$ git diff feature..main
+# Changes in current working directory
 $ git diff
 ```
 
 + `--staged` or `--cached` - shows changes in staging area (difference between
   last commit and staged changes)
++ `-w` - ignore white-space changes
 
 __git difftool__ - allows for graphical view in configured editor, run __git
 difftool --tool-help__ to get more details
@@ -467,6 +476,8 @@ __git branch__
 + `-D <branch>` - force deleting
 + `-r` - list remote branches (always specified in the
   `<remote-name>/<branch-name>` form, not to be confused with local branches)
++ `-m <current_name> <new_name` - rename branch; skip first argument to rename
+  current branch
 
 `--merged` and `--no-merged` are relative to current branch if no argument is
 passed
@@ -776,7 +787,7 @@ __git filter-branch__ -  rewrite large portions of history, though python script
 	+ `--all` - run in all branches
 	+ `--subdirectory-filter <directory> HEAD` - makes the specified directory
 	  a root directory for every commit; git also automatically removes all
-	  commits that did not affect the subdirecoty [NEEDS_CHECK]
+	  commits that did not affect the subdirectory [NEEDS_CHECK]
 	+ `--commit-filter` - change the email in all commits, example below
 	  (changes hashes of all commits, not just where the change applied)
 		```shell
@@ -791,9 +802,20 @@ __git filter-branch__ -  rewrite large portions of history, though python script
 				fi' HEAD
 		```
 
+### Cherry-pick
+
+Commonly used to apply a bug fix for multiple versions/revisions or to capture
+some commits from inactive branch. Creates a copy of a referenced commit and
+applies it to head.
+
+```shell
+$ git checkout <reference> # where to apply the commit
+$ git cherry-pick <commit_hash>
+```
+
 ----------
 
-## Reset Demystified
+## Reset demystified
 
 3 trees (workspaces) that git system manages and manipulates:
 
