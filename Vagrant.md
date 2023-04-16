@@ -7,6 +7,7 @@
 + [Multibox](#multibox)
 + [Packaging](#packaging)
 + [CLI](#cli)
++ [References](#references)
 
 # General
 
@@ -167,3 +168,7 @@ are saved to disk and VM is ready to start from the same state.
 $ vagrant suspend
 $ vagrant resume
 ```
+
+# References
+
++ [Vagrant manager for Mac](https://www.vagrantmanager.com/)
