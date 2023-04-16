@@ -104,6 +104,7 @@ Sample image for testing `gcr.io/google-samples/hello-app:1.0`.
 
 + [Networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
 + [Kubernetes networking model](https://sookocheff.com/post/kubernetes/understanding-kubernetes-networking-model/)
++ [Components version skew](https://kubernetes.io/releases/version-skew-policy/)
 
 Cluster Add-on Pods provide special services in the cluster, e.g. DNS, Ingress
 (HTTP load balancer), dashboard. Popular option for logging - Fluentd, metrics -
@@ -196,7 +197,7 @@ can use any other that is CRI (Container Runtime Interface) compliant:
   `crictl` for managing containers
     ```shell
     # View running containers on a node
-    $ sudo crictl --runtime-endpoint unix://run/continerd/containerd.sock ps
+    $ sudo crictl --runtime-endpoint unix:///run/containerd/containerd.sock ps
     ```
 + [CRI-O](https://cri-o.io/)
 + [frakti](https://github.com/kubernetes/frakti#frakti)
@@ -785,7 +786,7 @@ lives, which can hold one or more containers. If there are several containers
 in a Pod, they share all resources like networking (unique IP is assigned to a
 Pod), access to storage and namespace (Linux). Containers in a Pod start in
 parallel (no way to determine which container becomes available first, but
-_InitContainers_ can set the start up order). Loopback interface, writing to
+_InitContainers_ are set to run sequentially). Loopback interface, writing to
 files in a common filesystem or inter-process communication (IPC) can be used
 by containers within a Pod for communication.
 
@@ -987,7 +988,7 @@ more again).
 
 ### Limits
 
-`limits` set the maximum amount of a resource that a container can consume.
+`limits` set the maximum amount of a resources that a container can consume.
 While CPU is compressible resource, meaning amount used by container can be
 throttled, memory is incompressible - once a chunk is given, it can only be
 released by the container itself. Thus, always set limit for memory.
@@ -1207,7 +1208,7 @@ Settings:
 |:-----:|:---------:|---------------|
 | `initialDelaySeconds`	| 0s	| number of seconds after a container has started before running probes	|
 | `probeInterval`		| 10s	| how frequently to run probes	|
-| `timteoutSeconds`		| 1s	| execution time for a probe before declaring a failure, probe would return `Unknown` status	|
+| `timeteoutSeconds`	| 1s	| execution time for a probe before declaring a failure, probe would return `Unknown` status	|
 | `failureThreshold`	| 3		| number of missed checks to declare a failure	|
 | `successThreshold`	| 1		| number of successful probes after a failure to consider a container as healthy	|
 
@@ -1237,9 +1238,9 @@ Shutdown process:
 1. Deleting Pod's object via `apiserver`. `apiserver` sets _deletionTimestamp_
    field, which also makes Pod to go to terminating state
 2. `kubelet` stops each container in a Pod with a grace period, which is
-   configurable per Pod.
+   configurable per Pod
     1. Pre-stop hook (if configured) and wait for it to finish
-    2. Send SIGTERM to the main process.
+    2. Send SIGTERM to the main process
     3. Wait for clean shutdown or grace period (grace period countdown starts
        from pre-hook)
     4. Send SIGKILL
@@ -1283,7 +1284,7 @@ spec:
 ```
 
 Pre-stop hook executes immediately before container is terminated - first
-configured hook is run, then SIGTERM is sent, and lastly SIGKILL is process, if
+configured hook is run, then SIGTERM is sent, and lastly SIGKILL is sent, if
 unresponsive. Regardless of the status of pre-stop hook container will be
 terminated; on failure _FailedPreStartHook_ warning is written to Pod's events
 (might happen unnoticed, since Pod is deleted shortly after).
@@ -1325,7 +1326,7 @@ Some options are:
 + `capabilities` - specify individual kernel _capability_ to add or drop for a
   container (Linux kernel capabilities are usually prefixed with `CAP_`; when
   specifying in Pod spec, leave out the prefix)
-+ `readOnlyRootFilesystem` - allow processes to only write to mounted volumes
++ `readOnlyRootFilesystem` - allow processes to only read from mounted volumes
 + `fsGroup` - special supplemental group, applies to all volumes attached to
   Pod (if volume plugin allows that); can be used to share volumes between
   containers that run as different users
@@ -1399,7 +1400,7 @@ request data of other containers in the Pod.
               - path: "podName"
                 fieldRef:
                   fieldPath: metadata.name
-              - path: "labels:
+              - path: "labels"
                 fieldRef:
                   fieldPath: metadata.labels
               - path: "cpuRequestMilliCores"
@@ -1463,11 +1464,9 @@ $ kubectl rollout history deployment <name> --revision=<number>
 $ kubectl rollout undo deployment <name>
 # Roll back to a specific version
 $ kubectl rollout undo deployment <name> --to-revision=<number>
-```
 
-Restart all Pods. New ReplicaSet is created with the same Pod spec.
-Specified update strategy is applied.
-```shell
+# Restart all Pods. New ReplicaSet is created with the same Pod spec.
+# Specified update strategy is applied.
 $ kubectl rollout restart deployment <name>
 ```
 
@@ -1481,7 +1480,7 @@ Create Deployment:
 	```shell
 	$ kubectl apply -f <deployment_file>
 	```
-+ imperatively using `kubectl run` command:
++ imperatively using `kubectl create` command:
 	```shell
 	$ kubectl create deployment <name> \
 				--image <image>:<tag> \
@@ -1709,13 +1708,13 @@ predicates:
     order: 1
 priorities:
   - name: LeastRequestedPriority
-    weight : 1
+    weight: 1
   - name: BalancedResourceAllocation
-    weight : 1
+    weight: 1
   - name: ServiceSpreadingPriority
-    weight : 2
+    weight: 2
   - name: EqualPriority
-    weight : 1
+    weight: 1
 hardPodAffinitySymmetricWeight: 10
 ```
 
@@ -1901,7 +1900,7 @@ needs to be present on the Pod. Usage percentage can be over 100%, because Pod
 can use more than requested amount of CPU.
 
 Memory usually isn't a good metric, because application has to control memory
-consumption. If even new Pods (after killing old ones) don't use less memory,
+consumption. Even if new Pods (after killing old ones) don't use less memory,
 Kubernetes will continue endlessly adding new Pod until the limit.
 
 ---
@@ -1955,6 +1954,8 @@ utilized nodes. Contacts cloud provider API to add a new node. _Best_ node is
 determined based on available or already deployed node groups. Refer to
 [project page](https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler)
 for deployment options for particular cloud.
+
+[Karpenter](https://karpenter.sh/), currently supports AWS only.
 
 # Resource management
 
@@ -2011,7 +2012,7 @@ $ kubectl api-resources --namespaced=false
 
 Namespace can be specified in command line or manifest file. Deleting a
 Namespace deletes all resources inside of it as well. Namespace is defined
-in metadata section on an object.
+in metadata section of an object.
 ```yaml
 apiVersion:
 kind:
@@ -2130,7 +2131,7 @@ kind: Pod
 ...
 metadata:
   annotation:
-	owner: Max
+    owner: Max
 ```
 
 ```shell
@@ -2164,7 +2165,7 @@ Install Kubernetes dashboard (runs Pods in `kubernetes-dashboard` namespace):
 	$ kubectl -n kube-system describe secret $(kubectl -n kube-system get secret | awk '/^deployment-controller-token-/{print $1}') | awk '$1=="token:"{print $2}'
 	```
 
-+ [Comparing monitoring options](http://rancher.com/comparing-monitoring-options-for-docker-deployments/)
++ [Comparing monitoring options](https://www.suse.com/c/rancher_blog/comparing-10-docker-container-monitoring-solutions-for-rancher/)
 
 ## Events
 
@@ -2227,7 +2228,7 @@ Once container is removed, so is its logs. Use aggregation tools, such as
 analysis. [ELK](https://www.elastic.co/videos/introduction-to-the-elk-stack)
 is a common stack for aggregation, search and visualization of logging data.
 
-Aggregations tools treat each lines as an entry, which makes multi-line logs
+Aggregations tools treat each line as an entry, which makes multi-line logs
 appear as separate entries. Either configure outputting logs in JSON format or
 keep human-readable logs in stdout, while writing JSON to a specific location.
 Aggregation tool will need additional node-level configuration or be deployed
@@ -2235,7 +2236,7 @@ as sidecar.
 
 Nodes run `kubelet` and `kube-proxy`. On systemd systems `kubelet` runs as a
 systemd service, which means its logs are stored in journald. `kube-proxy` runs
-as a Pod in general (same logs access methods apply). If it doesn't run inside
+as a Pod in general (same log access methods apply). If it doesn't run inside
 a Pod, logs are stored in `/var/log/kube-proxy`.
 ```shell
 # -u <service_name>
@@ -2253,7 +2254,7 @@ $ tail /var/log/kubelet.log
 $ kubectl find / -name "*apiserver*log"
 ```
 
-+ [why logging](https://theagileadmin.com/2010/08/20/logging-for-success/)
++ [Why logging](https://theagileadmin.com/2010/08/20/logging-for-success/)
 + [Logging with kibana and elasticsearch](https://kubernetes.io/docs/tasks/debug-application-cluster/logging-elasticsearch-kibana/)
 + [Logging with fluentd, kibana and elasticsearch](https://logz.io/blog/kubernetes-log-analysis/)
 + [Fluentd architecture](https://www.fluentd.org/architecture)
@@ -2286,7 +2287,7 @@ Network types:
 
 Pod-to-Pod communication on the same node goes through bridge interface. On
 different nodes could use Layer 2/Layer 3/overlay options. Services are
-implemented by `kube-proxy` and can to expose Pods both internally and
+implemented by `kube-proxy` and can expose Pods both internally and
 externally.
 
 Pause/Infrastructure container starts first and sets up the namespace and
@@ -2358,7 +2359,7 @@ $ curl <service_name>.<namespace>
 
 ### Network Policy
 
-Can be used to managing Pod networking (communication between Pods). Depends
+Can be used for managing Pod networking (communication between Pods). Depends
 whether networking plugin supports it. Applies to Pods that match its label
 selector, all Pods in a namespace that match namespace selector, or matching
 CIDR block.
@@ -2412,12 +2413,13 @@ $ kubectl expose deployment <name> \
 `service/kubernetes` is an API server service.
 
 Each Service gets a DNS A/AAAA record in cluster DNS in the form
-`<svc_name>.<namespace>.svc.<cluster_domain>`. If Pods and Service at in the
+`<svc_name>.<namespace>.svc.<cluster_domain>`. If Pods and Service are in the
 same namespace, the latter can be references simply by the name. Pods that are
 created after the Service also get environment variables set with the
 information about Services available at that time.
 
-`kubectl proxy` command creates a local proxy allowing requests to Kubernetes API:
+`kubectl proxy` command creates a local proxy allowing sending requests to
+Kubernetes API:
 ```shell
 $ kubectl proxy &
 # Access foo service
@@ -2431,28 +2433,28 @@ the same Pod. Cookie based affinity isn't possible since Services operate at
 TCP/UDP level.
 
 `targetPort` setting can also refer to port names specified in Pod spec,
-instead of numbers. Thus, Pods port number can change and no change is required
-on Service side.
+instead of numbers. Thus, Pods port number can change without requiring similar
+change on Service side.
 ```yaml
 kind: Pod
 spec:
   containers:
     - name: foo
-	  ports:
-	    - name: http
-		  containerPort: 8080
-		- name: https
-		  containerPort: 8443
+      ports:
+        - name: http
+          containerPort: 8080
+        - name: https
+          containerPort: 8443
 ---
 kind: Service
 spec:
   ports:
     - name: http
-	  port: 80
-	  targetPort: http
+      port: 80
+      targetPort: http
     - name: https
-	  port: 443
-	  targetPort: https
+      port: 443
+      targetPort: https
 ```
 
 To manually remove a Pod from Service, add `enabled=true` as a label, and
@@ -2595,8 +2597,8 @@ spec:
 
 Kubernetes provides storage abstraction as volumes and persistent volumes.
 Volumes share lifecycle of the Pod. That means volume persists between
-container restarts. PersistentVolume stays intact even after Pod is deleted
-though, and can be reused again. Volumes are attached to Pods, not containers.
+container restarts. PersistentVolume stays intact even after Pod is deleted and
+can be reused again. Volumes are attached to Pods, not containers.
 _volumeMount_ is used to attach volume defined in a Pod to a container.
 
 Access modes:
@@ -2755,18 +2757,18 @@ variable names).
 ```yaml
 spec:
   containers:
-	- name: app1
-	  # Pass individual value from ConfigMap
-	  env:
-		- name: username
-		  valueFrom:
-			configMapKeyRef:
-			  name: app1config
-			  key: username
-	  # Create environment variable for each entry in ConfigMap
-	  envFrom:
-		- configMapRef:
-			name: app1env
+    - name: app1
+      # Pass individual value from ConfigMap
+      env:
+       - name: username
+         valueFrom:
+           configMapKeyRef:
+             name: app1config
+             key: username
+      # Create environment variable for each entry in ConfigMap
+      envFrom:
+        - configMapRef:
+            name: app1env
 ```
 
 _Container command setting_ - expose as environment variable first, then refer
@@ -2774,14 +2776,14 @@ to it in `command` setting:
 ```yaml
 spec:
   containers:
-	- name: app1
-	  env:
-		- name: username
-		  valueFrom:
-			configMapKeyRef:
-			  name: app1config
-			  key: username
-	  args: ["(USERNAME)"]
+    - name: app1
+      env:
+        - name: username
+          valueFrom:
+            configMapKeyRef:
+              name: app1config
+              key: username
+      args: ["(USERNAME)"]
 ```
 
 _Volume_ - depending on how ConfigMap is created could result in one file with
@@ -2789,14 +2791,14 @@ many values or many files with value in each one. Default permissions are 644.
 ```yaml
 spec:
   containers:
-	- name; app1
-	  volumeMounts:
-		- name: app1config
-		  mountPath: /etc/config
+    - name; app1
+      volumeMounts:
+        - name: app1config
+          mountPath: /etc/config
   volumes:
-	- name: app1config
-	  configMap:
-		name: app1config
+    - name: app1config
+      configMap:
+        name: app1config
 ```
 
 Volume type ConfigMap can also expose individual entries via `items` attribute;
@@ -2805,10 +2807,10 @@ need to specify a file name for each entry:
 volumes:
   - name: config
     configMap:
-	  name: foo
-	  items:
-	    - key: bar
-		  name: custom
+      name: foo
+      items:
+        - key: bar
+          name: custom
 ```
 
 If ConfigMap is mounted over non-empty directory, all items stored in that
@@ -2910,7 +2912,7 @@ spec:
 ### Image pull secret
 
 Image pull secret is used to pull images from private registries. First, create
-a docker-registry secret A single entry `.dockercfg` is created in the Secret,
+a docker-registry secret. A single entry `.dockercfg` is created in the Secret,
 just like Docker creates a file in user's home directory for `docker login`.
 ```shell
 kubectl create secret docker-registry mydockerhubsecret \
@@ -2925,7 +2927,6 @@ spec:
   imagePullSecrets:
     - name: mydockerhubsecret
 ```
-
 
 # Security
 
@@ -3009,7 +3010,7 @@ be applied on a cluster or namespace level.
 
 Roles are _what_ can be done to resources. A Role includes one or many rules
 that specify allowed _verbs_ on resources. Rules are permissive; default action
-is deny (there is no deny permission). Subjects are users, groups or Service
+is deny (there is no deny rule). Subjects are users, groups or Service
 Accounts.
 
 `get`, `list` and `watch` are often used together to provide read-only access.
@@ -3029,7 +3030,7 @@ version brings updates.
 |-----------------------|-------|
 | Role + RoleBinding	| namespaced resources in a specific namespace	|
 | ClusterRole + RoleBinding	| namespaced resources in a specific namespace (reusing same ClusterRole in multiple namespaces) |
-| ClusterRole + ClusterRoleBinding	| namespaced resources in any or all namespaced, cluster level resources non-resource URLs	|
+| ClusterRole + ClusterRoleBinding	| namespaced resources in any or all namespaces, cluster level resources, non-resource URLs	|
 
 ```shell
 # Role and RoleBinding
@@ -3050,14 +3051,15 @@ ClusterRole is defined at cluster level. Enables access to:
 + cluster scoped resources (Nodes, PersistentVolumes, etc)
 + resources in more than one or all namespaces (acts as a common role to be
   bound inside individual namespaces)
-+ and non-resource URL (`/healtz`, `/version`, etc); for non-resource URLs plan
-  HTTP verbs must be specified (_post_, _get_, etc, also need to be lowercase)
++ and non-resource URL (`/healtz`, `/version`, etc); for non-resource URLs
+  plain HTTP verbs must be specified (_post_, _get_, etc, also need to be
+  lowercase)
 
-+ Rule
-	+ apiGroups - empty string represents the Core API Group (Pods, etc)
-	+ resources - Pods, Services, etc (plural form must be used)
-	+ verbs - get, list, create, update, patch, watch, delete,
-	  deletecollection; `*` represents all verbs
+Rule anatomy:
++ apiGroups - empty string represents the Core API Group (Pods, etc)
++ resources - Pods, Services, etc (plural form must be used)
++ verbs - get, list, create, update, patch, watch, delete,
+  deletecollection; `*` represents all verbs
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -3234,6 +3236,7 @@ Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/)
 # kubectl
 
 + [cheatsheet](https://kubernetes.io/docs/reference/kubectl/cheatsheet/)
++ [kubectl docs](https://kubectl.docs.kubernetes.io/)
 + [auto-complete](https://kubernetes.io/docs/tasks/tools/install-kubectl/#enabling-shell-autocompletion)
 
 `kubectl [command] [type] [Name] [flag]`
@@ -3349,7 +3352,7 @@ $ kubectl get pod -o jsonpath='{ .items[*].metadata.name }' \
 
 `kubectl` interacts with `kube-apiserver` and uses configuration file,
 `home/.kube/config`, as a source of server information and authentication.
-_context_ is a combination of cluster and user credentials. can be passed as
+_context_ is a combination of cluster and user credentials. Can be passed as
 cli parameters, or switch the shell contexts:
 ```shell
 $ kubectl config use-context <context>
@@ -3477,3 +3480,4 @@ Ensure that __PATH__ includes plugins (`krew`'s home directory, most likely
 + [Kubernetes Fundamentals](https://www.cncf.io/certification/training/#fundamentals)
 + [Certified Kubernetes Administrator Pluralsight Path](https://app.pluralsight.com/paths/certificate/certified-kubernetes-administrator)
 + Kubernetes in Action (Marko Luksa)
++ [CKA lab practice](#https://github.com/stretchcloud/cka-lab-practice)
