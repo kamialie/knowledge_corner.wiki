@@ -48,7 +48,9 @@ provisioned (pay for chosen size).
 `Elastic Volume` allows changing volume type and size without detaching.
 
 Encrypted `EBS` volume implies encrypted data transfer between volume and
-instance.
+instance. If account has encryption set by default or if volume is created from
+an encrypted snapshot, new volume is also encrypted (can not create unencrypted
+volume).
 
 As of early 2020 `EBS` can be connected to up to 16 `EC2`s at the same time.
 Requires special kind of file system to handle concurrent write operations.
@@ -64,13 +66,18 @@ Only SSD options are available as root volumes.
 | Disk type	| Option	| Family	| Max IOPS/Volume	| Description	|
 |:---------:|:----------|:---------:|:-----------------:|---------------|
 | SSD		| general purpose	| gp	| 16,000	|  balances price and performance, 2 generation are available: `gp2` has linked IOPS and throughput, while `gp3` can scale each independently	|
-| SSD		| provisioned		| io	| 64,000	| highest performance, great for apps that need more than 16k IOPS, database workloads and critical business apps; supports `EBS` multi-attach; over 32k IOPS are available on `Nitro EC2`	|
+| SSD		| provisioned		| io	| 64,000	| highest performance, great for apps that need more than 16k IOPS, database workloads and critical business apps; supports `EBS` multi-attach; over 32k IOPS are available on `Nitro EC2`, `io2` is the latest generation, more durable and offers more IOPS per GB than `io1`	|
 | HDD		| throughput optimized	| st	| 500	| frequently accessed, throughput-intensive workloads, use cases are BigData, Data Warehousing, etc	|
 | HDD		| cold				| sc	| 250	| lowest cost, less frequently accessed data	|
 
 SSD is generally good for transactional workload involving frequent read/write
 operations. HDD is good for streaming workloads that require optimized
 throughput.
+
+io2 Block Express is a SAN (Storage Area Network) offering. Offers highest
+performance (up to 256,000 IOPS) and sub-millisecond latency.
+
+[EBS volume types summary doc](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ebs-volume-types.html).
 
 ---
 
