@@ -324,9 +324,10 @@ Stores and syncs data across mobile and web apps. Uses GraphQL.
 
 # CLI
 
-[docs](https://docs.aws.amazon.com/cli/index.html)
+[Home page](https://docs.aws.amazon.com/cli/index.html),
+[command reference](https://awscli.amazonaws.com/v2/documentation/api/latest/reference/index.html).
 
-configure credentials (will be then asked `Access Key ID` and
+Configure credentials (will be then asked `Access Key ID` and
 `Secret Acess Key`, which are obtained from `IAM->User->Create User` page and
 can be downloaded as csv); hard-coding way, not preferred (use roles instead).
 ```shell
@@ -376,6 +377,15 @@ can be accessed as this:
 $ curl 169.254.169.254/latest/meta-data/iam/security-credentials/
 $ curl 169.254.169.254/latest/meta-data/iam/security-credentials/{output from previous command}/
 ```
+
+### Pagination
+
+By default CLI uses a page size of 1,000. If a given command (API call)
+implies retrieving 2,500 items, default CLI behavior would be making 3 separate
+API calls; results, however, are merged together before being displayed.
+`--page-size <number>` parameter can be used to adjust this value. This could
+help eliminate _time out_ type of errors due to too many items to retrieve.
+`--max-items <number>` parameter limits number of items to be displayed.
 
 # Learning and certification
 
