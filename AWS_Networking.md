@@ -368,7 +368,8 @@ Types:
 
 Load balancers (any type) have a static host name (do not resolve underlying IP).
 LB 503 error indicates capacity issue or no registered targets. In connection
-error event check security groups.
+error event check security groups. 504 means that LB couldn't establish
+connection with the target and/or application is having issues.
 
 Integrates with `EC2`, `ECS` and `Lambda`.
 
