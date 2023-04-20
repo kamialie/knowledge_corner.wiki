@@ -29,8 +29,9 @@ Database overview:
 
 # Relational Database Service
 
-Supports MySQL, PostgreSQL, MariaDB, Oracle Database, Microsoft SQL Server, and
-`Aurora`.
+Generally used for OLAP (Online Transaction Processing) use cases: customer
+orders, bank transactions, booking systems, etc. Supports MySQL, PostgreSQL,
+MariaDB, Oracle Database, Microsoft SQL Server, and `Aurora`.
 
 Managed service features:
 + automated provisioning, OS patching
@@ -51,9 +52,13 @@ storage threshold must be set. Scaling is triggered when:
 
 `RDS` can have up to 5 read replicas in the same AZ, different AZ or different
 region. No network costs, if replica is within the same region. Replication is
-__ASYNC__ (eventual read consistency). Application must update connection
-string to leverage read replicas. Can be used for additional reporting or
-analytical application that makes just read requests.
+__ASYNC__ (eventual read consistency). Clients must update connection string to
+leverage read replicas (replicas and primary databases have different DNS
+endpoints). Can be used for additional reporting or analytical application that
+makes just read requests.
+
+Replica can also be promoted to be independent databases (breaks replication
+with original database).
 
 ---
 
@@ -74,12 +79,21 @@ then databases get in sync.
 
 Automatically enabled:
 + daily full backup (during maintenance window)
-+ transaction logs (every 5 minutes)
++ transaction logs (every 5 minutes) - allow point-in-time recovery, AWS
+  restores database from the most recent backup and applies transaction logs
+  from when backup was created up to specified time
 
 Retention is 7 days by default, but can be set up to 35 days.
 
-Backup can be triggered manually by user (database snapshot), where retention
-can be set to any value.
+Backup can be triggered manually by user (database or manual snapshot).
+Snapshots are retained even after database is deleted and provide only
+point-in-time snapshot (no transaction logs).
+
+Automated backup happens in user-defined backup window. Both automated and
+manual backups are stored in S3.
+
+Restored database both from automated or manual backup gets its own DNS
+endpoint.
 
 ---
 
@@ -92,8 +106,9 @@ SQL Server.
 
 Snapshot's encryption setting is the same as the database's. However,
 unencrypted snapshot can be copied over to encrypted snapshot. To encrypt a
-database, restore new database from the encrypted snapshot, migrate application
-to new instance and delete old one.
+database take its snapshot, created encrypted snapshot from it, restore new
+database from the encrypted snapshot, migrate application to new instance and
+delete old one.
 
 Encryption in transit is done via SSL. To enforce SSL:
 + PostgreSQL - set `rds.force_ssl` to 1 in `RDS` Console (parameter group)
@@ -355,6 +370,9 @@ ordering logic and use Redis's feature.
 `Auth` - enable password/token authentication.
 
 ## Memcached
+
+Great for basic object caching. Scales horizontally, but doesn't provide
+persistence, multi-AZ or failover.
 
 Features:
 + multi-node architecture with sharding of data
