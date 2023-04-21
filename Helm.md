@@ -375,16 +375,6 @@ Best practice is to declare a variable inside a `range` function:
 {{ range $currentHost := .Values.ingress.hosts }}
 ```
 
-# CLI
-
-Helm uses the same configurations as the `kubectl` command. To double-check
-current configuration run `kubectl config view`.
-
-```shell
-# Info on caching data location on client side
-$ helm env
-```
-
 # Deployment
 
 Deployment instance is called a _release_. Multiple releases of the same chart
@@ -465,6 +455,27 @@ $ curl --data-binary "@<chart>.tgz" http://<server>:<port>/api/charts
 $ helm package <path_to_chart_directory> \
 	--destination <path_to_directory_to_place_tarball>
 ```
+
+# CLI
+
+Helm uses the same configurations as the `kubectl` command. To double-check
+current configuration run `kubectl config view`.
+
+```shell
+# Info on caching data location on client side
+$ helm env
+```
+
+[helm diff plugin](https://github.com/databus23/helm-diff) shows the preview of
+what changes would apply with `helm upgrade`.
+```shell
+# Show difference between existing release and local chart
+$ helm diff upgrade <release_name> <path_to_chart>
+
+# Show difference between existing releases
+$ helm diff release <release_name_a> <release_name_b>
+```
+
 
 # References
 
