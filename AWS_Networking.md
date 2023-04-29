@@ -624,6 +624,13 @@ customer facing bucket deploy `CloudFront` that will get requested objects (no
 associated costs for requests between `CloudFront` and `S3`) and cache them for
 future requests.
 
+Objects are cached for the duration of TTL setting, and are automatically
+cleared upon expiration. Manual clearing (invalidation) is possible for
+additional charge.
+
+_Allowed methods_ is a list of HTTP methods that a client can request from
+CloudFront.
+
 ### Origins
 
 + `S3` bucket - `CloudFront` distributes and cache files; can also be used as
