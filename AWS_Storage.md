@@ -175,7 +175,8 @@ group file sharing and home directories.
 
 # Simple Storage Service
 
-General purpose object storage.
+General purpose object storage. Provides 99.95% - 99.99% availability, and 11
+9's durability.
 
 Use cases:
 + infrastructure hosting video, photo, music
@@ -248,8 +249,10 @@ Modes:
 | Standard (default)	| frequently accessed data	| >=3	| -	| -	|
 | Standard-IA	| long-lived, infrequently accessed data - disaster recovery data, backups	| >=3	| 30 | 128KB	|
 | One Zone-IA	| long-lived, infrequently accessed, non-critical  data	| 1	| 30 | 128KB	|
-| Glacier	|  archive data, long-term backup	| >=3	| 90 | 40KB	|
-| Glacier Deep Archive	|  the least expensive option, even longer retrieval time than __Glacier__	| >=3	| 180	| 40KB	|
+| Glacier Instant Retrieval	| rarely accessed data (once per quarter) that
+still needs immediate access	| >=3	| 90 | 40KB	|
+| Glacier       |  archive data, long-term backup	| >=3	| 90 | 40KB	|
+| Glacier Deep Archive	| the least expensive option, even longer retrieval time than __Glacier__	| >=3	| 180	| 40KB	|
 | Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can also move to archive and deep archive tiers	| >=3	| 30 | -	|
 
 Objects must be stored in _Standard_ or _Standard-IA_ for a minimum 30 days
@@ -272,7 +275,8 @@ SDK...) or by life-cycle rules. To upload data, first, archive is created in a
 vault, then data is uploaded to this archive (last step is to complete the
 upload). One `Glacier` bucket can have multiple vaults, each vault can have
 multiple archives. Archive gets an auto-generated ID and can also get optional
-description at the upload time. Retrieval is done through request.
+description at the upload time. Retrieval is done through request. Client pays
+each time data is accessed.
 
 `Glacier` data retrieval has 3 options, which differ in retrieval speeds (make a
 request, wait for completion notification, download data):
@@ -334,25 +338,39 @@ API.
 
 ### Encryption
 
-`S3` exposes HTTP and HTTPS endpoints for uploading files.
-
-AWS encryption can be set on a particular object or whole bucket (as default
-option). Objects that existed before bucket encryption was enabled will not be
-encrypted, because AWS encrypts data before sending it to `S3` - pre-existing
-objects would need to be encrypted individually.
+`S3` exposes HTTP and HTTPS endpoints for uploading files. Encryption in
+transit uses HTTPS endpoint that includes SSL/TLS.
 
 Encryption at rest options (__SSE__ - Server Side Encryption):
 | Name	| Encryption Key	| Description	|
 |:-----:|-------|---------------|
 | __SSE-S3__	| `S3` managed	| AWS managed	|
 | __SSE-KMS__	| `KMS` managed	| provides fine-grained access to the key and audit trail	|
-| __SSE-C__	| Customer managed	| key is created and managed by customer outside of AWS and must be provided in every request header - save or download; not available in AWS Console	|
+| __SSE-C__	| Customer managed	| key is created and managed by customer outside of AWS and must be provided in every request header - save or download; not available in AWS Console, must use HTTPS endpoint	|
 | Client side	| Customer manager	| objects are encrypted by client before being sent to `S3`	|
 
+AWS encryption can be set on a particular object or whole bucket (as default
+option). Objects that existed before bucket encryption was enabled will not be
+encrypted, because AWS encrypts data before sending it to `S3` - pre-existing
+objects would need to be encrypted individually.
+
 `x-amz-server-side-encryption` header is used to specify encryption type and
-key for HTTP requests. HTTPS is required for __SSE-C__ option.
+key for HTTP requests - either `AES256` (S3 managed key) or `aws:kms` values
+are accepted.
 
 __CMK__ - Customer Master Key.
+
+Bucket encryption can be enforced by bucket setting, and a bucket policy. The
+latter does it by denying any PUT requests that do not include
+`x-amz-server-side-encryption` header. Condition below can be used to enforce
+using HTTPS endpoint:
+```json
+"Condition" : {
+  "Bool": {
+    "aws:SecureTransport": "false"
+  }
+}
+```
 
 ---
 
@@ -420,8 +438,10 @@ public access disable `Block Public Access` settings and add a bucket policy
 with `GetObject` permission to all principals.
 
 If a client does a cross-origin request on `S3` bucket, CORS headers need to be
-enabled. Specific or all origins (`*`) can be allowed. Example below (insert
-Origin URL without slash at the end):
+enabled. Specific or all origins (`*`) can be allowed. Insert the following
+CORS policy in the configuration of the bucket that contains requested
+resource, allow other buckets or clients to access this bucket via CORS request
+(specify Origin URL without slash at the end):
 ```json
 [
     {
