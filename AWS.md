@@ -305,10 +305,31 @@ Enables orchestration of workflows. Supports serverless architecture. Charges
 occur on state transition and services leveraged. Workflow is defined using
 Amazon States Language.
 
-Mainly used to orchestrate `Lambda` functions, but can also be used with `EC2`,
-`ECS`, on-prem servers, `API Gateway`.
+In general `Step Functions` help to visualize serverless application(s),
+automate and track triggers for each each step. Usually output of one step is
+an input of the next, all state changes and actions are logged. Mainly used to
+orchestrate `Lambda` functions, but can also be used with `EC2`, `ECS`, on-prem
+servers, `API Gateway`.
 
-Flow is represented as a JSON _state machine_.
+Flow is represented as a JSON _state machine_. _Task_ is a single step or unit
+of work within _state machine_.
+
+### Workflows
+
+`Step functions` provide different types of workflows that apply to different
+types of tasks that need to be automated/orchestrated.
+
+_Standard_ workflow fits well for long-running, durable workflows that could
+run up to a year. Full execution history is available up to 90 days after
+execution. By default tasks are not executed more than once, unless retry is
+explicitly stated. Works for non-idempotent actions.
+
+_Express_ workflow is designed for short-lived (up to 5 mins), high volume and
+event-driven types of workflows. Tasks are assumed to potentially run more than
+once or concurrently, therefore, works well for idempotent actions. Synchronous
+and asynchronous types are available - first option starts the workflow, waits
+completion and returns the result, while the latter, starts the workflow and
+doesn't return anything, results can be later found in logs.
 
 ## Simple Workflow Service
 
