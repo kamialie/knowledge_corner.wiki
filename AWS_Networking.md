@@ -738,21 +738,25 @@ Overall similar to `CloudFront`, thus, uses cases are:
 
 # API Gateway
 
-Fully managed API management service.
+Fully managed API management service - publish, maintain, monitor, and secure.
 
 Provides monitoring and metrics on API calls. Works with both `VPC` and
-on-premise applications.
+on-premise applications, and supports RESTful and Websocket APIs.
 
 Key features:
 + WebSocket protocol support
 + API versioning
-+ multiple environment management
-+ authentication and authorization.
-+ `Swagger` and Open API for import and export
-+ request and response validation
-+ API response caching
++ Multiple environment management
++ Authentication and authorization.
++ OpenAPI (formerly `Swagger`) for import and export via definitions file
++ Request and response validation
++ API response caching - default TTL is 300 seconds.
 + API keys
-+ request throttling
++ Request throttling - default is 10,000 requests per second per region, and
+  5,000 concurrent requests across all APIs per region. Both limits can be
+  requested to be increased, hitting the limit results in 429 HTTP error
+  message.
++ Logging through CloudWatch
 
 Integrations:
 + `Lambda`
@@ -778,6 +782,10 @@ _Private_ type is only accessible from VPC via interface VPC endpoint (ENI).
 + WebSocket
 + REST API
 + REST API private
+
+To support applications using legacy SOAP (Simple Object Access Protocol,
+returns objects in XML format ) protocol, either configure as a SOAP web
+service pass through or transform XML response to JSON.
 
 ---
 
