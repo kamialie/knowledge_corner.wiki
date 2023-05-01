@@ -342,7 +342,7 @@ Supports `EC2` and `Farget` deployment options.
 # Lambda
 
 Serverless event-driven compute service. Runs virtual functions on demand.
-Pricing is based on # of requests and compute time.
+Pricing is based on # of requests, compute time and memory amount used.
 
 Use cases:
 + backend processing
@@ -366,9 +366,11 @@ Handler - `<filename_without extention>.<function_name>`
 
 By default, executes in AWS owned `VPC`, which grants it access to public
 internet, and, therefore, all public endpoints and services of AWS. Optionally
-enable `VPC` access, if it needs to interact with private resources. This also
-makes the function a subject to routing rules. Internet access can be
-configured by routing outbound traffic to `NATGW`.
+enable `VPC` access, if Lambda needs to interact with private resources -
+subnet ID and security group ID are needed (ENI is set up in private `VPC` to
+enable connection to resources within this `VPC`). This also makes the function
+a subject to routing rules. Internet access can be configured by routing
+outbound traffic to `NATGW`.
 
 ### Limits
 
@@ -381,7 +383,26 @@ configured by routing outbound traffic to `NATGW`.
 | Deployment file size	| 50MB	| compressed .zip	|
 | Concurrent executions	| 1000	| can be increased	|
 
-Code + dependencies (uncompressed) - max 250MB
+Code + dependencies (uncompressed) - max 250MB.
+
+There is also a concurrent execution limit across all functions in a region,
+which acts as a safety feature. Default is 1,000 per region; if exceeded
+`TooManyRequestsException` error is shown with status code 429. Can be
+increased through request to AWS support. _Reserved concurrency_ guarantees
+that a set number of executions is always available, but also acts as a limit.
+
+---
+
+### Versions
+
+`$LATEST` marks the latest code uploaded to Lambda. _Aliases_ can be used to
+reference different _versions_ of code, e.g. development/prod environments.
+First, a new _version_ has to be published (AWS also exposes it via unique ARN,
+which include version number at the end). Then an _alias_ can be created, which
+point to specific version. AWS also creates another ARN for _alias_.
+
+_Weighted alias_ defined percentage-wise how much traffic will be served
+between specified versions to be able to test changes without full roll out.
 
 ---
 
