@@ -181,30 +181,85 @@ Exposes _tables_ to client. Maximum item size - 400KB.
 
 Supported types:
 + scalar - string, number, binary, boolean, null
-+ document - list, map
++ document - list, map; also JSON, HTML, XML
 + set - string set, number set, binary set
 
 Supported features:
-+ transactions
++ transactions - ACID (Atomic, Consistent, Isolated, Durable) transactions
 + global tables
 + encryption
 + evolving schema
 + integrations with `Lambda`
 
 TTL feature automatically deletes items after an expiration timestamp, which is
-set as one of the attributes.
+set as one of the attributes. First, item is marked for deletion upon expiry,
+then it is deleted within next 48 hours. Expiration is expressed in epoch time
+format.
 
 Transaction feature allows updating 2 tables or none as part of a single write.
+
+Data is highly resilient - always stored across 3 geographically distinct data
+center. Offers _eventually consistent reads_ (default) and _strongly consistent
+reads_ consistency models: first guarantees consistency across all copies to be
+reached within 1 second (best for performance), second reflects all successful
+reads (best for consistency).
+
+User access can be restricted up to specific items within a table via IAM
+policy conditions.
+```json
+{
+    ...
+    "Condition": {
+        "ForAllValues:StringEquals": {
+            "dynamodb:LeadingKeys": [ # if partition key matches user's id
+                "${www.mygame.com:user_id}"
+            ]
+            "dynamodb:Attributes": [ # condition applies to following attributes
+                "UserId",
+                "GameTitle",
+                "Score"
+            ]
+        }
+    }
+}
+```
 
 ### Keys and indexes
 
 Each table has a _primary key_, which is chosen at creation time. It can be
-made of _partition key_ and optionally _sort key_. _Partition key_ is used to
+made of _partition key_ and optionally _sort key_ (if _partition key_ is not
+always unique, e.g. user id in forum). _Partition key_ is used to
 store data on different nodes, which affects performance. The goal is to choose
 an attribute that would evenly distribute data across nodes.
 
-Secondary indexes allow to perform queries on attributes that are not part of
-_primary key_. Global Secondary Indexes (GSI), Local Secondary Indexes (LSI).
+Secondary indexes allow to perform fast queries on attributes that are not part
+of _primary key_.
++ Local Secondary Indexes (LSI) - must be specified at creation time (can not
+  be added, removed or modified later), contains same _partition key_ as
+  original table, but allows to specify different _sort key_, which results in
+  a different view on the data.
++ Global Secondary Indexes (GSI) - completely different _partition_ and/or
+  _sort_ keys that can be added at any time
+
+---
+
+### Query/scan
+
+Query finds items based on _primary key_ and distinct value. Optional _sort
+key_ can be used to refine query results, e.g. timestamp attribute could be
+used to select items for specific time period. `ProjectionExpression` parameter
+can be used to return only desired attributes instead of all by default.
+Results are always sorted by the _sort key_ in ascending order (can be reverted
+by setting `ScanIndexForward` parameter to `false`).
+
+Scan examines every item in the table and returns all attributes by default
+(can by changed with `ProjectionExpression` parameter). Filters allow narrowing
+the output result. By default scan operation runs sequentially, but could also
+be configured to run in parallel, which could affect other applications that
+run other operations at the same time. Isolating scan operation to specific
+tables could improve performance, but in general avoid using scans.
+
+Smaller page size can reduce the impact of query or scan operation.
 
 ---
 
@@ -212,13 +267,12 @@ _primary key_. Global Secondary Indexes (GSI), Local Secondary Indexes (LSI).
 
 Ordered list of item-level modifications (create/update/delete). Records can be
 sent or read by `Kinesis Data Streams`, `Lambda` or `KCL` apps. Maximum
-retention is 24 hours.
+retention is 24 hours. Exposed via dedicated endpoint.
 
 Use cases:
-+ react to changes
++ audit and archive transactions (`ElasticSearch`, derivative tables)
++ react to changes, trigger events
 + analytics
-+ insert into derivative tables
-+ insert into `ElasticSearch`
 + implement cross-region replication
 
 ---
@@ -238,18 +292,24 @@ __WRITE__ in any region.
 2 capacity modes provide different management and pricing strategies.
 
 _Provisioned_ (default) option allows clients to purchase read and write
-capacity beforehand.  If application uses all available stock, AWS throttles
+capacity beforehand. If application uses all available stock, AWS throttles
 further requests, until more capacity is purchased. __Reserved capacity__ is
 available as 1 or 3 year term commitment. Auto-scaling can be added to scale
 based on percentage of provisioned capacity.
-+ write capacity unit (WCU) - 1KB per second
-+ read capacity unit (RCU) - 4KB strongly consistent read per second; amount
-  to purchase depends on desired level of consistency (from less to more):
-  eventual, strong, transactional
++ write capacity unit (WCU) - 1 x 1KB per second
++ read capacity unit (RCU) - 1 x 4KB strongly consistent read per second or 2 x
+  4KB of eventually consistent read (default); amount to purchase depends on
+  desired level of consistency (from less to more): eventual, strong,
+  transactional
 + provisioned (default) - specify number of writes/reads beforehand
 
+`ProvisionedThroughputExceededException` appears when request rate is higher
+than provisioned read/write capacity. AWS SDK automatically retries requests
+until they are successful.
+
 _On-demand_ option automatically scales based on workload. Charges for data
-reads and writes at the end of a month.
+reads and writes at the end of a month. Good choice for unknown, new workloads,
+unpredictable applications and spiky/short-lived peaks.
 
 Global secondary indexes need their own capacity units. Global tables also need
 additional capacity units.
@@ -260,13 +320,16 @@ Storage is charged at a GB per month basis.
 
 ### DynamoDB Accelerator
 
-In-memory cache for `DynamoDB`. Doesn't require application logic changes
-(compatible with existing `DynamoDB` APIs). TTL is 5 minutes by default.
-Generally used as individual object or query and scan cache.
+Fully managed, clustered in-memory cache for `DynamoDB`, also known as DAX.
+Doesn't require application logic changes (compatible with existing `DynamoDB`
+APIs). TTL is 5 minutes by default. Performs eventually consistent read on
+cache miss, therefore, not suitable for applications that require strong
+consistency; also not suitable for write-intensive applications. Generally
+used as individual object or query and scan cache.
 
 # Redshift
 
-Data warehousing service (based on PostreSQL). OLAP (Online Analytical
+Data warehousing service (based on PostgreSQL). OLAP (Online Analytical
 processing) system.
 
 Can be used for data analytics (historical analysis as opposed to operational
