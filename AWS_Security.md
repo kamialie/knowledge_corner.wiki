@@ -171,6 +171,11 @@ CMK (Customer Master Key) types:
 When snapshot of any service is copied across region, new key (in the
 destination region) is specified to be used for encrypting snapshot.
 
+In envelop encryption CMK is used for generating/encrypting/decrypting the Data
+key (also called Envelop key), which in turn is used for encrypting actual data.
+This way network is used only for transferring the data key, instead of huge
+amount of data.
+
 ### Access management
 
 _Key administrators_ are principals that can make changes to the key, but not
@@ -204,6 +209,13 @@ aws kms encrypt --key-id alias/<alias> --plaintext <file_path> --output text --q
 # Decrypt encrypted text, returns original text in base64
 # Info about the key that was used to encrypt the text is included in the blob
 aws kms decrypt --ciphertext-blob <file_path> --output text --query PlainText > decrypted.base64
+
+# Enable automatic key rotation and check the status
+aws kms enable-key-rotation --key-id alias/<alias>
+aws kms get-key-rotation-status --key-id alias/<alias>
+
+# Generate data key for encrypting data over 4KB
+aws kms generate-data-key --key-id alias/<alias> --key-spec AES_256
 ```
 
 # Cognito
