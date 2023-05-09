@@ -2,6 +2,7 @@
 
 + [SQS](#simple-queue-service)
 + [SNS](#simple-notification-service)
++ [SES](#simple-email-service)
 + [Kinesis](#kinesis)
 	+ [Data Stream](#data-stream)
 	+ [Data Firehose](#data-firehose)
@@ -147,6 +148,13 @@ have a filter policy, it receives all messages.
 Fan out pattern - send one message and deliver to multiple targets. For
 example, `S3 Event` for a prefix can only have one rule - use `SNS` to deliver
 notification to multiple receivers.
+
+# Simple Email Service
+
+Scalable and highly available Email service. Mostly used to send marketing,
+notification, or transactional emails to consumers. Uses pay-as-you-go model.
+Can both send and receive emails, latter is stored in S3. Incoming emails can
+trigger Lambda or SNS.
 
 # Kinesis
 
