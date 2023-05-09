@@ -168,11 +168,14 @@ metrics, IoT telemetry data, etc.
 
 Capture, process, and store data streams.
 
-One stream is made of multiple _shards_. Each _shard_ has a throughput of 1MB/s
-or 1000 msg/s. Shards can be added or removed later on; more shards increase
-stream's total throughput. Producer creates and sends a _record_ that consists
-of _partition key_ and _data blob_ (up to 1MB). `Kinesis` creates a _record_
-with the same _partition key_, adds a _sequence number_ and sends it to
+One stream is made of multiple _shards_. Each _shard_ has a fixed read
+throughput of 5 msg/s (max 2MB/s) and write throughput of 1000 msg/s (max
+1MB/s). Shards can be added or removed later on; more shards increase stream's
+total throughput.
+
+Producer creates and sends a _record_ that consists of _partition key_ and
+_data blob_ (up to 1MB). `Kinesis` creates a _record_ with the same _partition
+key_, adds a unique _sequence number_ (guarantees the order) and sends it to
 consumers. Only one consumer can be configured per shard.
 
 _Partition key_ is used to determine where _record_ is going to go (which
@@ -196,7 +199,7 @@ Billing is based on number of shards. Retention can be set from 1 (default) to
 365 days and allows data reprocessing (replay). Data in `Kinesis` is immutable.
 
 _Enhanced fan-out_ feature provides each stream consumer it's own read
-throughput (default behaviour shares shard throughput evenly across all
+throughput (default behavior shares shard throughput evenly across all
 consumers).
 
 ---
@@ -207,7 +210,7 @@ Load data streams into AWS data stores. Fully managed, automatically scaled,
 serverless. Also called Delivery Stream.
 
 Receives data (up to 1MB), applies optional transformation via `Lambda`
-formatting  and writes data to destination in batches (near real-time - 60 sec
+formatting and writes data to destination in batches (near real-time - 60 sec
 minimum latency for non full batches or minimum 32MB of data). Backup bucket
 can be set up to send all or failed data. Billing is based on data going
 through.
@@ -243,14 +246,15 @@ Data sources:
 + `Kinesis Data Firehose`
 
 Destinations:
-+ `Kinesis Data Stream`
-+ `Kinesis Data Firehose`
++ `S3`
++ `RedShift`
++ `OpenSearch`
 
 ---
 
 ### Video Stream
 
-Capture, process, and store video streams.
+Optimized service for capturing, processing, and storing video streams.
 
 # EventBridge
 
