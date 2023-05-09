@@ -1,10 +1,6 @@
 # Content
 
 + [SQS](#simple-queue-service)
-	+ [Message visibility timeout](#message-visibility-timeout)
-	+ [DLQ](#dead-letter-queue)
-	+ [Delay queue](#delay-queue)
-	+ [Long polling](#long-polling)
 + [SNS](#simple-notification-service)
 + [Kinesis](#kinesis)
 	+ [Data Stream](#data-stream)
@@ -17,11 +13,10 @@
 
 # Simple Queue Service
 
-Sends, stores, and receives messages between software components. _Standard_
-type guarantees at least one delivery, but order is not preserved.
-
-Provides unlimited throughput and number of messages in a queue. Default
-retention is 4 days, maximum is 14. Message size is up to 256KB.
+Distributed message queuing system. Sends, stores, and receives messages
+between software components. Provides unlimited throughput and number of
+messages in a queue. Default retention is 4 days, maximum is 14. Message size
+is up to 256KB.
 
 Producer sends message to `SQS`. Consumer polls messages from `SQS` (up to 10
 messages at a time) and deletes them from the queue. It is possible to have
@@ -35,13 +30,42 @@ It is also possible to set up cross-account access.
 trigger scaling in `ASG` (consumers). Create custom metric - queue length / #
 of instances.
 
+Large messages (over 256 KB up to 2GB) can be handled by storing them in S3 -
+__Amazon SQS Extended Client Library for Java__ and AWS SDK for Java can manage
+messages that are stored in S3 directly (the only method to do it).
+
+### Queue types
+
+_Standard_ (default) type guarantees at least once delivery, but order is not
+preserved. Also duplicate messages may appear.
+
+_FIFO_ queue enforces message ordering. As a result has a limited
+throughput - 300 msg/s without batching, 3000 msg/s with. Also guarantees
+exactly once delivery and no duplicates. Queue name must end with `.fifo`.
+`Group ID` can be used to group together similar messages. Only one consumer
+can be configured per group.
+
+---
+
 ### Message visibility timeout
 
 Time period, when a message that has been polled by one consumer is not visible
 for others. If message is not deleted within that time period, it becomes
-visible again, "is placed again in the queue". Default is 30 seconds.
-`ChangeMessageVisibility` API can be used to extend _visibility timeout_, for
-example, if consumer knows, it needs more time for processing.
+visible again, "is placed again in the queue". Default is 30 seconds, maximum
+12 hours. `ChangeMessageVisibility` API call can be used to extend _visibility
+timeout_, for example, if consumer knows, it needs more time for processing.
+
+---
+
+### Short/Long polling
+
+_Long polling_ allows optionally _waiting_ for messages when there are none in
+the queue at the time of request - up to 20 seconds. Can be set up at queue
+level or particular request with `WaitTimeSeconds` parameter.
+
+_Short polling_ returns a result immediately, which could lead to many empty
+responses, if there is nothing in the queue (extra charge since payment is
+based on responses).
 
 ---
 
@@ -62,24 +86,9 @@ Delay messages, up to 15 minutes, so that consumers don't see them immediately.
 Default is 0 seconds. Can be set at queue or message (`DelaySeconds` parameter)
 level.
 
----
-
-### Long polling
-
-Optinally _wait_ for messages when there are none in the queue at the time of
-request - up to 20 seconds. Can be set up at queue level or particular request
-with __WaitTimeSeconds__ parameter.
-
----
-
-### FIFO
-
-Enforces message ordering. As a result has a limited throughput - 300 msg/s
-without batching, 3000 msg/s with. Also guarantees exactly once processing.
-Queue name must end with `.fifo`.
-
-`Group ID` can be used to group together similar messages. Only one consumer
-can be configured per group.
+For messages that are already in the queue:
+- standard queue has no effect
+- FIFO queue does affect the delay
 
 ---
 
