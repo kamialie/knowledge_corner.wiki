@@ -242,12 +242,13 @@ $ curl http://169.254.169.254/latest/meta-data/
 
 Managed service that provides a platform (single interface) for deploying and
 scaling web apps and services. Free of charge - pay only for underlying
-resources.
+resources. Supports applications written in Java, PHP, Python, Ruby, Go, .NET,
+and Node.js.
 
 Client is responsible for code and configuration settings, while `Beanstalk`
 manages necessary resources for deploying and running the application: capacity
-adjustment, load balancing, automatic scaling, app health monitoring (free),
-etc.
+adjustment, load balancing, automatic scaling, app health monitoring (free), S3
+buckets, RDS, etc.
 
 _Application_ is a collection of `Beanstalk` components with configurations.
 _Application version_ is iteration of application. _Environment_ is a
@@ -259,6 +260,47 @@ Environment tiers:
   exposed to clients
 + worker environment - exposed `SQS` queue receives tasks, while workers
   pull them
+
+RDS can be deployed as part of `Beanstalk` or separately. First option is
+useful for testing and quick deployment, because database will be deleted as
+part of `Beanstalk` environment. Production setup mostly deploys database
+separately. For external RDS deployment additional configuration must be
+supplied/specified, e.g. security group rules and connection string
+information (environment properties).
+
+### Deployment options
+
+| Strategy Name | Description   |
+|:--------------|---------------|
+| All at once   | Deploy to all hosts concurrently  |
+| Rolling       | Deploy new version in batches     |
+| Rolling with additional batch | Deploy new version in additional batch of instances, thus, maintaining full capacity   |
+| Immutable     | Deploy new version on new set of hosts before deleting old ones. Fits best mission critical production systems    |
+| Traffic splitting | Perform Immutable deployment, and direct percentage of traffic to new deployment. Enables canary testing  |
+
+---
+
+### Customize environment
+
+Use _Buildfile_, _Procfile_ and/or _platform hooks_ to configure and run custom
+code during provisioning.
+
+Buildfile is used for commands that run for short period and exit upon
+completion. Should be placed in the root directory and follow the format
+`<process_name>:<command>`, e.g. `make: ./build.sh`.
+
+Procfile is used for long-running processes, e.g. your application. Location
+and format is same as for Buildfile. Specified commands are run continuously,
+are being monitored and restarted if process terminates.
+
+Platform hooks are used for running custom scripts during specified stage of
+EC2 provisioning process. Depending on the stage, files must be placed in
+different directory:
++ `.platform/hooks/prebuild` - before configuring and setting up application
+  and web server
++ `.platform/hooks/predeploy` - after configuring and setting up application
+  and web server, but before their deployment
++ `.platform/hooks/postdeploy` - after application has been deployed
 
 # Elastic Container Service
 
