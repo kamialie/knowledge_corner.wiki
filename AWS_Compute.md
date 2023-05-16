@@ -268,6 +268,9 @@ separately. For external RDS deployment additional configuration must be
 supplied/specified, e.g. security group rules and connection string
 information (environment properties).
 
+Docker integration allows deploying Docker container either to a single EC2
+instances or `ECS` cluster.
+
 ### Deployment options
 
 | Strategy Name | Description   |
