@@ -2,6 +2,7 @@
 
 + [X-Ray](#x-ray)
 + [CodeCommit](#codecommit)
++ [CodeBuild](#codebuild)
 + [CodeDeploy](#codedeploy)
 + [CodePipeline](#codepipeline)
 + [CodeArtifact](#codeartifact)
@@ -30,6 +31,11 @@ searched.
 # CodeCommit
 
 Managed source control service built on top of Git.
+
+# CodeBuild
+
+Automated build service - compiles source code, runs tests and produces
+artifacts.
 
 # CodeDeploy
 
