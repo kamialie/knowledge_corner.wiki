@@ -226,6 +226,9 @@ Provides UI components for many platforms. Enables controlled access to AWS
 resources. Has support for identity federation (Google, Amazon, Facebook,
 Microsoft Active Directory, SALM 2.0).
 
+Also tracks association between user identity and various devices. State across
+all devices is synced using _push synchronization_ (SNS under the hood).
+
 ### User Pools
 
 Provides user directory (with user profiles) that clients can use to sign in to
@@ -262,14 +265,16 @@ data in datasets (max 1MB), up to 20 datasets to synchronize.
 
 # Security Token Service
 
-Provides limited and temporary permissions to AWS resources. Token is valid up
-to one hour (minimum 15 minutes).
+Provides limited and temporary access to AWS resources. Token is valid up to
+one hour (minimum 15 minutes).
 
 Important APIs:
 + __AssumeRole__ - provide credentials within same account or cross-account
 + __AssumeRoleWithSAML__ - provide credentials for users logged in with SAML
 + __AssumeRoleWithWebIdentity__ - provide credentials for users logged in via
-  Identity Provider (not recommended, use `Cognito` instead)
+  Identity Provider (not recommended, use `Cognito` instead); `AssumedRoleUser`
+  section contains `Arn` and `AssumedRoleId` field, which are used to
+  referenced temporary credentials (not related to `IAM` resources)
 + __GetSessionToken__ - set of credentials for MFA
 
 # SSM Parameter Store
