@@ -30,7 +30,7 @@ Targets:
 + application
 + operations (combination of first 2)
 
-### Metric
+## Metric
 
 `CloudWatch` provides metrics for almost every service in AWS. Metric is a
 variable to monitor; belongs to a _namespace_. _Dimension_ is an attribute of a
@@ -40,6 +40,16 @@ metric (f.e. instance id, environment, etc); up to 10 _dimensions_ per metric.
 option) enables 1 minute updates. Free Tier provides 10 _detailed monitoring_
 metrics. `EC2` memory usage is not pushed by default - must be sent from an
 instance as custom metric.
+
+Metrics are uniquely identified by a name, a namespace, and zero or more
+dimensions.
+
+Namespace is simply a container for holding metrics, AWS creates
+many default ones for existing services, e.g. `AWS/EC2`.
+
+Dimension acts as a filter. For example, `InstanceId` dimension can be used to
+search metrics for specific instance. Some service metrics can be aggregated
+across dimensions.
 
 ---
 
@@ -51,9 +61,7 @@ parameter.
 + standard - 1 minute
 + high resolution (extra cost) - 1/5/10/30 seconds
 
----
-
-### Log
+## Log
 
 `CloudWatch Logs` aggregate logs from various sources. Apps can send logs using
 SDK. Many AWS services can send logs out-of-the-box - `Beanstalk`, `ECS`,
@@ -76,9 +84,7 @@ on `CloudWatch` log service - pass the following string in search bar:
 { $.eventSource = logs.amazonaws.com }
 ```
 
----
-
-### Agent
+## Agent
 
 Program running on VM (`EC2` or on-prem) that can send additional and more
 granular system-level metrics (RAM, processes, etc) and logs to `CloudWatch`
@@ -94,9 +100,7 @@ from `SSM Parameter Store`.
 $ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file:/opt/aws/amazon-cloudwatch-agent/bin/config.json -s
 ```
 
----
-
-### Alarm
+## Alarm
 
 Trigger notifications based on metrics or logs metrics filter.
 
@@ -126,9 +130,7 @@ Set alarm state to __ALARM__ for testing:
 $ aws cloudwatch set-alarm-state --alarm-name <name> --state-value ALARM --state-reason "testing"
 ```
 
----
-
-### Dashboard
+## Dashboard
 
 Group together and show custom dashboards with key metrics and alarms. Global
 service and can include graphs from other AWS accounts and regions. Can also be
@@ -138,9 +140,7 @@ shared externally - set up as public, through email or SSO provider through
 3 dashboards (up to 50 metrics) are free. $3 per dashboard per month for extra
 dashboards.
 
----
-
-### Example
+## Example
 
 Log S3 bucket object deletion.
 
