@@ -3,6 +3,7 @@
 + [EBS](#elastic-block-store)
 	+ [Volume types](#volume-types)
 	+ [Snapshots](#snapshots)
+	+ [Recycle bin](#recycle-bin)
 + [EFS](#elastic-file-system)
 	+ [Access point](#access-point)
 + [FSx](#fsx)
@@ -65,8 +66,8 @@ Only SSD options are available as root volumes.
 
 | Disk type	| Option	| Family	| Max IOPS/Volume	| Description	|
 |:---------:|:----------|:---------:|:-----------------:|---------------|
-| SSD		| general purpose	| gp	| 16,000	|  balances price and performance, 2 generation are available: `gp2` has linked IOPS and throughput, while `gp3` can scale each independently	|
-| SSD		| provisioned		| io	| 64,000	| highest performance, great for apps that need more than 16k IOPS, database workloads and critical business apps; supports `EBS` multi-attach; over 32k IOPS are available on `Nitro EC2`, `io2` is the latest generation, more durable and offers more IOPS per GB than `io1`	|
+| SSD		| general purpose	| gp	| 16,000	|  balances price and performance, 2 generation are available: `gp2` has linked (to the size) IOPS and throughput, while `gp3` can scale each independently	|
+| SSD		| provisioned		| io	| 64,000	| highest performance, great for apps that need more than 16k IOPS, database workloads and critical business apps; supports `EBS` multi-attach - attach same volume across multiple instances (up to 16) in the same AZ; over 32k IOPS are available on `Nitro EC2`, `io2` is the latest generation, more durable and offers more IOPS per GB than `io1`	|
 | HDD		| throughput optimized	| st	| 500	| frequently accessed, throughput-intensive workloads, use cases are BigData, Data Warehousing, etc	|
 | HDD		| cold				| sc	| 250	| lowest cost, less frequently accessed data	|
 
@@ -98,6 +99,21 @@ copying it and setting encryption to `true`, and finally create a volume from
 encrypted snapshot. It is also possible to set encryption while creating a
 volume from unencrypted snapshot.
 
+`EBS Snapshot Archive` feature allows moving snapshot to _archive tier_, which
+is 75% cheaper. Restore takes between 24 and 72 hours.
+
+`FSR` (Fast Snapshot Restore) forces full initialization to reduce latency on
+first use, comes with a big cost though.
+
+---
+
+### Recycle bin
+
+Recycle Bin can be set up to not remove volumes immediately to allow recovering
+from accidental deletion. Applies globally, also can be configured for `AMI`s.
+Retention can be set up from 1 day to 1 year.
+
+
 # Elastic File System
 
 Fully managed POSIX NFS file system, designed for Linux workloads (regional
@@ -116,7 +132,7 @@ Wordpress.
 ingress on `NFS` port (2049).
 
 Storage classes:
-+ standard
++ standard - frequently accessed file
 + infrequent access - lower prices to store, but with retrieval fee
 
 Lifecycle management can move data between classes based on N days of last
@@ -131,6 +147,10 @@ Throughput options:
 + bursting (default) - manages spikes
 + provisioned - consistent high throughput, client requests throughput value
   regardless of storage size
+
+Availability options:
++ regional - multy-AZ, great for prod
++ one zone - great for dev, backup is enabled by default
 
 ### Access point
 
