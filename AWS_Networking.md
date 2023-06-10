@@ -373,8 +373,6 @@ connection with the target and/or application is having issues.
 
 Integrates with `EC2`, `ECS` and `Lambda`.
 
-SNI works with `ALB` and `NBL`.
-
 _Connection draining_ (`CLB`) or _deregistration delay_ (`ALB`, `NLB`) allows
 active connections to complete (within defined time period) before load
 balancer stops sending traffic to de-registering or unhealthy target. Time
@@ -405,11 +403,16 @@ forward traffic to any instance in any AZ. When disabled, each node forwards
 traffic to instances in its AZ. Each node gets even share of total requests
 from client - 50% for 2 AZs.
 
-+ `ALB` - enabled by default, and can't be disabled; free of charge for inter
-  AZ traffic
-+ `NLB` - disabled by default, but can be enabled; pay for inter AZ traffic
-+ `CLB` - disabled by default, but can be enabled; free of charge for inter AZ
-  traffic
++ `ALB` - enabled by default (can be disabled at target group level), free of
+  charge for inter AZ traffic
++ `NLB`, `GLB` - disabled by default, but can be enabled; pay for inter AZ traffic
+
+---
+
+SNI (Service Name Indication) works with `ALB` and `NBL`. Allows loading
+multiple SSL/TLS certificates onto one web server (to serve multiple websites).
+Clients must indicate the hostname of the target server. For `ALB` and `NLB`
+each listener can specify a separate certificate.
 
 ### Classic LB
 
@@ -458,9 +461,14 @@ tier.
 Has one static IP per AZ set by AWS, and supports assigning `Elastic IP`
 (instead of static IP by AWS).
 
-`NLB` doesn't have a `SG`, thus, `EC2` instance's `SG` should allow access
-based on IP. Also does not perform connection termination - target `EC2`s see
-the original client's IP.
+`NLB` doesn't have a `SG` - all traffic is directed to registered targets. Thus,
+security group on targets should allow access. Also does not perform connection
+termination - targets see the original client's IP.
+
+Backend (connection between load balancer and target group) can be elavated to
+HTTP, while frontend is TCP.
+
+Health checks support TCP, HTTP(S).
 
 Target groups:
 + `EC2` instances - if instance ID is specified, traffic is routed to primary
