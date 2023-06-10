@@ -117,7 +117,8 @@ Available strategies are:
 | Option		| Savings	|  Use case	| Description	|
 |:-------------:|:---------:|-----------|---------------|
 | On-demand		| on demand	| short-term, uninterrupted workloads	| pay as you go (per second after the first minute for Linux and Windows, per hour for the rest), no payment for stopped or terminated instances	|
-| Savings Plan	| up to 66% (3 year term, all upfront)	| -	| commitment to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, region; also applies to `Fargate` and ` Lambda`	|
+| Compute Savings Plan	| up to 66% (3 year term, all upfront)	| -	| commitment to a consistent amount of compute usage of 1 or 3 year term; applied automatically, regardless of instance family, type, size, tenancy, region; also applies to `Fargate` and ` Lambda`	|
+| EC2 Savings Plan	| up to 72% (3 year term, all upfront)	| -	| commitment to usage of individual instance family in a region regarding of AZ, size, OS or tenancy |
 | Reserved Instances	| up to 75% (3 year term, all upfront)	| steady-state apps, f.e. databases	| standard, convertible (1 or 3 year term) or scheduled (1 year term); requires management and applies to specific instance (does not require a consistent amount of compute usage); reserved instances can be sold in the market; standard or convertible (be able to change instance type and size); applies to specific region 	|
 | Spot Instance	| up to 90%	| batch jobs, data analysis, image processing, distributed workloads	| bid if available (spare servers in AZ), may terminate with a 2 minute notice; if bit is higher than the spot price, client pays the lower; once spot is lost, VM can be terminated, hibernated or stopped	|
 | Dedicated Host| on demand, with reservation up to 70%	| compliance requirements, server-bound software licences	| physical servers with `EC2` capacity fully dedicated to the client; 3 year reservation is available	|
@@ -192,10 +193,10 @@ average CPU, number of requests, etc.
 
 Scaling policies:
 + dynamic
-	+ target tracking - easiest option for setup. F.e. set desired average CPU
-	  to 40% - automatically creates `CloudWatch` alarms
-	+ simple - execute scaling action based on `CloudWatch` alarm. Specify
-	  action and capacity units or percent of the group
+	+ target tracking (easiest for setup) - set selected metric to desired
+      value, e.g. average CPU to 40%; automatically creates `CloudWatch` alarms
+	+ simple - execute scaling action based on custom `CloudWatch` alarm.
+      Specify action and capacity units or percent of the group
 	+ step - similar to `simple`, but perform scaling action in steps
 + predictive - scaling based on AWS continuous forecast, which is based on
   historical metrics data. Good metric to scale on are __CPUUtilization__,
@@ -217,6 +218,11 @@ _Launch configuration_ is now legacy and is getting replaced by _launch
 template_. Configuration has to be recreated on any change, while template can
 have versions, create parameter subsets to be inherited and re-used, and allows
 provisioning of both `On-Demand` and `Spot` instances.
+
+_Instance Refresh_ replaces running instances with new ones (e.g. new version
+of _launch template_). Minimum healthy percentage setting specifies how many
+instances must be running at any point in time, warm-up time setting specifies
+how long to wait before assuming new instance is in ready state.
 
 ---
 
