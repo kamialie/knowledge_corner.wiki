@@ -50,12 +50,13 @@ storage threshold must be set. Scaling is triggered when:
 
 ### Replication
 
-`RDS` can have up to 5 read replicas in the same AZ, different AZ or different
-region. No network costs, if replica is within the same region. Replication is
-__ASYNC__ (eventual read consistency). Clients must update connection string to
-leverage read replicas (replicas and primary databases have different DNS
-endpoints). Can be used for additional reporting or analytical application that
-makes just read requests.
+`RDS` can have up to 5 (Oracle, SQL Server) or 15 (MySQL, MariaDB, PostgreSQL)
+read replicas in the same AZ, different AZ or different region. No network
+costs, if replica is within the same region. Replication is __ASYNC__ (eventual
+read consistency). Clients must update connection string to leverage read
+replicas (replicas and primary databases have different DNS endpoints). Can be
+used for additional reporting or analytical application that makes just read
+requests.
 
 Replica can also be promoted to be independent databases (breaks replication
 with original database).
@@ -125,6 +126,16 @@ and roles. Works with PostgreSQL and MySQL. Authentication token (lifetime of
 
 ---
 
+### RDS Proxy
+
+Fully managed service - serverless, autoscaling, multi-AZ. Allows applications
+to pool and share established connection to database, thus, improving overall
+efficiency by reducing stress on database and minimizing open connections.
+Supports MySQL, MariaDB, PostgreSQL, MS SQL Server, Aurora. Accessible only
+inside VPC.
+
+---
+
 ### Pricing
 
 Pricing points:
@@ -142,18 +153,17 @@ Payment options:
 `Aurora` - most managed relational database option (compatible with MySQL and
 PostgreSQL). Provides data replication (6 locations across 3 AZs), up to 15
 read replicas (one master node taking write requests), continuous backup to
-`S3`, point-in-time recovery (from a specific period).  Generally faster and
+`S3`, point-in-time recovery (from a specific period). Generally faster and
 cheaper (at scale, initially more expensive for about 20% than RDS) than MySQL
-and PostreSQL. Storage automatically grows in increments of 10GB up to 128TB.
-
-Provides writer DNS endpoint (that points to the master) and reader endpoint
-(connection load balancing).
-
-Auto-scaling can be enabled for read replicas.
+and PostgreSQL. Storage automatically grows in increments of 10GB up to 128TB.
 
 Read replicas can have instances of different types. Custom endpoint can be
 created to only connect to a subset of replicas. Reader endpoint is generally
-not used after defining custom endpoints.
+not used after defining custom endpoints. Supports cross region replication.
+Auto-scaling can be enabled for read replicas.
+
+Provides writer DNS endpoint (that points to the master) and reader endpoint
+(connection load balancing).
 
 Serverless option includes automated instantiation and auto-scaling based on
 actual usage. Good for infrequent, intermittent or unpredictable workloads.
@@ -408,7 +418,7 @@ Caching layer for databases - Memcached or Redis flavor.
 
 Patterns:
 + lazy loading - all read data is cached, can become stale
-+ write through - add or update data when it is written to database
++ write through - add or update data in cache when it is written to database
 + session store - store temporary data with TTL
 
 Uses cases:
