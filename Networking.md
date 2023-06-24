@@ -255,7 +255,9 @@ structure - `api.example.com` -> `example.com` -> `.com`.
 
 `Zone file` contains DNS records.
 
-Fully Qualified Domain Name (FQDN).
+Fully Qualified Domain Name (FQDN) is the complete address of an internet host.
+Doesn't include TCP/IP information, e.g. http, which would result in Uniform
+Resource Locator (URL).
 
 | Name	| Example	|
 |:-----:|:----------|
@@ -263,9 +265,8 @@ Fully Qualified Domain Name (FQDN).
 | Top Level Domain	| `.com.`
 | Second Level Domain	| `.example.com.`	|
 | Sub Domain	| `.www.example.com.`	|
-| Domain Name	| `api.www.example.com.`	|
+| FQDN	| `api.www.example.com.`	|
 | Protocol	| http	|
-| FQDN	| `http://api.example`	|
 
 `Hosted zone` is a container of records that defines how to route traffic to a
 domain and its subdomains.
