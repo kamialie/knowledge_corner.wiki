@@ -566,6 +566,9 @@ traffic (-1 to -99). Resources can be AWS (specify region) or non-AWS
 (specify longitude, latitude). Available as part of advanced feature - `Route53
 Traffic Flow`.
 
+`IP-based` routing policy directs traffic based on pre-defined CIDR blocks. Can
+be useful to direct traffic from specific ISP.
+
 Active-active redundancy means in normal circumstances both replicas handle
 requests.
 
