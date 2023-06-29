@@ -2008,6 +2008,10 @@ PersistenVolumes and Nodes).
 ```shell
 $ kubectl api-resources --namespaced=true
 $ kubectl api-resources --namespaced=false
+
+# List all resources in a namespace
+$ kubectl api-resources --verbs=list --namespaced -o name \
+  | xargs -n 1 kubectl get --show-kind --ignore-not-found -n <namespace>
 ```
 
 Namespace can be specified in command line or manifest file. Deleting a
