@@ -269,9 +269,8 @@ Modes:
 | Standard (default)	| frequently accessed data	| >=3	| -	| -	|
 | Standard-IA	| long-lived, infrequently accessed data - disaster recovery data, backups	| >=3	| 30 | 128KB	|
 | One Zone-IA	| long-lived, infrequently accessed, non-critical  data	| 1	| 30 | 128KB	|
-| Glacier Instant Retrieval	| rarely accessed data (once per quarter) that
-still needs immediate access	| >=3	| 90 | 40KB	|
-| Glacier       |  archive data, long-term backup	| >=3	| 90 | 40KB	|
+| Glacier Instant Retrieval	| rarely accessed data (once per quarter) that still needs immediate access	| >=3	| 90 | 40KB	|
+| Glacier Flexible Retieval | formerly Amazon Glacier, check retrieval options below - archive data, long-term backup	| >=3	| 90 | 40KB	|
 | Glacier Deep Archive	| the least expensive option, even longer retrieval time than __Glacier__	| >=3	| 180	| 40KB	|
 | Intelligent-Tiering	| transitions objects between __Standard__ and __Standard-IA__ classes; upon activation can also move to archive and deep archive tiers	| >=3	| 30 | -	|
 
@@ -282,6 +281,15 @@ All classes except `Standard` and `Intelligent-Tiering` have associated cost
 for retrieval per GB in addition to storing cost based on object size.
 _Intelligent-Tiering_ charges transition and monitoring fee per 1000 objects
 per month.
+
+_Intelligent-Tiering_ tiers:
+| Name              | Configuration | Object age (not accessed for x days) |
+|:-----------------:|:-------------:|:------------------------------------:|
+| Frequest Access   | Automatic     | default                               |
+| Infrequest Access | Automatic     | 30                                    |
+| Archive Instance Access   | Automatic | 90                                |
+| Archive Access    | Optional      | configurable from 90 to 700+          |
+| Deep Archive Access   | Optional  | configurable from 180 to 700+         |
 
 ---
 
@@ -298,7 +306,7 @@ multiple archives. Archive gets an auto-generated ID and can also get optional
 description at the upload time. Retrieval is done through request. Client pays
 each time data is accessed.
 
-`Glacier` data retrieval has 3 options, which differ in retrieval speeds (make a
+`Glacier Flexible Retrieval` data retrieval has 3 options, which differ in retrieval speeds (make a
 request, wait for completion notification, download data):
 + expedited - 1-5 minutes, less that 250 MB
 + standard - 3-5 hours
