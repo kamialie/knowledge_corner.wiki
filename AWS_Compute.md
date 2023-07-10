@@ -83,6 +83,19 @@ good use for tightly coupled workloads.
 `Compute Optimizer` analyzes (machine learning) historical utilization data and
 provides recommendations on performance improvement and cost reductions.
 
+Instance Metadata (IMDS) allows EC2 instance to learn about itself without
+using an IAM Role at `http://169.254.169.254/latest/meta-data`. Both metadata
+and userdata (launch script) are available. IMDSv1 is accessing the endpoint
+directly, while IMDSv2 (default in 2023) requires additional steps:
++ Get session token
+    ```shell
+    TOKEN=`curl -X PUT "http://169.254.269.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 21600"
+    ```
++ User requested token in IMDS requests:
+    ```shell
+    curl -X PUT "http://169.254.269.254/latest/metadata/profile" -H "X-aws-ec2-metadata-token: $TOKEN"
+    ```
+
 ### Amazon Machine Image
 
 Customizable OS image for VM instances. Region level resource, however, can be
