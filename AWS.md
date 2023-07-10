@@ -15,6 +15,7 @@
 	+ [Systems manager](#systems-manager)
 	+ [OpsWorks](#opsworks)
 	+ [Workspaces](#workspaces)
+    + [Limits](#limits)
 + [DevOps](#devops)
 + [Other services](#other-services)
 + [CLI](#cli)
@@ -31,7 +32,6 @@
 + [AWS products](https://aws.amazon.com/products/)
 + [Tools to build on AWS](https://aws.amazon.com/tools/)
 + [What's new in AWS](https://aws.amazon.com/new/)
-
 
 + [Documentation main page](https://docs.aws.amazon.com/index.html)
 + [FAQs](https://aws.amazon.com/faqs/)
@@ -274,6 +274,20 @@ Puppet.
 Managed Cloud Desktop (Virtual Desktop Infrastructure). Payed on demand.
 Integrated with Microsoft Active Directory. Supports Linux and Windows.
 
+## Limits
+
+Also called Quotas, limits the usage of cloud resources.
+
+API Rate limits set maximum number of API requests a client can make. Every API
+has its own limits, e.g. S3 GetObject, EC2 DescribeInstances. Clients can
+either implement exponential backoff stategy (`ThrottlingException`
+intermittent errors usually is a sign for it; AWS SDK already has a mechanism
+for it) or request AWS to increase API throttling limit.
+
+Service Quotas set maximum number of instances on the given service, e.g.
+maximum number of vCPU for on-demand instances. Client can create a ticket
+requesting an increase, also possible using Service Quotas API.
+
 # DevOps
 
 `CodeCommit` - managed source code repository. Utilizes git and controls access
@@ -348,14 +362,6 @@ Stores and syncs data across mobile and web apps. Uses GraphQL.
 [Home page](https://docs.aws.amazon.com/cli/index.html),
 [command reference](https://awscli.amazonaws.com/v2/documentation/api/latest/reference/index.html).
 
-Configure credentials (will be then asked `Access Key ID` and
-`Secret Acess Key`, which are obtained from `IAM->User->Create User` page and
-can be downloaded as csv); hard-coding way, not preferred (use roles instead).
-```shell
-$ aws configure [--profile NAME]
-$ cat ~/.aws/credentials
-```
-
 CLI is also available in AWS Console as `CloudShell` (terminal icon to the
 right of search bar). Not available in all regions. Automatically assumes
 credentials of the current user - no configuration needed.
@@ -398,6 +404,26 @@ can be accessed as this:
 $ curl 169.254.169.254/latest/meta-data/iam/security-credentials/
 $ curl 169.254.169.254/latest/meta-data/iam/security-credentials/{output from previous command}/
 ```
+
+### Credentials
+
+Configure credentials (will be then asked `Access Key ID` and
+`Secret Acess Key`, which are obtained from `IAM->User->Create User` page and
+can be downloaded as csv); hard-coded way, not preferred (use roles instead).
+```shell
+$ aws configure [--profile NAME]
+$ cat ~/.aws/credentials
+```
+
+CLI looks for credentials in this order:
+1. Command line options, e.g `--region`, `--profile`
+2. Environment variables, e.g. `AWS_ACCESS_KEY_ID`
+3. Credentials file - `~/.aws/credentials`
+4. Configuration file - `~/.aws/config`
+5. Container credentials (ECS tasks)
+6. Instance profile
+
+---
 
 ### Pagination
 
