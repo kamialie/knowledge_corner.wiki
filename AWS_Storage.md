@@ -260,6 +260,11 @@ Modes:
   including root, retention mode can not be changed and retention period can
   not be shortened
 
+Users can defined custom (user-defined) object metadata (key/value pairs). Must
+begin with `x-amx-meta-`. Object tags are also key/value pairs; mostly used for
+fine-grained permissions or analytics purposes. Both mechanisms can't be used
+for searching.
+
 ### Storage classes
 
 [Docs](https://aws.amazon.com/s3/storage-classes/)
@@ -326,7 +331,7 @@ retrieval.
 Lifecycle configuration rules transition objects between classes or delete
 them. __Standard__ is the default storage class. Lifecycle transitioning does
 not work on objects that are less than 128KB. Rules can be applied to a
-specific prefix or tags.
+specific path prefix or object tags.
 
 + _transition_ actions move objects to another class (based on creation time or
   based on usage, which is provided only by `Intelligent-Tiering`)
@@ -528,7 +533,8 @@ delivery group with write permissions.
 
 Notifies about specific action being performed on objects. Object name
 filtering (prefix and suffix) is supported. Targets can be `SQS`, `SNS` or
-`Lambda`.
+`Lambda`. Requires Resource (Access) Policy on the destination side that
+authorizes S3 to deliver notifications. Now also supports Event Bridge.
 
 If 2 writes are performed on the same non-versioned file, it is possible that
 only one event notification will be generated. Enable versioning to ensure
