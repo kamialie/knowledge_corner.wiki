@@ -365,7 +365,8 @@ Non-versioned object has a `versionID` equal to _null_.
 
 `MFA delete` setting requires MFA authentication on versioning settings and
 permanently deleting object version actions. Can be enabled through CLI, SDK or
-API.
+API only by bucket owner (root account). Versioning feature must be enabled
+before enabling `MFA delete`.
 
 ---
 
@@ -377,8 +378,8 @@ transit uses HTTPS endpoint that includes SSL/TLS.
 Encryption at rest options (__SSE__ - Server Side Encryption):
 | Name	| Encryption Key	| Description	|
 |:-----:|-------|---------------|
-| __SSE-S3__	| `S3` managed	| AWS managed	|
-| __SSE-KMS__	| `KMS` managed	| provides fine-grained access to the key and audit trail	|
+| __SSE-S3__	| `S3` managed	| AWS managed, AES-256 type, enabled by default	|
+| __SSE-KMS__	| `KMS` managed	| provides fine-grained access to the key and audit trail, on the downside request are subject to KMS API limits	|
 | __SSE-C__	| Customer managed	| key is created and managed by customer outside of AWS and must be provided in every request header - save or download; not available in AWS Console, must use HTTPS endpoint	|
 | Client side	| Customer manager	| objects are encrypted by client before being sent to `S3`	|
 
@@ -404,6 +405,8 @@ using HTTPS endpoint:
   }
 }
 ```
+
+Bucket policies are evaluated before _Default Encryption_.
 
 ---
 
@@ -446,10 +449,12 @@ Grand anonymous access to object:
 permissions. Can be set on bucket or account level.
 
 _Pre-signed URLs_ are limited in time and can be used to grant access to
-authorized users. Can be generated using SDK or CLI. Default expiration is 1
-hour. Users given the _pre-signed URL_ inherit permissions of the user, who
-created it. Can be used if the list of users that need access, change
-frequently or to grant temporary access.
+authorized users. Can be generated using S3 Console, SDK or CLI. Default
+expiration is 1 hour; can be configured with Console up to 12 hours, CLI - up
+to 168 hours. Users given the _pre-signed URL_ inherit permissions of the user,
+who created it. Can be used if the list of users that need access, change
+frequently or to grant temporary access. Can be used both for upload or
+download.
 ```shell
 $ aws s3 presign s3://<bucket_name>/<path_to_object> --expires-in <seconds>
 --region <region>
@@ -457,6 +462,24 @@ $ aws s3 presign s3://<bucket_name>/<path_to_object> --expires-in <seconds>
 # In case there are errors while generating URL
 $ aws configure set default.s3.signature_version s3v4
 ```
+
+---
+
+### S3 Access Points
+
+Access points provide more granularity from security stand point and simplify
+overall security management. Each Access Point has its own DNS (Internet or VPC
+origin) and permission policy (similar to bucket policy).
+
+VPC origin provides internal access without going through the internet. To
+enable it VPC Endpoint needs to be configured (Gateway or Interface Endpoint),
+and VPC Endpoint policy should have both S3 bucket and Access Point
+permissions.
+
+S3 Object Lambda can be configured to modify objects just before requester
+received them, f.e. analytics needs redacted data. Lambda requires S3 Access
+Point, while itself being behind S3 Object Lambda Access point (client -> S3
+Object Lambda Access Point -> Lambda -> S3 Access Point -> bucket).
 
 ---
 
@@ -518,8 +541,9 @@ Server access logging settings set up another `S3` bucket to log all actions in
 the original bucket. [Log format example](https://docs.aws.amazon.com/AmazonS3/latest/userguide/LogFormat.html).
 Can be later analyzed by 3rd party tools or `Athena`. Enabling this setting
 automatically updates _log bucket_ ALCs to include original bucket's log
-delivery group with write permissions.
-
+delivery group with write permissions. Target bucket must be in the same
+region. Do not set original bucket as target bucket, as it will create a
+logging loop.
 
 `CloudWatch` collected metrics:
 + daily storage metrics for buckets - `BucketSizeBytes`, `NumberOfObjects`
