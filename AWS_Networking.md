@@ -635,10 +635,6 @@ customer facing bucket deploy `CloudFront` that will get requested objects (no
 associated costs for requests between `CloudFront` and `S3`) and cache them for
 future requests.
 
-Objects are cached for the duration of TTL setting, and are automatically
-cleared upon expiration. Manual clearing (invalidation) is possible for
-additional charge.
-
 _Allowed methods_ is a list of HTTP methods that a client can request from
 CloudFront.
 
@@ -647,7 +643,8 @@ CloudFront.
 + `S3` bucket - `CloudFront` distributes and cache files; can also be used as
   ingress to upload files to `S3`.
 + HTTP origin:
-	+ `ALB` or `EC2`, `SG` must accept requests from `CloudFront` IPs.
+	+ `ALB` or `EC2` (must be public), `SG` must accept requests from
+      `CloudFront` IPs
 	+ `S3` static website
 	+ any other HTTP backend
 
@@ -665,6 +662,34 @@ via 3rd party Geo-IP database):
   list of approved countries
 + blacklist - deny access only if a client is in one of the countries in the
   list of banned countries
+
+---
+
+### Cache policy
+
+Objects are cached for the duration of TTL setting, and are automatically
+cleared upon expiration.  Each object has a unique key, which by default consists of
+hostname and resource portion of URL, but can optionally be enhanced by other
+elements - HTTP headers, query stings, etc.
+
+Information above is defined in a _Cache Policy_ (also predefined managed
+policies are available), which defines how objects are cached.
+
+In contrast _Origin Request Policy_ defined original request parts that should be
+forwarded to origin, but not necessarily be part of cache.
+
+Manual clearing (CloudFront invalidation) is possible for additional charge.
+Either all files (`*`) or specific path (`/images/*`) can be specified for
+invalidation.
+
+---
+
+### Cache behavior
+
+_Cache behaviors_ define different settings based on path or file patterns,
+e.g. `/api/*` or `*.jpg`. Each _behavior_ can be configured to a different
+_origin_ and/or _cache policy_. Default _behavior_ is always last to be
+processed and is applied to all files `/*`.
 
 ---
 
