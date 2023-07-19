@@ -443,3 +443,4 @@ help eliminate _time out_ type of errors due to too many items to retrieve.
 + [Deep dive databases](https://aws.amazon.com/getting-started/deep-dive-databases/)
 + [AWS learning portal](https://www.aws.training/)
 + [Cloud Practitioner Essentials](https://www.aws.training/Details/eLearning?id=60697)
++ [AWS Prescriptive Guidance Patterns](https://docs.aws.amazon.com/prescriptive-guidance/latest/patterns/welcome.html)
