@@ -15,6 +15,7 @@
 + [ECS](#elastic-container-service)
 + [Fargate](#fargate)
 + [EKS](#elastic-kubernetes-service)
++ [ECR](#elastic-container-registry)
 + [Lambda](#lambda)
 + [Other services](#other-services)
 
@@ -333,14 +334,13 @@ Use cases:
 + batch processing
 + microservices
 
-Containers are defined in _task_ definition. _Tasks_ can be run individually or
-as part of a _service_, which can manage multiple _tasks_ simultaneously.
-
-_Tasks_ can be invoked by `EventBridge`.
+Containers are defined in [task definition](#task-definition). _Tasks_ can be
+run individually or as part of a _service_, which can manage multiple _tasks_
+simultaneously.  _Tasks_ can be invoked by `EventBridge`.
 
 Can be integrated with `EFS` for persistent multi-AZ shared storage.
 
-### Launch configuration
+## Launch configuration
 
 `ECS` launch type - client manages and provisions the infrastructure (`EC2`
 instances). `ECS` agent is launched on agents (uses preconfigured `AMI`) and
@@ -351,13 +351,52 @@ If _task_ is launched without a specific port, it is assigned a random port on
 registering with a _service_ and using _dynamic port_ mapping. That means any
 port must be allowed on `EC2` instance for incoming traffic from `ALB`.
 
-`Fargate` launch type - containers are launched on the platform. Each task gets
-its own unique `ENI`, thus, unique IP. For load balancing `ENI` security group
-must allow traffic on exposed port for `ALB`.
+`Fargate` launch type - containers are launched on the platform. Each _task_
+gets its own unique `ENI`, thus, unique IP. For load balancing `ENI` security
+group must allow traffic on exposed port for `ALB`.
 
----
+## Task definition
 
-### Security
+Up to 10 containers can be defined in a single task definition.
+
+Metadata in JSON format that describes how to run a Docker container.
++ image name
++ port binding (container and optionally host binding for EC2 launch type)
++ memory, CPU requirements
++ environment variables
++ network info
++ IAM role
++ logging configuration
+
+If host port mapping is skipped, Dynamic Host Port mapping is assigned. ALB
+still finds the correct port due to integration.
+
+Data Volumes (Bind Volumes) is a way to share storage between multiple
+containers. EC2 Tasks use EC2 storage, and, therefore, tied to EC2 lifecycle.
+Fargate Tasks use ephemeral storage, which is tied to containers using them.
+
+## Task placement
+
+Defines where to place new tasks based on available CPU, memory and ports.
+Works only with EC2 launch configuration.
+
+Task scheduling follows the process below (in the same order):
+1. Identify instances that satisfy CPU, memory and ports requirements
+2. Identify instances that satisfy _task placement constraints_
+3. Identify instances that satisfy _task placement strategy
+
+Task placement strategies:
++ Binpack - least available CPU and memory; helps minimizing number of
+  instances in use
++ Random
++ Spread - place tasks evenly based on specific value - instanceId, AZ, etc
+
+Task placement constraints:
++ distinctInstance - place each task on different container instance
++ memberOf - place task on instances that satisfy an expression (Cluster Query
+  Language)
+
+## Security
 
 _Instance profile_ (role) is used by `ECS` agent to make calls to `ECS`, send
 container logs to `CloudWatch`, pull images from `ECR`, fetch secrets from
@@ -367,20 +406,36 @@ container logs to `CloudWatch`, pull images from `ECR`, fetch secrets from
 permissions required for application. Best practice is to create a separate
 _role_ for each service. _Role_ is defined in _task definition_.
 
----
+## Scaling
 
-### Scaling
+### ECS Service Auto Scaling
 
-_Service_ scaling changes number of _tasks_ in the cluster. `Service CPU Usage`
+Automatically increase/decrease the desired number of ECS tasks. _Service_
+scaling changes number of _tasks_ in the cluster. `Service CPU Usage`
 `CloudWatch` metric can be used to trigger scaling - to add or remove _task_.
 
-`EC2` instances scaling launches additional instances, if there are not enough
-resources by looking at `ECS Capacity Provider` optionally provided by `EC2`
-launch type.
+`ECS Auto Scaling` uses `AWS Application Auto Scaling`, which exposes 3
+metrics:
++ ECS Service average CPU
++ ECS Service average memory utilization
++ ALB request count per target
+
+Scaling strategies:
++ Target Tracking - based on specific CloudWatch metric
++ Step Scaling - based on CloudWatch Alarm
++ Scheduled Scaling - based on specified date/time
 
 ---
 
-### Rolling updates
+### EC2 launch type Auto Scaling
+
+Scale infrastructure to accommodate ECS Service Auto Scaling.
+
++ ASG scaling
++ ECS Cluster Capacity Provider - automatically provision and scale
+  infrastructure based ECS Tasks.
+
+## Rolling updates
 
 `ECS` version update can control how many _tasks_ can be started and stopped,
 and in which order. Represented with 2 settings (actual running capacity is
@@ -397,11 +452,32 @@ CPU/RAM requirements.
 
 Manages server infrastructure (cluster) for `ECS` or `EKS`.
 
-# Elastic Kubernetes service
+# Elastic Kubernetes Service
 
 Manager Kubernetes cluster.
 
-Supports `EC2` and `Farget` deployment options.
+Supported node types:
++ Managed Node Group - EKS manages ASG
++ Self-managed Node Group - create, manage and register nodes in the cluster
+  yourself; can still leverage ASG and use prebuilt AMIs as well
++ Fargate
+
+Data volumes are exposed via Kubernetes StorageClass, supported services are:
++ EBS
++ EFS (works also with Fargate)
++ FSx for Lustre
++ FSx for NetApp ONTAP
+
+# Elastic Container Registry
+
+Provides private and public repositories (`http://gallery.ecr.aws`). Images are
+backed by S3.
+
+```shell
+# Acquire login credentials
+$ aws ecr get-login-password --region <region> | docker login --username AWS
+--password-stdin <aws_account_id>.dkr.ecr.<region>.amazonaws.com
+```
 
 # Lambda
 
