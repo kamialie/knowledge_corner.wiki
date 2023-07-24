@@ -638,6 +638,10 @@ future requests.
 _Allowed methods_ is a list of HTTP methods that a client can request from
 CloudFront.
 
+Real time logs can be enabled, which sends logs to Kinesis Data Streams. Can be
+configured based on _Sampling Rate_ (percentage of requests to send), specific
+field(s) or specific [Cache Behaviour](#cache-behavior).
+
 ### Origins
 
 + `S3` bucket - `CloudFront` distributes and cache files; can also be used as
@@ -706,6 +710,11 @@ Policy rules:
 + IP ranges that can access it
 + _Trusted signers_ (which AWS accounts can create signed URLs)
 
+Signer types:
++ trusted key group (recommended) - create and rotate keys using API, acces to
+  which will in turn in managed by IAM
++ CloudFront Key Pair - key is managed by root account
+
 ---
 
 ### Costs
@@ -724,9 +733,10 @@ through Prices Classes:
 
 ### Field Level Encryption
 
-Encrypt specified fields to add extra security on top of HTTPS. Uses asymmetric
-encryption. Client specifies which field(s) to encrypt (up to 10) in POST
-request, which is done at `Edge location`.
+Encrypt specific fields in order to add extra security on top of HTTPS. Uses
+asymmetric encryption. Client specifies which field(s) to encrypt (up to 10) in
+POST request, data is encrypted at `Edge location` and is only decrypted at
+origin - `CloudFront` and `ALB` can not see the data.
 
 ---
 
