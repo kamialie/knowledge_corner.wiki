@@ -2,6 +2,17 @@
 
 + [Overview](#overview)
 + [Template sections](#template-sections)
+    + [Exporting values](#exporting-values)
+    + [Intrinsic functions](#intrinsic-functions)
++ [Stack](#stack)
+    + [Nested stacks](#nested-stacks)
+    + [ChangeSet](#changeset)
+    + [StackSet](#stackset)
++ [Operations](#operations)
+    + [Rollback](#rollback)
+    + [Notifications](#notificaitons)
+    + [Drift](#drift)
++ [SAM](#serverless-application-model)
 + [CLI](#cli)
 
 # Overview
@@ -23,7 +34,12 @@ or delete stacks across multiple accounts and regions.
 
 ## Template sections
 
-Only resources section is mandatory.
+Only resources section is mandatory. To references values from other section
+use `Fn::Rf` function and name of resource:
+```yaml
+Properties:
+  VpcId: !Ref VpcParameter
+```
 
 + Format version - what format and values to expect
 	```yaml
@@ -35,7 +51,9 @@ Only resources section is mandatory.
 	  Simple example
 	```
 + Metadata
-+ Parameters - provide parameters at run-time.
++ Parameters - dynamic inputs (at run-time). AWS also provides pseudo
+  parameters (enabled and supplied by default) - `AWS:AccountId`,
+  `AWS::StackName` and so on.
     ```yaml
     Parameters:
       BucketName:
@@ -43,9 +61,15 @@ Only resources section is mandatory.
         Default: default-value
         Description: bucket to create
     ```
-+ Conditions
-+ Mappings - provide custom map of values, e.g. region
-  corresponding to AMI.
++ Conditions - create resources or outputs based on logical statement(s). Each
+  condition can reference another condition, parameter value or mapping.
+    ```yaml
+    Conditions:
+      CreateProdResources: !Equals [!Ref EnvType, prod]
+    ```
++ Mappings - static variables in a form of map of values, e.g. region
+  corresponding to AMI. Use `Fn::FindInMap` function to retrieve a value from
+  specific key - `!FindInMap [Mapname, TopLevelKey, SecondLevelKey]`
     ```yaml
     Mappings:
       RegionMap:
@@ -56,8 +80,15 @@ Only resources section is mandatory.
     ```
 + Transform - reference macros, re-usable code, or external code,
   e.g. Lambda code.
-+ Resources
-+ Outputs
++ Resources (mandatory)
+    ```yaml
+    Resources:
+      ResourceName:
+        Type: AWS::AWSProductName::DataTypeName
+        Properties:
+          [...]
+    ```
++ Outputs - information about created resources
     ```yaml
     Outputs:
       WebsiteURL:
@@ -68,11 +99,27 @@ Only resources section is mandatory.
             "WebsiteURL"]
     ```
 
+### Intrinsic functions
+
++ Ref - when referencing resources returns physical id
++ Fn:GetAtt - get attributes of resources by passing attribute name
++ Fn:FindInMap
++ Fn:ImportValue
++ Fn:Join
++ Fn:Sub - create interpolated strings, must contain `${VariableName}`
++ Condition functions:
+    + Fn:If
+    + Fn:Not
+    + Fn:Equals
+
+---
+
 ### Exporting values
 
 To share data between stacks export using `Outputs` block - `Export` field is
 used to set the name of the resource to be exported. `Fn::ImportValue` function
-is used to import value using this name.
+is used to import value using this name. Exported stack can not be deleted
+until all references are deleted.
 
 Exporter:
 ```yaml
@@ -95,11 +142,12 @@ SubnetId:
     Fn::Sub: ${ExporterStackName}-SubnetId
 ```
 
----
+# Stacks
 
-### Nested stacks
+### Nested stack
 
-Template within a template that allows re-using common resources.
+Template within a template that allows re-using common resources. To updated a
+nested stack always update parent stack.
 
 ```yaml
 Resources:
@@ -110,6 +158,64 @@ Resources:
       Parameters:
         Foo: "bar"
 ```
+
+---
+
+### ChangeSet
+
+The difference between currently deployed version and new template definition.
+Does not confirm if update will be successful.
+
+---
+
+### StackSet
+
+Create, update, or delete stacks across multiple accounts and regions.
+Administrator can create a StackSet, while trusted accounts can create, update,
+delete stack instances from a StackSet.
+
+## Operations
+
+By default update action is allowed on all resources. _Stack Policies_ allow
+protecting certain resources from changes - defined in a JSON document (similar
+to IAM policy). When Stack Policy is in place, all resource are protected by
+default, therefore, an explicit `Allow` policy should be in place to allow
+updates.
+```json
+{
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "Update:*",
+      "Principal": "*",
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+### Rollback
+
+By default if stack creation fails, every rolls back (gets deleted). Optionally
+rollback feature can be disabled, which helps with troubleshooting - only keeps
+successfully created resources, failed resources are removed or rolled back, if
+they existed before.
+
+---
+
+### Notifications
+
+Supports SNS Topic. Notifies stack state changes, such as rollback in progress,
+stack being created, deleted and so on.
+
+---
+
+### Drift
+
+Drift detection doesn't support all resources (but does most). Drift detection
+mechanism must be triggered manually, which would show the current and expected
+(defined in template) results for each drifted resource.
+
 
 ## Serverless Application Model
 
