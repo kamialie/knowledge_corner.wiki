@@ -263,7 +263,8 @@ $ curl http://169.254.169.254/latest/meta-data/
 Managed service that provides a platform (single interface) for deploying and
 scaling web apps and services. Free of charge - pay only for underlying
 resources. Supports applications written in Java, PHP, Python, Ruby, Go, .NET,
-and Node.js.
+and Node.js. Also supports Packer Builder, single, multi-container or
+preconfigured Docker; even custom platform (advanced).
 
 Client is responsible for code and configuration settings, while `Beanstalk`
 manages necessary resources for deploying and running the application: capacity
@@ -281,6 +282,10 @@ Environment tiers:
 + worker environment - exposed `SQS` queue receives tasks, while workers
   pull them
 
+Worker environment can also run jobs on schedule. Requires `cron.yaml` file in
+the root directory to define schedule. More on
+[worker environment](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features-managing-env-tiers.html).
+
 RDS can be deployed as part of `Beanstalk` or separately. First option is
 useful for testing and quick deployment, because database will be deleted as
 part of `Beanstalk` environment. Production setup mostly deploys database
@@ -291,7 +296,12 @@ information (environment properties).
 Docker integration allows deploying Docker container either to a single EC2
 instances or `ECS` cluster.
 
+`Elastic Beanstalk Cloning` feature allows quickly creating a duplicate
+environment (primary use is testing).
+
 ### Deployment options
+
+[Documentation summary](https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.deploy-existing-version.html).
 
 | Strategy Name | Description   |
 |:--------------|---------------|
@@ -300,6 +310,12 @@ instances or `ECS` cluster.
 | Rolling with additional batch | Deploy new version in additional batch of instances, thus, maintaining full capacity   |
 | Immutable     | Deploy new version on new set of hosts before deleting old ones. Fits best mission critical production systems    |
 | Traffic splitting | Perform Immutable deployment, and direct percentage of traffic to new deployment. Enables canary testing  |
+
+Deployment modes:
++ single instance - includes a single EC2 instance with Elastic IP and optional
+  RDS database
++ HA with load balancer - includes all components for production deployment -
+  load balancer, HA RDS, ASG across multiple AZs
 
 ---
 
@@ -324,6 +340,23 @@ different directory:
 + `.platform/hooks/predeploy` - after configuring and setting up application
   and web server, but before their deployment
 + `.platform/hooks/postdeploy` - after application has been deployed
+
+---
+
+### Beanstalk Lifecycle Policy
+
+Beanstalk can store at most 1000 application versions per account. Lifecycle
+policy is used for removing old versions - based on time or space (too many
+versions). A separate option can still keep the bundle in S3 for recovery.
+
+---
+
+### Beanstalk Extensions
+
+All parameters set in UI can be configured via code - `.ebextensions`
+directory. Config file supports JSON and YAML, file extension must be
+`.config`. Can also contain CloudFormation resources to provision any
+additional AWS resources.
 
 # Elastic Container Service
 
