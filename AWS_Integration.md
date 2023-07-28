@@ -21,7 +21,7 @@ is up to 256KB.
 
 Producer sends message to `SQS`. Consumer polls messages from `SQS` (up to 10
 messages at a time) and deletes them from the queue. It is possible to have
-multiple producers and consumers.
+multiple producers and consumers (also supports Lambda).
 
 Encryption at rest can be configured using `KMS`. `SQS` access can be
 configured through `IAM` policies and `SQS` access policy (resource policy).
@@ -44,7 +44,12 @@ _FIFO_ queue enforces message ordering. As a result has a limited
 throughput - 300 msg/s without batching, 3000 msg/s with. Also guarantees
 exactly once delivery and no duplicates. Queue name must end with `.fifo`.
 `Group ID` can be used to group together similar messages. Only one consumer
-can be configured per group.
+can be configured per group. Guarantees the order within a group.
+
+De-duplication period is 5 minutes (duplicates that arrive within that period
+is removed).
++ content-based - SHA-256 of message body
++ explicitly provided _message duplication id_
 
 ---
 
@@ -74,10 +79,13 @@ based on responses).
 
 A threshold (`MaximumReceives`) can be set on how many times a message can go
 back to the queue. Once it's hit, a message is placed in DLQ, basically a
-different `SQS` queue.
+different `SQS` queue. DLQ must follow original queue type - standard or FIFO.
 
 Make sure to analyze failed messages, as they will expire as normal messages
 do - set a big retention setting.
+
+_Redrive to Source_ feature allows to send message from DLQ back to original
+queue, after, for example, some fixes are performed on original consumers.
 
 ---
 
