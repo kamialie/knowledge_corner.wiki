@@ -119,7 +119,8 @@ instead of creating/deleting them.
 Pub/sub service.
 
 Producer sends messages to one topic, which can have multiple receivers. Up to
-10 million subscriptions per topic, up to 100000 topics per account.
+10 million subscriptions per topic, up to 100000 topics per account. Supports
+cross-region delivery, e.g. `SNS` + `SQS` pattern.
 
 Subscribers:
 + `SQS`
