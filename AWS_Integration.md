@@ -129,7 +129,7 @@ Subscribers:
 + Email
 + SMS
 + Mobile notification
-+ `Kinesis`
++ `Kinesis Firehose`
 
 Publish options:
 + topic - create topic, add subscription(s), publish to topic (SDK)
@@ -173,32 +173,26 @@ metrics, IoT telemetry data, etc.
 + KPL - Kinesis Producer Library
 + KCL - Kinesis Consumer Library
 
-### Data Stream
+## Data Stream
 
 Capture, process, and store data streams.
 
 One stream is made of multiple _shards_. Each _shard_ has a fixed read
 throughput of 5 msg/s (max 2MB/s) and write throughput of 1000 msg/s (max
 1MB/s). Shards can be added or removed later on; more shards increase stream's
-total throughput.
+total throughput. Capacity modes:
++ provisioned - choose number of shards, scale manually; pay per hour per shard
++ on-demand - default capacity of 4MB/s or 4000 msg/s, automatically scales
+  based on observed throughput peak in the last 30 days
 
-Producer creates and sends a _record_ that consists of _partition key_ and
-_data blob_ (up to 1MB). `Kinesis` creates a _record_ with the same _partition
-key_, adds a unique _sequence number_ (guarantees the order) and sends it to
-consumers. Only one consumer can be configured per shard.
+Producer creates and sends a _data record_ that consists of _partition key_ and
+_data blob_ (up to 1MB). _Sequence number_ is also added, which is unique per
+partition key within shard. `Kinesis` creates a _record_ with the same
+_partition key_, adds a unique _sequence number_ (guarantees the order) and
+sends it to consumers. Only one consumer can be configured per shard.
 
 _Partition key_ is used to determine where _record_ is going to go (which
 shard). Same _partition key_ guarantees same shard.
-
-Producers:
-+ SDK, KPL
-+ Kinesis agent
-
-Consumers:
-+ SDK, KCL
-+ `Lambda`
-+ `Kinesis Data Firehose`
-+ `Kinesis Data Analytics`
 
 Consumption options:
 + shared - 2MB/s per shard for all consumers (pull mode)
@@ -207,13 +201,43 @@ Consumption options:
 Billing is based on number of shards. Retention can be set from 1 (default) to
 365 days and allows data reprocessing (replay). Data in `Kinesis` is immutable.
 
-_Enhanced fan-out_ feature provides each stream consumer it's own read
-throughput (default behavior shares shard throughput evenly across all
-consumers).
+### Producers
+
+Producers:
++ SDK
++ Kinesis Producer Library (built on top of SDK)
++ Kinesis agent (built on top of KPL)
+
+`PutRecord` API request sends the data to Kinesis.
+
+Handling `ProvisionedThroughputExceeded` error:
++ choose highly distributed partition key
++ implement retries with exponential backoff
++ increase number of shards (shard splitting)
+
+Shard can only be split into 2 in a single operations - old shard is closed and
+will be deleted once all data has expired. Merging shards is done in a similar
+fashion.
 
 ---
 
-### Data Firehose
+### Consumers
+
++ SDK
++ Kinesis Client Library - Java library to read from Data Stream; each shard
+  can be read by one KCL instance (1:1 relationship); checkpointing progress is
+  managed via `DynamoDB` - in case a reader restarts or if shared scale
+  in/down, so that existing readers can split the work or also scale
++ `Lambda`
++ `Kinesis Data Firehose`
++ `Kinesis Data Analytics`
+
+_Enhanced fan-out_ feature provides each stream consumer it's own read
+throughput (default behavior shares shard throughput evenly across all
+consumers). Uses `SubscribeToShard` API, which implements the push model.
+Classic option uses `GetRecords` API, which follows pull model.
+
+## Data Firehose
 
 Load data streams into AWS data stores. Fully managed, automatically scaled,
 serverless. Also called Delivery Stream.
@@ -235,7 +259,7 @@ Destinations:
 + AWS
 	+ `S3`
 	+ `Redshift` (copy through `S3`)
-	+ `ElasticSearch`
+	+ `OpenSearch`
 + 3rd party (and more)
 	+ Datadog
 	+ Splunk
@@ -252,12 +276,11 @@ used for time-series analytics, real-time dashboards and metrics.
 
 Data sources:
 + `Kinesis Data Stream`
-+ `Kinesis Data Firehose`
++ `Kinesis Data Firehose` or `Managed Apache Kafka` for Apache Flink flavor
 
 Destinations:
-+ `S3`
-+ `RedShift`
-+ `OpenSearch`
++ `Kinesis Data Stream`
++ `Kinesis Data Firehose`
 
 ---
 
