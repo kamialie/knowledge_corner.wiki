@@ -5,6 +5,7 @@
 	+ [Log](#log)
 	+ [Agent](#agent)
 	+ [Alarm](#alarm)
+    + [Synthetics Canary](#synthetics-canary)
 	+ [Dashboard](#dashboard)
 + [CloudTrail](#cloudtrail)
 + [Trusted Advisor](#trusted-advisor)
@@ -63,10 +64,17 @@ parameter.
 
 ## Log
 
-`CloudWatch Logs` aggregate logs from various sources. Apps can send logs using
-SDK. Many AWS services can send logs out-of-the-box - `Beanstalk`, `ECS`,
-`Lambda`, `VPC`, `API Gateway`, `Cloudtrail`, `Route53`, etc. Logs can be
-exported to `S3` or `OpenSearch`.
+`CloudWatch Logs` aggregates logs from various sources.
++ SDK
++ CloudWatch Logs Agent
++ CloudWatch Unified Agent
++ AWS services like `Elastic Beanstalk`, `ECS`, `Lambda`, `VPC`, etc
+
+Logs can be sent to `S3` (export), `Kinesis`, `Lambda` or `OpenSearch`. _Logs
+subscription_ provides real-time log events; targets are `Kinesis Data Streams`,
+`Kinesis Data Firehose` and `Lambda`. _Subscription filter_ can be additionally
+applied to choose which logs should be delivered. Cross account subscription is
+also possible.
 
 Logs are stored in _log groups_ (usually represents an app). _Log streams_
 within _groups_ represent instances within app, log files or containers. Logs
@@ -75,7 +83,7 @@ group level. Logs can be tailed from AWS CLI.
 
 Common issue - correct `IAM` permissions to send logs.
 
-Logs can use filter expression for searching and alarm triggering. `Log
+Logs can use filter expression for searching and alarm triggering. `Logs
 Insights` allow adding log query results to dashboard.
 
 Filter results with JSON specific syntax format. F.e. see all events performed
@@ -91,6 +99,9 @@ granular system-level metrics (RAM, processes, etc) and logs to `CloudWatch`
 (source VM must have appropriate permissions). Configurations can be fetched
 from `SSM Parameter Store`.
 
+`Logs Agent` is now deprecated, users should switch to `Unified Agent` (can be
+configured using `Parameter Store`).
+
 + [quick start](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/QuickStartEC2Instance.html)
 + [installation](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/install-CloudWatch-Agent-on-EC2-Instance.html)
 + [configuration](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/create-cloudwatch-agent-configuration-file-wizard.html)
@@ -100,9 +111,14 @@ from `SSM Parameter Store`.
 $ sudo /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file:/opt/aws/amazon-cloudwatch-agent/bin/config.json -s
 ```
 
+## Metrics
+
+`Logs Metric Filter` can create a custom metric based on a log pattern.
+Publishes only metric data after it was configured.
+
 ## Alarm
 
-Trigger notifications based on metrics or logs metrics filter.
+Trigger notifications based on metrics or logs metric filter.
 
 States:
 + __OK__ - not triggered
@@ -118,6 +134,9 @@ Targets (actions):
 Alarm on high resolution custom metric can be set to a period of 10 or 30
 seconds. Regular alarm can be set to multiples of 60 seconds.
 
+_Composite Alarm_ monitors the state of multiple alarms using __AND__ or __OR__
+conditions.
+
 Create an alarm for `CloudTrail` event:
 1. Select Logs -> Log Group Metrics -> __IncomingLogEvents__ metric
 2. Set _statistic_ to __sum__, _period_ to __1 minute__
@@ -129,6 +148,12 @@ Set alarm state to __ALARM__ for testing:
 ```shell
 $ aws cloudwatch set-alarm-state --alarm-name <name> --state-value ALARM --state-reason "testing"
 ```
+
+## Synthetics Canary
+
+Custom script to monitor APIs, URLs or websites. Usually used to reproduce
+customer interaction. Script can be written in Node.js or Python, also have
+access to headless Google Chrome browser. Can run once or on schedule.
 
 ## Dashboard
 
