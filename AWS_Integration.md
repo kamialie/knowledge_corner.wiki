@@ -300,6 +300,8 @@ _Event buses_ can be accessed from different accounts. Types:
 + partner - receive event from 3rd party services (Zendesk, DataDog, etc)
 + custom - created by client
 
+Events sent to `EventBridge` event bus can be archived and replayed.
+
 _Schema registry_ allows events to be structured in a certain way to make it
 predictable for receiving applications. Can be versioned.
 
