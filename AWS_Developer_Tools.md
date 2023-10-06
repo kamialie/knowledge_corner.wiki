@@ -1,6 +1,9 @@
 # Contents
 
 + [X-Ray](#x-ray)
+    + [Sampling settings](#sampling-settings)
+    + [Configuring application](#configuring-application)
++ [AWS Distro for OpenTelemetry](#aws-distro-for-opentelemetry)
 + [CodeCommit](#codecommit)
 + [CodeBuild](#codebuild)
 + [CodeDeploy](#codedeploy)
@@ -19,14 +22,62 @@ Java, Node.js, Python, .NET, Go, and Ruby. Automatically captures API calls
 metadata made to AWS services with AWS SDK. X-Ray agent needs to be installed
 on `EC2`, and application needs to use AWS SDK in order to send trace data.
 For applications running in containers in `ECS` X-Ray agent needs to run in a
-separate container.
+separate container, either one per node or as a side car.
+
+---
 
 _Service map_ is a visual representation of an application - various parts that
 communicate with each other via HTTP.
 
 _Annotations_ are additional data about request that can be recorded alongside
 it. It is a key-value pairs that are indexed that can later be filtered and
-searched.
+searched. _Metadata_ is similar to annotations, but are not indexed.
+
+_Segments_ represent information sent per application, _subsegments_ are
+optional nesting for adding more details, _trace_ is a collection of segments
+that form end-to-end trace.
+
+### Sampling settings
+
+By default SDK records the first request each second (aka reservoir) and 5% (aka
+rate) of any additional requests. _Reservoir_ defines number of requests per
+second. Both settings can be customized. Doesn't require restart of application(s).
+Both settings set to 1 would result in all requests being sent to X-Ray
+service, debug use case. Settings are located in `CloudWatch` settings page.
+
+---
+
+### Configuring application
+
+Enable in 2 steps:
+1. Import AWS X-Ray SDK in you code (Java, Python, Go, Node.js, .NET) - requires
+  little modification, SDK automatically captures AWS API calls, HTTP requests,
+  and database calls
+2. Install X-Ray daemon or enable X-Ray AWS Integration - acts as a low level
+   UDP package interceptor; also requires IAM permissions to write to X-Ray
+
+To enable in Lambda, ensure that:
++ IAM role contains required permission, `AWSX-RayWriteOnlyAccess`
++ X-Ray is imported in code
++ Lambda X-Ray _Active Tracing_ is enabled
+
+`AWS_XRAY_DAEMON_ADDRESS` is used by SDK to find a _local_ daemon it needs to
+publish data to.
+
+Required write APIs (used by daemon); needs access to write data and to read
+sampling settings:
++ `PutTraceSegments`
++ `PutTelemetryRecords`
++ `GetSamplingRules`
++ `GetSamplingTargets`
++ `GetSamplingStatisticsSummaries`
+
+# AWS Distro for OpenTelemetry
+
+AWS supported distribution of open-source OpenTelemetry project. Provides a
+single set of APIs, libraries, agents and collector services. Similar to X-Ray,
+able to collect distributed traces and metrics from custom applications, and
+metadata from AWS resources and services.
 
 # CodeCommit
 
