@@ -717,6 +717,22 @@ Signer types:
 
 ---
 
+### CloudFront Function
+
+Lightweight functions (in JavaScript) for high-scale, latency sensitive CDN
+customizations. Applies only to viewer requests and responses (client to and
+from CloudFront). Can be scaled to millions of request with sub-millisecond
+response time.
+
+Use cases:
++ Cache key normalization (transform request attribute, such as headers,
+  cookies, URL, etc, to optimal cache key)
++ Header manipulation (insert/modify/delete HTTP headers in request or response)
++ URL rewrite or redirect
++ Request authentication and/or authorization
+
+---
+
 ### Costs
 
 `Edge locations` have different pricing (per GB) depending on location. More
