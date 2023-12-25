@@ -17,6 +17,17 @@
 + [EKS](#elastic-kubernetes-service)
 + [ECR](#elastic-container-registry)
 + [Lambda](#lambda)
+    + [Network settings](#network-settings)
+    + [Limits](#limits)
+    + [Versions](#versions)
+    + [Environment variables](#environment-variables)
+    + [Invocations](#invocations)
+        + [Asynchronous invocation](#asynchronous-invocation)
+        + [S3 Event Notification](#s3-event-notification)
+        + [Event Source Mapping](#event-source-mapping)
+    + [Monitoring and Logging](#monitoring-and-logging)
+    + [Layers](#layers)
+    + [Edge](#edge)
 + [Other services](#other-services)
 
 # Elastic Compute Cloud
@@ -515,7 +526,8 @@ $ aws ecr get-login-password --region <region> | docker login --username AWS
 # Lambda
 
 Serverless event-driven compute service. Runs virtual functions on demand.
-Pricing is based on # of requests, compute time and memory amount used.
+[Pricing](https://aws.amazon.com/lambda/pricing/) is based on # of requests,
+compute time and memory amount used.
 
 Use cases:
 + backend processing
@@ -532,57 +544,203 @@ Supported languages:
 + Ruby
 + Custom Runtime API (open source)
 
-Lambda Container Image can be used to run code in other languages (must
-implement Lambda Runtime API).
+Lambda Container Image can be used to run code in other languages (base image
+must implement Lambda Runtime API). Maximum image size is 10GB, ECR is used to
+host the image. Base images already exist for common languages, e.g. Python Go,
+Ruby, custom one also can be created. Containers can be tested locally using
+Lambda Runtime Interface Emulator.
 
-Handler - `<filename_without extention>.<function_name>`
+Handler (setting) - `<filename_without extention>.<function_name>`.
+
+_Event_ object is a JSON document containing all the details on the original
+event that Lambda function will process, e.g. source name, parameters. Lambda
+runtime converts this document to corresponding object depending on runtime,
+e.g. dict in Python.  _Context_ object is a JSON document describing
+Lambda function itself, e.g. request ID, memory limit, log group name. It is
+also passed to function at runtime.
+
+Lambda _Execution Context_ is a temporary runtime environment that consists of
+all dependencies, such as HTTP or SDKs clients, database connections and so on.
+Execution Context is maintained after Lambda function has finished in
+anticipation of another Lambda function execution; thus, it is recommended to
+initialize clients and variables outside of handler function, so it can be
+re-used across invocations. Also includes `/tmp` directory - can be used to
+download a big file or share files across invocations (cache).
+
+_Function URL_ is a unique URL endpoint that doesn't change. Helps to expose
+Lambda function without API Gateway or ALB. This URL can only be accessed
+through public internet. Can be applied to `$LATEST` or aliases, but not to
+specific versions. Resource-based policy can configure which AWS accounts, CIDR
+block or IAM entities can trigger this function. Available security settings
+(AuthType):
++ None - allow public and unauthenticated access, only resource based
+  policy is in effect
++ AWS_IAM - IAM is used to authenticate and authorize requests, principal
+  must have `lambda:InvokeFunctionURL` permission
+
+## Network settings
 
 By default, executes in AWS owned `VPC`, which grants it access to public
 internet, and, therefore, all public endpoints and services of AWS. Optionally
 enable `VPC` access, if Lambda needs to interact with private resources -
 subnet ID and security group ID are needed (ENI is set up in private `VPC` to
 enable connection to resources within this `VPC`). This also makes the function
-a subject to routing rules. Internet access can be configured by routing
+a subject to routing rules.
+
+Deploying Lambda function in public subnet does not automatically assign public
+IP and internet access to it. Internet access can be configured by routing
 outbound traffic to `NATGW`.
 
-### Limits
+## Limits
 
-| Component	| Maximum value	| Description	|
-|:---------:|:-------------:|---------------|
-| Execution time	| 15 minutes	|	|
-| Memory	| 10 GB	| Minimum is 128MB with 1MB increments; increasing RAM also improves CPU and network	|
-| Environment variables	| 4KB	|	|
-| "Function container"	| 512MB	|  `/tmp` directory - can be used to load files at startup	|
-| Deployment file size	| 50MB	| compressed .zip	|
-| Concurrent executions	| 1000	| can be increased	|
+| Component	            | Maximum value	| Description	|
+|:---------------------:|:-------------:|---------------|
+| Execution time	    | 15 minutes	| Default is 3 seconds. |
+| Memory	            | 10 GB         | Minimum is 128MB with 1MB increments; increasing RAM also improves CPU and network performance. 1792 MB of RAM is equivalent to 1 vCPU; more RAM would result on more vCPUs assigned, and multi-threading should be utilized	|
+| Environment variables	| 4KB	        |	|
+| "Function container"	| 10GB	        |  `/tmp` directory - can be used to load files at startup. 500MB is provided by default; extra space also incurs additional costs.	|
+| Deployment file size	| 50MB	        | Compressed .zip. Maximum size for uncompressed function code + dependencies is 250MB 	|
+| Concurrent executions	| 1000	        | Can be increased	|
 
 Code + dependencies (uncompressed) - max 250MB.
 
 There is also a concurrent execution limit across all functions in a region,
 which acts as a safety feature. Default is 1,000 per region; if exceeded
-`TooManyRequestsException` error is shown with status code 429. Can be
-increased through request to AWS support. _Reserved concurrency_ guarantees
-that a set number of executions is always available, but also acts as a limit.
+`TooManyRequestsException` error is shown with status code 429 for synchronous
+invocation, for async see below. Can be increased through request to AWS
+support. _Reserved concurrency_ guarantees that a set number of executions is
+always available, but also acts as a limit. Once one function reaches the limit
+of concurrent executions, it also throttles other functions in the same region.
+Currently unreserved capacity (shared across all functions in a given region)
+automatically gets increased based on usage, but could also be raised through
+AWS support request.
 
----
+## Versions
 
-### Versions
+`$LATEST` marks the latest code (version) uploaded to Lambda. Each alteration
+(code or attributes) create a new version. Version is immutable - code,
+environment variables and other attributes can not be changed.
 
-`$LATEST` marks the latest code uploaded to Lambda. _Aliases_ can be used to
-reference different _versions_ of code, e.g. development/prod environments.
-First, a new _version_ has to be published (AWS also exposes it via unique ARN,
-which include version number at the end). Then an _alias_ can be created, which
-point to specific version. AWS also creates another ARN for _alias_.
+_Aliases_ can be used to reference different _versions_ of code, e.g.
+development/prod environments. First, a new _version_ has to be published (AWS
+also exposes it via unique ARN, which include version number at the end). Then
+an _alias_ can be created, which points to specific version. AWS also creates
+another ARN for _alias_. Alias can only reference a version, not another alias.
 
-_Weighted alias_ defined percentage-wise how much traffic will be served
+_Weighted alias_ defines percentage-wise how much traffic will be served
 between specified versions to be able to test changes without full roll out.
 
+## Environment variables
+
+Environment variables are a key/value pairs in a _string_ form. Lambda service
+adds system environment variables as well. Secrets can also be stored as
+environment variables; can be encrypted by the Lambda service key or CMK.
+
+## Invocation
+
+Synchronous invocation waits for the returned result. Error handling must be
+performed on client side (retries, etc). Triggered by user (CLI, SDK, API
+Gateway, ALB, CloudFront, etc), service (AWS Cognito, AWS Step Functions) or
+other services (Amazon Alexa, Kinesis Data Firehose).
+
+Lambda can be exposed as an HTTP(S) endpoint via ALB or API Gateway. For ALB it
+must be registered in a target group; HTTP payload will be transformed into
+JSON document. Lambda should return a JSON, which ALB will convert to HTTP (so
+initial JSON should follow some rules). ALB _multi-header values_ feature can
+be enabled to allow passing multiple values for HTTP headers or query strings,
+e.g. `example.com/path?key=value1&key=value2`. This will be converted to an
+array - `{"key": ["value1", "value2"]}`.
+
+_Destinations_ can be configured to report successful or failed events for
+asynchronous invocations. Available services are SNS, SQS, Lambda, and
+EventBridge (recommended over DLQ, as it offers more services). For Event
+Source Mapping it can be set only for discarded event batches; supported
+services are SNS and SQS.
+
+### Asynchronous invocation
+
+Asynchronous invocation works with number of AWS services, such as S3, SNS,
+CloudWatch Events, etc. Events are registered in the internal _Event Queue_,
+which Lambda is reading from.
+
+On error events Lambda performs maximum (can be configured anywhere from 0 to
+2) 2 more attempts (total of 3 attempts): 1 minute after first attempt, 2
+minutes after 2 attempt. This means that single event may be processed 3 times,
+thus, Lambda function should be _idempotent_. DLQ can be additionally set up
+(SNS or SQS) to process failed attempts later. Lambda function will need
+additional IAM permission to be able to perform `SendMessage` call on SQS.
+
+_Destinations_ allows configuring destinations for successful and failed
+events, which can be SQS, SNS, another Lambda, or EventBridge.
+
 ---
 
-### @Edge
+### S3 Event notification
+
+Typical patterns include delivering directly to Lambda function asynchronously
+or to SQS queue, which is later read by Lambda function. Events are Typically
+delivered in seconds, but could take a minute or longer as well. For
+non-versioned objects this could result in a single event for 2 writes that are
+made at the same time. To ensure each action results in an event, enable bucket
+versioning.
+
+---
+
+### Event Source Mapping
+
+Supported on:
++ Kinesis Data Streams
++ SQS and SQS FIFO queue
++ DynamoDB Streams
+
+Lambda pulls (synchronously) data from source. Internally Event Source Mapping
+within Lambda services polls the source; upon receiving a batch it invokes
+Lambda function with event batch.
+
+By default, if function returns an error, the entire batch is reprocessed until
+function succeeds or items in the batch expire. To ensure in-order processing
+for shards, processing for the affected shared is paused until error is
+resolved; one of the following resolutions can be performed:
++ discard old events (can go to _destination_) - SQS or SNS
++ restrict number of retries
++ split the batch
+
+For queues a _long polling_ is used, where batch size can also be specified.
+Recommended queue visibility timeout is 6x the Lambda function timeout.
+DLQ can be used only on the queue, since synchronous Lambda function doesn't
+have such a feature.
+
+## Monitoring and logging
+
+Execution logs are stored in CloudWatch Logs; make sure Lambda function has IAM
+permissions to write to CloudWatch Logs.
+
+Metrics (invocations, duration, concurrent executions, error counts, success
+rate throttles, async delivery failures, iterator age for Kinesis and DynamoDB
+Streams) are displayed in CloudWatch metrics.
+
+X-Ray tracing can also be enabled, which is called _Active Tracing_, which runs
+X-Ray daemon for you. Ensure Lambda function has correct permissions, namely
+_AWSXRAYDaemonWriteAccess_ managed policy. The following environment variables
+allow communication with the daemon:
++ `_X_AMZN_TRACE_ID`
++ `AWS_XRAY_CONTEXT_MISSING` - default is LOG_ERROR
++ `AWS_XRAY_DAEMON_ADDRESS` - in the form of `<ip_address>:<port>`
+
+## Layers
+
+Use cases:
++ Custom runtimes (C++, Rust, etc).
++ Externalize dependencies to re-use them - enabled faster update of core logic
+  and sharing common libraries across multiple functions
+
+Maximum 5 layers per function, maximum 250MB total (maximum Lambda package
+size).
+
+## @Edge
 
 Deploy function alongside `CloudFront` instead of a specific region. `Lambda`
-can be used to change requests and responses of `CloudFront`
+can be used to change requests and responses of `CloudFront`:
 + viewer request - modify client's request
 + origin request - modify `CloudFront`'s request
 + origin response - modify origin's response to `CloudFront`
