@@ -19,6 +19,7 @@
 + [ECR](#elastic-container-registry)
 + [Lambda](#lambda)
     + [Network settings](#network-settings)
+    + [Lambda Storage Options](#lambda-storage-options)
     + [Limits](#limits)
     + [Versions](#versions)
     + [Environment variables](#environment-variables)
@@ -27,7 +28,6 @@
         + [S3 Event Notification](#s3-event-notification)
         + [Event Source Mapping](#event-source-mapping)
     + [Monitoring and Logging](#monitoring-and-logging)
-    + [Layers](#layers)
     + [Edge](#edge)
 + [Other services](#other-services)
 
@@ -573,14 +573,6 @@ e.g. dict in Python.  _Context_ object is a JSON document describing
 Lambda function itself, e.g. request ID, memory limit, log group name. It is
 also passed to function at runtime.
 
-Lambda _Execution Context_ is a temporary runtime environment that consists of
-all dependencies, such as HTTP or SDKs clients, database connections and so on.
-Execution Context is maintained after Lambda function has finished in
-anticipation of another Lambda function execution; thus, it is recommended to
-initialize clients and variables outside of handler function, so it can be
-re-used across invocations. Also includes `/tmp` directory - can be used to
-download a big file or share files across invocations (cache).
-
 _Function URL_ is a unique URL endpoint that doesn't change. Helps to expose
 Lambda function without API Gateway or ALB. This URL can only be accessed
 through public internet. Can be applied to `$LATEST` or aliases, but not to
@@ -605,6 +597,49 @@ Deploying Lambda function in public subnet does not automatically assign public
 IP and internet access to it. Internet access can be configured by routing
 outbound traffic to `NATGW`.
 
+## Lambda Storage Options
+
+Long-term storage options include S3, EFS, and AWS database options. For EFS
+both function and EFS must reside in the same VPC.
+
+External libraries and dependencies can also be packaged together with the
+source code, and, therefore, be included in a deployment package, though
+_layers_ are preferred. Deployment package size (total) is applied both to
+all files that are uploaded the same way (either in layer or zip package form).
+For deployment package greater than 50MB, store it in S3 first, then reference
+in Lambda function service.
+
+Lambda _Execution Context_ is a temporary runtime environment that consists of
+all dependencies, such as HTTP or SDKs clients, database connections and so on.
+Execution Context is maintained after Lambda function has finished in
+anticipation of another Lambda function execution.
+
+_Static initialization_ is part of Execution Context and is the 3rd phase (after
+downloading code, configuring runtime and other configurations), where external
+libraries and dependencies are imported, and external connections (clients) are
+set. To reduce initialization time it is recommended to initialize clients and
+importing libraries outside of handler function, so it can be re-used across
+invocations. Also import only necessary dependencies from SDKs.
+
+### Tmp
+
+Execution context also includes `/tmp` directory - can be used to download a big
+file or share files across invocations that share execution environment (cache).
+Has it's own lifetime, but data stored there should be assumed not to be
+available after a single function execution.
+
+---
+
+### Layers
+
+Use cases:
++ Custom runtimes (C++, Rust, etc).
++ Externalize dependencies to re-use them - enabled faster update of core logic
+  and sharing common libraries across multiple functions
+
+Maximum 5 layers per function, maximum 250MB total (maximum Lambda package
+size).
+
 ## Limits
 
 | Component	            | Maximum value	| Description	|
@@ -612,7 +647,7 @@ outbound traffic to `NATGW`.
 | Execution time	    | 15 minutes	| Default is 3 seconds. |
 | Memory	            | 10 GB         | Minimum is 128MB with 1MB increments; increasing RAM also improves CPU and network performance. 1792 MB of RAM is equivalent to 1 vCPU; more RAM would result on more vCPUs assigned, and multi-threading should be utilized	|
 | Environment variables	| 4KB	        |	|
-| "Function container"	| 10GB	        |  `/tmp` directory - can be used to load files at startup. 500MB is provided by default; extra space also incurs additional costs.	|
+| "Function container"	| 10GB	        |  `/tmp` directory - can be used to load files at startup. 512MB is provided by default; extra space also incurs additional costs.	|
 | Deployment file size	| 50MB	        | Compressed .zip. Maximum size for uncompressed function code + dependencies is 250MB 	|
 | Concurrent executions	| 1000	        | Can be increased	|
 
@@ -623,11 +658,11 @@ which acts as a safety feature. Default is 1,000 per region; if exceeded
 `TooManyRequestsException` error is shown with status code 429 for synchronous
 invocation, for async see below. Can be increased through request to AWS
 support. _Reserved concurrency_ guarantees that a set number of executions is
-always available, but also acts as a limit. Once one function reaches the limit
-of concurrent executions, it also throttles other functions in the same region.
-Currently unreserved capacity (shared across all functions in a given region)
-automatically gets increased based on usage, but could also be raised through
-AWS support request.
+always available, while restricting other concurrent requests, but also acts as
+a limit. Once one function reaches the limit of concurrent executions, it also
+throttles other functions in the same region.  Currently unreserved capacity
+(shared across all functions in a given region) automatically gets increased
+based on usage, but could also be raised through AWS support request.
 
 ## Versions
 
@@ -681,11 +716,16 @@ On error events Lambda performs maximum (can be configured anywhere from 0 to
 2) 2 more attempts (total of 3 attempts): 1 minute after first attempt, 2
 minutes after 2 attempt. This means that single event may be processed 3 times,
 thus, Lambda function should be _idempotent_. DLQ can be additionally set up
-(SNS or SQS) to process failed attempts later. Lambda function will need
-additional IAM permission to be able to perform `SendMessage` call on SQS.
+(SNS or SQS) to process __failed__ attempts later. Lambda function will need
+additional IAM permission to be able to perform `SendMessage` call on SQS. DLQ
+is associated with a particular version of a function, and can be used as event
+source for another function (to be re-processed later).
 
-_Destinations_ allows configuring destinations for successful and failed
-events, which can be SQS, SNS, another Lambda, or EventBridge.
+_Destinations_ (recommended) allows configuring destinations for successful and
+failed events, which can be SQS, SNS, another Lambda, or EventBridge. Also
+contains _invocation record_, which includes response payload as well, as
+opposed to DLQ, which doesn't contain any information at all (just notifies
+about failed event).
 
 ---
 
@@ -740,16 +780,6 @@ allow communication with the daemon:
 + `_X_AMZN_TRACE_ID`
 + `AWS_XRAY_CONTEXT_MISSING` - default is LOG_ERROR
 + `AWS_XRAY_DAEMON_ADDRESS` - in the form of `<ip_address>:<port>`
-
-## Layers
-
-Use cases:
-+ Custom runtimes (C++, Rust, etc).
-+ Externalize dependencies to re-use them - enabled faster update of core logic
-  and sharing common libraries across multiple functions
-
-Maximum 5 layers per function, maximum 250MB total (maximum Lambda package
-size).
 
 ## @Edge
 
