@@ -586,6 +586,9 @@ Serverless query service for analyzing data in `S3` (built on Presto). Uses
 standard SQL for queries. Charges for the amount of data scanned. Files can be
 in CSV, JSON, ORC, Avro and Parquet.
 
+Before running queries a _result location_ must be set up, which is another S3
+bucket. Also a database and a table must be created/configured.
+
 # Snow
 
 Portable devices used to _collect and process data at edge_ and/or _migrate

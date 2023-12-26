@@ -32,9 +32,6 @@ catalog. Resulting tables can be analyzed by `Athena`, `Redshift Spectrum`,
 managed ETL, supports `S3`, `EMR`, `Redshift`, `DynamoDB`, and `RDS`. Can
 integrate on-prem data stores.
 
-`Athena` - service for querying data in `S3`. Queries can be written in SQL.
-Charges for the amount of data scanned.
-
 `Quicksight` - business intelligent	service enabling dynamic data dashboards.
 
 `CloudSearch` - managed search service for custom apps. Charges per hour and
