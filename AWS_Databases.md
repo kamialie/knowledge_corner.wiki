@@ -134,6 +134,8 @@ efficiency by reducing stress on database and minimizing open connections.
 Supports MySQL, MariaDB, PostgreSQL, MS SQL Server, Aurora. Accessible only
 inside VPC.
 
+Also preserves database connection during failover event.
+
 ---
 
 ### Pricing
@@ -442,6 +444,8 @@ ordering logic and use Redis's feature.
 
 `Auth` - enable password/token authentication.
 
+Typical use case is a session data of a website.
+
 ## Memcached
 
 Great for basic object caching. Scales horizontally, but doesn't provide
@@ -462,6 +466,7 @@ Database solutions:
 + [Managed Blockchain](#managed-blockchain)
 + [SimpleDB](#simpledb)
 + [OpenSearch](#opensearch)
++ [MemoryDB for Redis](memorydb-for-redis)
 
 ### DocumentDB
 
@@ -508,3 +513,17 @@ Limitation compared to `DynamoDB`:
 ### OpenSearch
 
 Managed ElasticSearch. Comes with Kibana and LogStash forming ELK stack.
+
+---
+
+### MemoryDB for Redis
+
+Massively scalable in-memory database (GB to 100TB). Multi-AZ, includes transaction
+log. Can be used as a primary database instead of database plus a cache layer.
+Provides ultra-fast performance.
+
+Use cases:
++ Ultra-fast Redis compatible workloads
++ High performance apps
++ Data intensive, low-latency apps
++ Highly scalable microservices architecture
