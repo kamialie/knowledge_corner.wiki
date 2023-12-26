@@ -6,6 +6,7 @@
 
 + [EC2](#elastic-compute-cloud)
 	+ [AMI](#amazon-machine-image)
+    + [EC2 Image Builder](#ec2-image-builder)
 	+ [Placement groups](#placement-groups)
 	+ [Pricing models](#pricing-models)
 	+ [Spot instance](#spot-instance)
@@ -108,18 +109,39 @@ directly, while IMDSv2 (default in 2023) requires additional steps:
     curl -X PUT "http://169.254.269.254/latest/metadata/profile" -H "X-aws-ec2-metadata-token: $TOKEN"
     ```
 
-### Amazon Machine Image
+## Amazon Machine Image
 
 Customizable OS image for VM instances. Region level resource, however, can be
-copied over regions.
+copied over regions. To encrypt an existing unencrypted AMI follow copying
+process and specify encryption setting. Encryption can only be applied, but not
+removed.
 
 The basic and free of charge is Amazon Linux 2 AMI. Can be downloaded as a VM
 (iso format) to run on VM software, such as VMWare, Hyper-v, etc, on-prem.
 Custom VM can also be imported to run on `EC2` or be saved for DR.
 
----
+## EC2 Image Builder
 
-### Placement groups
+Creates and tests AMI and container images. Can also create a new image
+automatically when software updates (base image) are available, and distribute
+images to other regions and or accounts as well.
+
+_Image Pipeline_ defines end-to-end configuration of building an image. This
+includes _image recipe_, infrastructure (EC2, VPC and other settings),
+distribution (regions and/or accounts to deliver the image) and testing.
+
+_Image Recipe_ defines _source image_ and _build components_ on top of it. Can
+be version controlled and shared. AWS also owns and manages set of build and
+test components that can be used, such as `update-linux` and
+`simple-boot-test-linux`.
+
+For testing stage Image Builder launches an EC2 instance and performs
+configured components (scripts). At a minimum the following managed policies
+are required: `EC2InstanceProfileForImageBuilder`,
+`AmazonSSMManagedInstanceCore`. It also installs SSM agent, which can be set to
+be deleted after testing.
+
+## Placement groups
 
 Specify how instances should be launched.
 
@@ -135,9 +157,7 @@ Available strategies are:
   per group; partition information is available as VM metadata; use cases are
   Kafka, Cassandra, and so on
 
----
-
-### Pricing models
+## Pricing models
 
 | Option		| Savings	|  Use case	| Description	|
 |:-------------:|:---------:|-----------|---------------|
@@ -159,9 +179,7 @@ VMs reservation to 2 medium sized VMs or about 50% of extra large VM.
 If `EBS` is attached, and VM is stopped or terminated, AWS still charges for
 it. Charges also apply for any data transfer out of region.
 
----
-
-### Spot instance
+## Spot instance
 
 Spot instance is launched via `Spot request`:
 + maximum price
@@ -187,9 +205,7 @@ amount of time (in rare cases can still be interrupted).
   availability
 + capacity optimized - pool with the optimal capacity
 
----
-
-### Auto Scaling Group
+## Auto Scaling Group
 
 Defines min, max, and desired number of instances. Performs health checks on
 each instance. Exists within one or more AZs in a single region. Works with
@@ -249,9 +265,7 @@ of _launch template_). Minimum healthy percentage setting specifies how many
 instances must be running at any point in time, warm-up time setting specifies
 how long to wait before assuming new instance is in ready state.
 
----
-
-### EC2 CLI
+## EC2 CLI
 
 ```shell
 # Launch ec2
