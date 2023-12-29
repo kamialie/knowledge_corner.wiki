@@ -17,8 +17,10 @@
 	+ [Workspaces](#workspaces)
     + [Limits](#limits)
 + [DevOps](#devops)
-+ [Other services](#other-services)
 + [CLI](#cli)
+    + [Credentials](#credentials)
+    + [Pagination](#pagination)
++ [Other services](#other-services)
 + [Learning and certification](#learning-and-certification)
 
 # Overview
@@ -304,6 +306,88 @@ requesting an increase, also possible using Service Quotas API.
 `CodeStar` - bootstrapping; complete continuous delivery toolchain for custom
 applications.
 
+# CLI
+
+[Home page](https://docs.aws.amazon.com/cli/index.html),
+[command reference](https://awscli.amazonaws.com/v2/documentation/api/latest/reference/index.html).
+
+CLI is also available in AWS Console as `CloudShell` (terminal icon to the
+right of search bar). Not available in all regions. Automatically assumes
+credentials of the current user - no configuration needed.
+
+Various examples; omitting `--profile NAME` parameter implies the use of
+default profile, specify profile if another one should be used:
+```shell
+# create an s3 bucket, mb stands for make bucket
+$ aws s3 mb s3://test-bucket
+
+# copy files between S3 and EC2:
+$ aws s3 cp s3://test-bucket/file.txt file.txt
+$ aws s3 cp file.txt s3://test-bucket/file.txt
+$ aws s3 cp s3://test-bucket1/file.txt s3://test-bucket/file.txt
+
+# syncing files between S3 and EC2:
+$ aws s3 sync s3://test-bucket1 s3://test-bucket2
+$ aws s3 sync . s3://test-bucket/file.txt
+$ aws s3 sync s3://test-bucket1/file.txt .
+
+# create an ec2 instance 
+$ aws ec2 run-instances --image-id {take from images page} --instance-type t2.micro
+
+# list instances(shows full info in json format):
+$ aws ec2 describe-instances
+
+# query specific info from previous command (second line also utilizes filtering):
+$ aws ec2 describe-instances --query 'Reservations[].Instances[].PublicIpAddress'
+$ aws ec2 describe-instances --query 'Reservations[].Instances[].PublicIpAddress' --filters "Name=platform,Values=windows"
+
+# stop/terminate an instance:
+$ aws ec2 stop-instances --instance-ids {id}
+$ aws ec2 terminate-instances --instance-ids {id}
+```
+
+Create roles in the same page as `IAM->User`, then attach to running `EC2` or
+select when creating it; now access tokens are are automatically rotated and
+can be accessed as this:
+```shell
+$ curl 169.254.169.254/latest/meta-data/iam/security-credentials/
+$ curl 169.254.169.254/latest/meta-data/iam/security-credentials/{output from previous command}/
+```
+
+## Credentials
+
+Configure credentials (will be then asked `Access Key ID` and
+`Secret Acess Key`, which are obtained from `IAM->User->Create User` page and
+can be downloaded as csv); hard-coded way, not preferred (use roles instead).
+```shell
+$ aws configure [--profile NAME]
+$ cat ~/.aws/credentials
+```
+
+CLI looks for credentials in this order:
+1. Command line options, e.g `--region`, `--profile`
+2. Environment variables, e.g. `AWS_ACCESS_KEY_ID`
+3. Credentials file - `~/.aws/credentials`
+4. Configuration file - `~/.aws/config`
+5. Container credentials (ECS tasks)
+6. Instance profile
+
+## Pagination
+
+By default CLI uses a page size of 1,000 items, which means one API call to
+retrieve 1,000 items. If a given command implies retrieving 2,500 items,
+default CLI behavior would be making 3 separate API calls; results, however,
+are merged together before being displayed.
+
++ `--page-size <number>` - adjust background behavior of API calls to execute
+  the command, and retrieve only # of items per API call. Could help to
+  eliminate _time out_ type of errors due to too many items to retrieve.
++ `--max-items <number>` - limit number of items to retrieved and displayed;
+  also includes __NextToken__ to be able to retrieve the next set of items.
+  No __NextToken__ attribute in the response indicates there are no more items
+  to retrieve.
++ `--strating-token` - accepts a token to retrieve next set of items
+
 # Other services
 
 [Marketplace](https://aws.amazon.com/marketplace) - software from third-party
@@ -356,83 +440,6 @@ processes to parent process.
 ## AppSync
 
 Stores and syncs data across mobile and web apps. Uses GraphQL.
-
-# CLI
-
-[Home page](https://docs.aws.amazon.com/cli/index.html),
-[command reference](https://awscli.amazonaws.com/v2/documentation/api/latest/reference/index.html).
-
-CLI is also available in AWS Console as `CloudShell` (terminal icon to the
-right of search bar). Not available in all regions. Automatically assumes
-credentials of the current user - no configuration needed.
-
-Various examples; omitting `--profile NAME` parameter implies the use of
-default profile, specify profile if another one should be used:
-```shell
-# create an s3 bucket, mb stands for make bucket
-$ aws s3 mb s3://test-bucket
-
-# copy files between S3 and EC2:
-$ aws s3 cp s3://test-bucket/file.txt file.txt
-$ aws s3 cp file.txt s3://test-bucket/file.txt
-$ aws s3 cp s3://test-bucket1/file.txt s3://test-bucket/file.txt
-
-# syncing files between S3 and EC2:
-$ aws s3 sync s3://test-bucket1 s3://test-bucket2
-$ aws s3 sync . s3://test-bucket/file.txt
-$ aws s3 sync s3://test-bucket1/file.txt .
-
-# create an ec2 instance 
-$ aws ec2 run-instances --image-id {take from images page} --instance-type t2.micro
-
-# list instances(shows full info in json format):
-$ aws ec2 describe-instances
-
-# query specific info from previous command (second line also utilizes filtering):
-$ aws ec2 describe-instances --query 'Reservations[].Instances[].PublicIpAddress'
-$ aws ec2 describe-instances --query 'Reservations[].Instances[].PublicIpAddress' --filters "Name=platform,Values=windows"
-
-# stop/terminate an instance:
-$ aws ec2 stop-instances --instance-ids {id}
-$ aws ec2 terminate-instances --instance-ids {id}
-```
-
-Create roles in the same page as `IAM->User`, then attach to running `EC2` or
-select when creating it; now access tokens are are automatically rotated and
-can be accessed as this:
-```shell
-$ curl 169.254.169.254/latest/meta-data/iam/security-credentials/
-$ curl 169.254.169.254/latest/meta-data/iam/security-credentials/{output from previous command}/
-```
-
-### Credentials
-
-Configure credentials (will be then asked `Access Key ID` and
-`Secret Acess Key`, which are obtained from `IAM->User->Create User` page and
-can be downloaded as csv); hard-coded way, not preferred (use roles instead).
-```shell
-$ aws configure [--profile NAME]
-$ cat ~/.aws/credentials
-```
-
-CLI looks for credentials in this order:
-1. Command line options, e.g `--region`, `--profile`
-2. Environment variables, e.g. `AWS_ACCESS_KEY_ID`
-3. Credentials file - `~/.aws/credentials`
-4. Configuration file - `~/.aws/config`
-5. Container credentials (ECS tasks)
-6. Instance profile
-
----
-
-### Pagination
-
-By default CLI uses a page size of 1,000. If a given command (API call)
-implies retrieving 2,500 items, default CLI behavior would be making 3 separate
-API calls; results, however, are merged together before being displayed.
-`--page-size <number>` parameter can be used to adjust this value. This could
-help eliminate _time out_ type of errors due to too many items to retrieve.
-`--max-items <number>` parameter limits number of items to be displayed.
 
 # Learning and certification
 
