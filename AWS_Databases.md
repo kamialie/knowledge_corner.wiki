@@ -3,11 +3,16 @@
 + [RDS](#relational-database-service)
 	+ [Aurora](#aurora)
 + [DynamoDB](#dynamo-database)
+	+ [Operations](#operations)
 	+ [Keys and indexes](#keys-and-indexes)
+	+ [Query and scan](#query-and-scan))
+	+ [PartyQL](#partyql)
 	+ [Streams](#dynamodb-streams)
 	+ [Global Tables](#global-tables)
 	+ [Pricing](#pricing)
 	+ [DAX](#dynamodb-accelerator)
+	+ [CLI](#dynamodb-cli)
+	+ [Security](#dynamodb-security)
 + [Redshift](#redshift)
 	+ [Spectrum](#spectrum)
 + [Database Migration Service](#database-migration-service)
@@ -189,26 +194,22 @@ Backtrack feature - restore data at any point of time without using backups.
 Fully managed, serverless, automatically scalable, non-relational, NoSQL
 database.
 
-Exposes _tables_ to client. Maximum item size - 400KB.
+Exposes _tables_ to client. Maximum item size - 400KB. Table can have infinite
+number of items (or rows), each item can have multiple and possibly nested
+attributes that can change over time (even become null).
 
-Supported types:
+Supported value types:
 + scalar - string, number, binary, boolean, null
 + document - list, map; also JSON, HTML, XML
 + set - string set, number set, binary set
 
 Supported features:
-+ transactions - ACID (Atomic, Consistent, Isolated, Durable) transactions
++ transactions
 + global tables
 + encryption
 + evolving schema
 + integrations with `Lambda`
-
-TTL feature automatically deletes items after an expiration timestamp, which is
-set as one of the attributes. First, item is marked for deletion upon expiry,
-then it is deleted within next 48 hours. Expiration is expressed in epoch time
-format.
-
-Transaction feature allows updating 2 tables or none as part of a single write.
++ DynamoDB Local - simulation of cloud service on laptop for local development
 
 Data is highly resilient - always stored across 3 geographically distinct data
 center. Offers _eventually consistent reads_ (default) and _strongly consistent
@@ -236,26 +237,95 @@ policy conditions.
 }
 ```
 
-### Keys and indexes
 
-Each table has a _primary key_, which is chosen at creation time. It can be
-made of _partition key_ and optionally _sort key_ (if _partition key_ is not
-always unique, e.g. user id in forum). _Partition key_ is used to
-store data on different nodes, which affects performance. The goal is to choose
-an attribute that would evenly distribute data across nodes.
+### DynamoDB TTL
 
-Secondary indexes allow to perform fast queries on attributes that are not part
-of _primary key_.
-+ Local Secondary Indexes (LSI) - must be specified at creation time (can not
-  be added, removed or modified later), contains same _partition key_ as
-  original table, but allows to specify different _sort key_, which results in
-  a different view on the data.
-+ Global Secondary Indexes (GSI) - completely different _partition_ and/or
-  _sort_ keys that can be added at any time
+TTL feature automatically deletes items after an expiration timestamp, which is
+set as one of the attributes. First, item is marked for deletion upon expiry,
+then it is deleted within next 48 hours - this means that clients may still see
+expired items; can be solved with additional filter. Expiration is expressed in
+epoch time format and represent the time when an item should expire. Items are
+also deleted for LSI and GSI.
 
 ---
 
-### Query/scan
+### Transactions
+
+All-or-nothing operations (add, update or delete) to multiple items across one
+or more tables. This corresponds to ACID (Atomic, Consistent, Isolated, Durable)
+transactions. Can be applied to Read or Write modes. Consume twice as much WCU
+or RCU, because database performs 2 operations in the background: prepare and
+commit.
+
+Use cases include financial transactions, managing orders, or multiplayer
+games.
+
+---
+
+### S3 patterns
+
+1. Clients talk to DynamoDB table, which stores direct S3 link of an object as
+   one of the attributes.
+2. Objects are stored in S3, which invokes Lambda function to store metadata in
+   DynamoDB table, which can later be queried for insights.
+
+## Operations
+
+Write operations such as write, update or delete can be performed in a batch, up
+to 25 items for __PutItem__ and/or __DeleteItem__, up to 16MB data written with
+up to 400KB per item. Read bath is also possible (even across multiple tables) -
+up to 100 items, up to 16MB.
+
+Filter operation is performed on client side.
+
+_Conditional write_ can be used to determine which items should be affected for
+__PutItem__, __UpdateItem__, __DeleteItem__, and __BatchItem__ operations. The
+following conditions are supported: `attribute_exists`,  `attribute_not_exists`,
+`attribute_type`, `contains`, `begins_with`, `size`, etc. To make sure that
+existing item is not overwritten one can use `attribute_not_exists` condition on
+partition key and optionally sort key.
+
+_Optimistic locking_ is a strategy to ensure that an item hasn't changed before
+one updates or deletes it. For this each item has a `version` attribute; each
+client ensures that this field has expected value through _conditional write_
+feature. Helps in cases when multiple clients want to update an item at the
+same time.
+
+Copying a table options:
+1. Use AWS Data Pipeline. Uses Amazon EMR cluster and S3 bucket in the backend.
+    1. DynamoDB source -> EMR -> S3
+    2. S3 -> EMR -> DynamoDB destination
+2. Backup and restore into a new table
+3. Scan plus PutItem or BatchWriteItem
+
+## Keys and indexes
+
+Each table has a _primary key_, which is chosen at creation time. It can be
+made of _partition key_ and optionally _sort key_ (if _partition key_ is not
+always unique, e.g. user id in forum). _Partition key_ is used to store data on
+different nodes, which affects performance. The goal is to choose an attribute
+that would evenly distribute data across nodes.
+Integrates with ELB, CloudFront, API Gateway, and web apps.
+
+If partition key only includes couple values (2-3 or so), this could result in
+hot partition problem. Can be solved by adding a suffix to a partition key
+value: random or calculated suffix.
+
+Secondary indexes allow to perform fast queries on attributes that are not part
+of _primary key_. Both types can include all or a set of attributes of the
+original table.
++ Local Secondary Indexes (LSI) - must be specified at creation time (can not
+  be added, removed or modified later), contains same _partition key_ as
+  original table, but allows to specify different _sort key_, which results in
+  a different view on the data. Up to 5 LSIs per table. Main table's Write and
+  read capacities are used.
++ Global Secondary Indexes (GSI) - completely different _partition_ and/or
+  _sort_ keys that can be added at any time. Since adding GSI results in sort
+  of another table it requires provisioning RCUs and WCUs. _If writes are
+  throttled on GSI, they are also throttled on the main table_ - choose
+  carefully WCUs of GSI.
+
+## Query and scan
 
 Query finds items based on _primary key_ and distinct value. Optional _sort
 key_ can be used to refine query results, e.g. timestamp attribute could be
@@ -273,13 +343,20 @@ tables could improve performance, but in general avoid using scans.
 
 Smaller page size can reduce the impact of query or scan operation.
 
----
+## PartyQL
 
-### DynamoDB Streams
+SQL-compatible query language for DynamoDB. Supports select, insert, update and
+delete (not join).
+
+## DynamoDB Streams
 
 Ordered list of item-level modifications (create/update/delete). Records can be
 sent or read by `Kinesis Data Streams`, `Lambda` or `KCL` apps. Maximum
-retention is 24 hours. Exposed via dedicated endpoint.
+retention is 24 hours. Exposed via dedicated endpoint. Made up of shards.
+Records are not retroactively populated after stream has been enabled.
+
+Information to be included in the stream can be adjusted to key attributes,
+entire object before or after it was modified or both (referred as _image_).
 
 Use cases:
 + audit and archive transactions (`ElasticSearch`, derivative tables)
@@ -287,9 +364,7 @@ Use cases:
 + analytics
 + implement cross-region replication
 
----
-
-### Global tables
+## Global tables
 
 Multiple tables in different regions with 2 way replication (Active-Active).
 `DynamoDB Streams` must be enabled.
@@ -297,17 +372,18 @@ Multiple tables in different regions with 2 way replication (Active-Active).
 Provides low-latency access in multiple regions - apps can __READ__ and
 __WRITE__ in any region.
 
----
+## Pricing
 
-### Pricing
-
-2 capacity modes provide different management and pricing strategies.
+2 capacity modes provide different management and pricing strategies. Setting
+can be changed once every 24 hours.
 
 _Provisioned_ (default) option allows clients to purchase read and write
 capacity beforehand. If application uses all available stock, AWS throttles
 further requests, until more capacity is purchased. __Reserved capacity__ is
 available as 1 or 3 year term commitment. Auto-scaling can be added to scale
-based on percentage of provisioned capacity.
+based on percentage of provisioned capacity (consists of min, max capacity
+units and target utilization percentage). Throughput can be temporary exceeded
+using __Burst Capacity__.
 + write capacity unit (WCU) - 1 x 1KB per second
 + read capacity unit (RCU) - 1 x 4KB strongly consistent read per second or 2 x
   4KB of eventually consistent read (default); amount to purchase depends on
@@ -321,23 +397,41 @@ until they are successful.
 
 _On-demand_ option automatically scales based on workload. Charges for data
 reads and writes at the end of a month. Good choice for unknown, new workloads,
-unpredictable applications and spiky/short-lived peaks.
+unpredictable applications and spiky/short-lived peaks. About 2.5 times more
+expensive than provisioned capacity.
 
 Global secondary indexes need their own capacity units. Global tables also need
 additional capacity units.
 
 Storage is charged at a GB per month basis.
 
----
-
-### DynamoDB Accelerator
+## DynamoDB Accelerator
 
 Fully managed, clustered in-memory cache for `DynamoDB`, also known as DAX.
 Doesn't require application logic changes (compatible with existing `DynamoDB`
-APIs). TTL is 5 minutes by default. Performs eventually consistent read on
-cache miss, therefore, not suitable for applications that require strong
-consistency; also not suitable for write-intensive applications. Generally
-used as individual object or query and scan cache.
+APIs). TTL is 5 minutes by default. Performs eventually consistent read on cache
+miss, therefore, not suitable for applications that require strong consistency;
+also not suitable for write-intensive applications.
+
+Generally used as individual object or query and scan cache. Covers "hot key"
+problem (too many reads). ElastiCache is a better choice for storing
+aggregation result.
+
+## DynamoDB CLI
+
+Popular CLI options:
++ `--projection-expression` - specify one or more attributes to retrieve
++ `--filter-expression` - specify which items to show
+
+## DynamoDB Security
+
+For applications accessing DynamoDB table directly a fine-grained access
+control can be established. Each user gets temporary credentials via Web
+Identity Federation (Google, Facebook, etc) or Cognito Identity Pools. IAM Role
+is then assigned to these users with a policy that provides access only to
+DynamoDB.`LeadingKeys` condition can be used to limit access to specific rows
+(items), while `Attributes` can be used to limit access to specific attributes
+of items.
 
 # Redshift
 
