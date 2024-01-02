@@ -2710,6 +2710,7 @@ If PersistentVolumeClaim doesn't specify a StorageClass, default StorageClass
 is used (default class is marked with
 `http://storageclass.beta.kubernetes.io/is-default-class: true` annotation). To
 use a preprovisioned PersistentVolume specify StorageClass as empty string.
+Deleting a StorageClass doesn't affect existing PV/PVCs.
 
 ## ConfigMap
 
