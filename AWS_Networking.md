@@ -30,9 +30,12 @@
 	+ [Field Level Encryption](#field-level-encryption)
 + [Global Accelerator](#global-accelerator)
 + [API Gateway](#api-gateway)
-	+ [Endpoint types](#endpoint-types)
-	+ [API types](#api-types)
+	+ [API Types and Integrations](#api-types-and-integrations)
 	+ [Security](#api-gateway-security)
+	+ [Stages](#api-gateway-stages)
+	+ [Caching](#caching-api-responses)
+	+ [Usage plans and API Keys](#usage-plans-and-api-keys)
+	+ [Logging and Tracing](#logging-and-tracing)
 + [Direct Connect](#direct-connect)
 + [Other services](#other-services)
 
@@ -809,7 +812,7 @@ Key features:
 + WebSocket protocol support
 + API versioning
 + Multiple environment management
-+ Authentication and authorization.
++ Authentication and authorization
 + OpenAPI (formerly `Swagger`) for import and export via definitions file
 + Request and response validation
 + API response caching - default TTL is 300 seconds.
@@ -820,66 +823,190 @@ Key features:
   message.
 + Logging through CloudWatch
 
-Integrations:
-+ `Lambda`
-+ HTTP - on-prem, `ALB` and so on (rate limiting, caching, user authentication,
-  etc)
-+ any AWS service API
+Endpoint types:
++ Edge-optimized (default) is for global clients; requests are routed through
+  _Edge locations_, while API is still located (deployed) in a single region.
++ Regional is used within one region. `CloudFront` can still be deployed
+  manually to have more control over caching strategy and distribution.
++ Private type is only accessible from VPC via interface VPC endpoint (ENI);
+  use resource policy to define access to the endpoint
 
-### Endpoint types
+To support applications using legacy SOAP (Simple Object Access Protocol,
+returns objects in XML format) protocol either configure as a SOAP web
+service pass through or transform XML response to JSON.
 
-_Edge-optimized_ (default) is for global clients; requests are routed through
-`Edge locations`, while API is still located (deployed) in a single region.
+Request validation can be configured to avoid unnecessary calls to the backend.
+Checks include validating request parameters in URI, query strings, and
+headers (also ensuring the values are non-blank). Check are performed against
+OpenAPI definition file via `x-amazon-apigateway-request-validation` block.
 
-_Regional_ is used within one region. `CloudFront` can still be deployed
-manually.
+An Account limit of 10000 request per second is set across all APIs. Can be
+increased upon request. 429 Too Many Requests is returned when the limit is
+reached. Limits can also be set on stage and method levels.
 
-_Private_ type is only accessible from VPC via interface VPC endpoint (ENI).
+Errors:
++ 400 Bad request
++ 403 Access denied
++ 429 Quota exceeded
++ 502 Bad gateway - usually due to incompatible output returned by a backend,
+  also could be due to out-of-order invocations.
++ 503 Service unavailable
++ 504 Integration failure - time out exception after 29 seconds
 
----
+## API Types and Integrations
 
-### API types
-
-+ HTTP
+API types:
++ HTTP - Lambda proxy, HTTP proxy, and private integrations (no data mapping).
+  Supports OIDC, OAuth 2.0 and CORS. No usage plans nor API keys. Low-latency
+  and cost-efficient.
 + WebSocket
 + REST API
 + REST API private
 
-To support applications using legacy SOAP (Simple Object Access Protocol,
-returns objects in XML format ) protocol, either configure as a SOAP web
-service pass through or transform XML response to JSON.
+[HTTP vs REST API](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html).
 
----
+Integration types:
++ Lambda
++ HTTP - on-prem, `ALB` and so on (supports rate limiting, caching, user
+  authentication, etc)
++ AWS Service
++ VPC link
++ Mock - simulate backend response (specify status code and message)
 
-### API Gateway Security
+Lambda Proxy (`AWS_PROXY`) option passes client request as an input to Lambda
+function - request and response can not be modified by API Gateway. For HTTP
+Proxy option request is similarly sent to the backend and response is forwarded
+back by API Gateway. HTTP headers can be added.
 
-_IAM Permissions_ - authorization policy is attached to user/group in AWS.
-Leverages __Sig v4__ (credentials are placed in header). Works only for
-identities already in AWS. Provides both authentication and authorization.
-Request flow:
+Mapping templates (parameter mapping) can be used to modify requests and/or responses, rename or
+modify query parameters, modify body content, add headers, and filter output
+results. Uses Velocity Template Language, which can utilize loops, conditionals,
+and so on. `Content-Type` must be set to either `applicaiton/json` or
+`application/xml`.
++ Request
+    + Headers
+    + Query strings
+    + Request path
++ Response
+    + Headers
+    + Status code
+
+## API Gateway Security
+
+API Gateway resource policy can be used to configure additional authorization
+capabilities, such as cross-account access, enforcing source IP range, or
+allowing access only within VPC.
+
+### IAM Permissions
+
+Authorization policy is attached to user/group in AWS. Leverages __Sig v4__
+(credentials are placed in header). Works only for AWS identities. Provides both
+authentication and authorization capabilities. Request flow:
 1. client accesses `API Gateway`
 2. `API Gateway` contacts `IAM` and verifies received policy
 3. `IAM` returns associated policy
 4. based on policy `API Gateway` forwards request to backend
 
-_Lambda Authorizer_ (formerly _Custom Authorizers_) - uses `Lambda` function to
-validate token that is passed in request header. Function must return `IAM`
-policy. Result of authentication can be cached. Helps to use OAuth, SAML or
-other 3rd party type of authentication. Provides both authentication and
-authorization. There are associated costs with each `Lambda` invocation.
-Request flow:
-1. client accesses `API Gateway` (along with token)
-2. `API Gateway` invokes `Lambda` function
-3. function verifies the token and returned associated `IAM` policy
-4. based on policy `API Gateway` forwards request to backend
+---
 
-_Cognito User Pools_ - user is automatically verified by `Cognito`. Only
-authenticates user, but doesn't provide authorization. Request flow:
+### Cognito User Pools
+
+User is automatically verified by `Cognito`. Only authenticates user, but
+doesn't provide authorization. Request flow:
 1. client accesses `Cognito` and receives a token
 2. client accesses `API Gateway` (along with token)
 3. `API Gateway` contacts `Cognito` to verify token, and forwards request to
    backend
 4. backend must implement authorization
+
+---
+
+### Lambda Authorizer
+
+Formerly _Custom Authorizers_, uses `Lambda` function to validate token that is
+passed in request header. Function must return `IAM` policy. Result of
+authentication can be cached. Helps to use OAuth, SAML or other 3rd party type
+of authentication. Provides both authentication and authorization. There are
+associated costs with each `Lambda` invocation. Request flow:
+1. client accesses `API Gateway` (along with token)
+2. `API Gateway` invokes `Lambda` function
+3. function verifies the token and returned associated `IAM` policy
+4. based on policy `API Gateway` forwards request to backend
+
+## API Gateway Stages
+
+Changes to API Gateway come to an effect via deployment to _stages_ (number is
+not limited), which act as a logical references to a set of API. Can be named,
+and, therefore, represent any logical group, e.g. dev, int, prod or v1, v2, v3.
+Each stage has it's own configuration, and can be rolled back, because
+of stored history of deployments. Also each stage has it's own unique invoke
+URL in the form -
+`https://<api_id>.execute-api.<region>.amazonaws.com/<stage_name>`.
+
+_Stage variables_ behave similarly to environment variables, and allow applying
+changes to a stage without redeployment (format is
+`${stage_variables.<variable_name>`). Can be used in Lambda ARN, HTTP endpoint,
+or parameter mapping templates - change URL API Gateway is configured to
+redirect requests, change configuration parameter that are passed to Lambda.
+
+Configurations include cache, request throttling and WAF settings, and client
+certificates. Monitoring is supported through CloudWatch and X-Ray
+integrations.
+
+Canary deployment allows deploying a new version as before, but specifying
+percentage-wise amount of requests that will be directed to old and new
+versions (canary and current stage) respectively. Once new version is confirmed
+to be functional, it can be promoted to become a single version served by the
+stage.
++ Modify the stage to update canary settings
++ Deploy new version
++ Promote new version
+
+## Caching API Responses
+
+Cache settings can be applied per stage, with TTL and invalidation option also
+applicable on per method level.
++ TTL - default 300 seconds, 0-3600s
++ Encryption
++ Total capacity 0.5GB to 237GB
++ Expensive (should be used in prod only)
+
+Clients can invalidate entire cache using `Cache-Control: max-age=0` header.
+Control who can perform cache invalidation using authorization settings and
+`execute-api:InvalidateCache` IAM permission.
+
+## Usage Plans and API Keys
+
+_Usage plan_ defines who can access API stages and methods, how much and how
+fast. Individual throttling and quotas can be imposed on clients. _API Keys_
+are used to identify clients, which is an alphanumeric string value. Must be
+supplied in `x-api-key` header.
+
+Configuration steps:
++ Create APIs and configure methods to require API Key
++ Generate and distribute API Keys
++ Create Usage Plan
++ Associate API Keys and Usage Plan
+
+## Logging and Tracing
+
+Logging is supported via CloudWatch integration. Logs contain information about
+request and response body. Logging settings can be set on stage level,
+including log level, but also can be overwritten on individual API level.
+
+Tracing is supported via X-Ray integration.
+
+Metric can be observed via CloudWatch metrics. Provide data per stage; optional
+detailed monitoring can also be enabled. Popular metrics:
++ CacheHitCount and CacheMissCount
++ Count (total number of requests)
++ IntegrationLatency (time between API Gateway relays a request to backend and
+  receives a response)
++ Latency (time between request from client and response to the client, include
+  integration latency and other API Gateway overhead)
++ 4xxError and 5xxError
+
+Maximum 29 second to perform a request by API Gateway.
 
 # Direct Connect
 
