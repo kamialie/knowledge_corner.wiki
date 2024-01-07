@@ -1,9 +1,11 @@
 # Go
 
 + [Data types](#data-types)
+	+ [Simple types](#simple-types)
 	+ [Pointer](#pointer)
 	+ [Constant](#constant)
-+ [Collections](#collections)
+        + [iota](#iota)
+    + [Collections](#collections)
 + [Code structure](#code-structure)
 	+ [Package](#package)
 	+ [Function](#function)
@@ -40,7 +42,7 @@ Language characteristics:
 Use cases:
 + Web services (moving data between servers)
 + Web applications (end user, html, etc)
-+ DevOps
++ DevOps space
 + GUI
 + Machine learning
 
@@ -68,114 +70,154 @@ func main() {
 
 # Data types
 
-Go is statically-typed language. Variables can be declarated explicitly or use
+Go is statically-typed language. Variables can be declared explicitly or use
 implicit initialization syntax (compiler determines the type).
 
-Primitives:
-+ int
-+ float32, float64
-+ string
-+ complex()
+## Simple types
 
+[Go builtin](https://pkg.go.dev/builtin) - about simple types and more.
+
+Declaring a variable:
 ```go
 package main
 
 func main() {
-	// verbose
-	var i int
-	i = 42
+    // Verbose
+    var i int
+    i = 42
 
-	// one line
-	var f float32 = 3.14
+    // One line
+    var f float32 = 3.14
 
-	// implicit initialisation syntax ":="
-	firstName := "Name"
+    // Implicit initialization syntax
+    var name = "Mike"
+    // Short declaration syntax ":="
+    firstName := "Name"
 
-	// complex type
-	c := complex(3, 4)
-	// split real and imaginary parts
-	r, i := real(c), imag(c)
+    // Complex type
+    c := complex(3, 4)
+    // Split real and imaginary parts; similarly declare multiple variables at
+    // once
+    r, i := real(c), imag(c)
+    a, b := 3, 5
+
+    // Variable block (does not require implicit declaration syntax `:=`):
+    var(
+        index = 1
+    )
 }
 ```
 
-Variable block (does not require implicit declaration syntax `:=`):
-```go
-var(
-	index = 1
-)
-```
+Dividing integers always is performed as integer division (remainder is
+dropped); the result of a floating number division is a decimal number.
 
-### Pointers
+### Strings
+
+String types:
++ "example" (with quotes) - interpreted string, handles escape characters as
+  well
++ \`example\` (backticks) - raw string
+
+---
+
+### Numbers
+
+Numeric types include integers, unsigned integers, floating point numbers, and
+complex numbers. Common examples are int, uint, float32 and float64, complex64,
+complex128 respectively.
+
+---
+
+### Boolean
+
+Simply `true` or `false` value.
+
+---
+
+### Error types
+
+Conventional interface for representing an error condition, with the nil value
+representing no error. Represents almost any type or data type that has an error
+method, meaning it can report what the actual error was.
+
+## Pointer
 
 Uninitialized pointer equals `nil`. Value can not be assigned through
-uninitialized pointer, thus, it should be initialize with `new()` function.
-Also a pointer can be created to a pre-existing variable.
+uninitialized pointer, thus, it should be initialize with `new()` function
+or getting an address of a pre-existing variable.
 ```go
 package main
 
 import "fmt"
 
 func main() {
-	var firstName *string = new(string)
-	firstName = "Name"
+    var firstName *string = new(string)
+    firstName = "Name"
 
-	foo := "bar"
-	ptr := &foo
-	fmt.Println(ptr, *ptr)
+    foo := "bar"
+    ptr := &foo
+    *ptr = "updated_bar"
+    fmt.Println(ptr, *ptr)
 }
 ```
 
----
+## Constant
 
-### Constant
-
-Constant must be declared at the time of initialization (same line). Value type
+Constant must be declared at the time as initialization (same line). Value type
 must be known at compile time. Implicitly typed constant (type is reevaluated
-for each case). Can be also declared on a package level (outside of any
+for each case) can be also declared on a package level (outside of any
 function): either standalone or as `const` block.
+
+Implicitly typed declaration marks a variable as a literal, which allows it to
+be used in other contexts, e.g. assigning integer constant to floating point
+variable type. Explicitly typed constant enforces that variable to be used only
+when that specific type is allowed to be used.
+
+Uninitialized constant gets the _constant expression_ of a previous constant,
+e.g. 2 * 5.
 ```go
 package main
 
 import "fmt"
 
 const(
-	foo = "bar"
+    foo = "bar"
+    b // "bar"
 )
 
 const pi = 3.14
 
 func main() {
-	const pi float32 = 3.14
+    const pi float32 = 3.14
 
-	const c = 3
-	fmt.Println(c + 2)
-	fmt.Println(c + 1.5)
+    const c = 3
+    fmt.Println(c + 2)
+    fmt.Println(c + 1.5)
 }
 ```
 
-#### iota
+### iota
 
-Every call to `iota` increments its value. Can also be used in expressions.
-Uninitialized constant gets the _constant expression_ of a previous constant
-with incremented `iota`. The value of `iota` resets with a new constant block.
-Code below returns `0 1 5 6 0`. 
+Used only in the context of constant variables. Represents an expression, not a
+literal value, which gets incremented on position within a block. Can also be
+used in expressions. The value of `iota` resets with a new constant block.
 ```golang
 package main
 
 const(
-	first = iota
-	second = iota
-	third = iota + 3
-	fourth
+    a = iota     // 0
+    b            // 1
+    c = 3 * iota // 6
 )
 
 const(
-	fifth = iota
+    d = iota // 0
 )
 
-func main() {
-	fmt.Println(first, second, third, fourth, fifth)
-}
+const(
+    e = 5
+    f = iota // 1
+)
 ```
 
 ## Collections
