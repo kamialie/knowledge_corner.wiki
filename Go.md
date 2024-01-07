@@ -15,6 +15,8 @@
 	+ [Panic](#panic)
 + [Standard library](#standard-library)
 + [CLI](#cli)
++ [Frameworks](#frameworks)
++ [Resources](#resources)
 
 Hello world:
 ```go
@@ -490,3 +492,30 @@ $ go build -a package_name.a package_name
 # save intermediate dependecies (pkg directory)
 $ go build -i binary_name
 ```
+
+# Frameworks
+
+## Network services
+
+[Go kit](https://gokit.io) - comprehensive microservice framework
+
+[Gin](gin-gonic.com) - fast, lightweight web framework
+
+[Gorilla Toolkit](https://gorillatoolkit.org) - collection of useful tools
+
+## CLI
+
+[Cobra](https://github.com/spf13/cobra) - framework for building CLI apps
+
+# Resources
+
++ [Home page](https://go.dev/)
++ [Effective Go](https://go.dev/doc/effective_go)
++ [FAQ](https://go.dev/doc/faq)
++ [Wiki](https://go.dev/wiki/)
++ [Standard library](https://pkg.go.dev/std)
++ [The Go Blog](https://go.dev/blog/)
+
+---
+
++ [Gophercon Europe](https://gophercon.eu/)
