@@ -5,7 +5,7 @@
 	+ [Pointer](#pointer)
 	+ [Constant](#constant)
         + [iota](#iota)
-    + [Collections](#collections)
+    + [Aggregate data types](#aggregate-data-types)
 + [Code structure](#code-structure)
 	+ [Package](#package)
 	+ [Function](#function)
@@ -223,26 +223,42 @@ const(
 )
 ```
 
-## Collections
+## Aggregate data types
 
 ### Array
 
-Fixed sized entity.
+Fixed sized collection. All items must be of the same type. 2 arrays can be
+compared, using `==` operator, - first, length and type are compared, then each
+item is compared for equality.
 ```go
 var arr [3]int
 arr[0] = 1
 
 implicit_arr := [3]int{1, 2, 3}
+
+fmt.Println(len(arr))
+
+// Arrays are copied by value
+// arr2 is a distinct array with exactly same value
+arr2 := arr
 ```
 
 ---
 
 ### Slice
 
-Dynamically sized entity.
+Dynamically sized collection (reference type). Doesn't actually hold its own
+data, but rather refers to underlying array (if data changes in that array, it
+is also reflected in the slice as well). 2 slices can not be compared.
 ```go
+// As opposed to array, no need to specify size
 slice := []int{1, 2, 3}
+
+// Add elements to the slice, put slice itself as first argument
 slice = append(slice, 4)
+// Remove elements from the slice; remove indices 1 and 2
+// Requires experimental slices package as of 1.19
+slice = slices.Delete(slice, 1, 3)
 
 # starting from 1st element
 s2 := slice[1:]
@@ -263,13 +279,26 @@ slice := arr[:]
 
 ### Map
 
+Similar to slice, map is a reference type - actual data is stored elsewhere. 2
+maps can not be compared.
 ```golang
-# key of type string, value of type int
-# all keys and all values should be of the same type as defined
+# Key of type string, value of type int
+# All keys and all values should be of the same type as defined
 m := map[string]int{"foo": 42}
 fmt.Println(m["foo"])
 
+// Update existing item or create new
+m["bar"] = 21
+
 delete(m, "foo")
+```
+
+Queries always return a result; for non-existing key the default value for the
+type is returned, e.g. 0 for int. _Comma ok_ syntax can be used to determine,
+if a value came from the map or not. `ok` is just a conventional name for
+variable in this context; is of type boolean.
+```go
+v, ok := m["foo"]
 ```
 
 ---
@@ -278,7 +307,15 @@ delete(m, "foo")
 
 Fields can be any of types, but are fixed at compile time. Declaration and
 definition must be separate. Each field is initialized to _zero value_.
+Struct is a value type, like arrays, which means assignment operation creates a
+separate value copy.
 ```go
+// Anonymous structure
+var s struct {
+    name string
+}
+
+// Custom structure
 type user struct {
 	ID int
 	firstName string
