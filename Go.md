@@ -15,6 +15,7 @@
 	+ [Panic](#panic)
 + [Standard library](#standard-library)
 + [CLI](#cli)
++ [IDE](#ide)
 + [Frameworks](#frameworks)
 + [Resources](#resources)
 
@@ -491,6 +492,27 @@ $ go build -a package_name.a package_name
 
 # save intermediate dependecies (pkg directory)
 $ go build -i binary_name
+```
+
+# IDE
+
+VSCode
+
+Shift + CMD + P -> Go: Install/Update Tools (needs gopls first - language
+server)
+
+1. go mod init <name>
+
+## Debugging
+
+To be able to pass input to the program and debug it add the following to
+launch configuration:
+```json
+{
+    "configurations": [
+        "console": "integratedTerminal"
+    ]
+}
 ```
 
 # Frameworks
