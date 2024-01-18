@@ -496,6 +496,76 @@ println("Start")
 ```
 # Standard library
 
+net and net/http
+
+```go
+package main
+
+import(
+    "io"
+    "net/http"
+    "os"
+)
+
+func main() {
+    http.HandleFunc("/", Handler)
+    http.ListenAndServe(":3000", nil)
+
+    func Handler(w http.ResponseWriter, r *http.Request) {
+        f, _ := io.Open("./file.txt")
+        io.Copy(w, f)
+    }
+}
+```
+
+os, fmt, bufio
+
+```go
+package main
+
+import(
+    "bufio"
+    "fmt"
+)
+
+func main() {
+    fmt.Println("Enter text")
+
+    // Wrap raw Stdin with reader decorator
+    in := bufio.NewReader(os.Stdin)
+}
+```
+
+
+# Sort out
+
+```go
+var = flag.String(name, default_value, description)
+
+flag.Parse()
+```
+
+```go
+package main
+
+import (
+    "log"
+    "net/http"
+)
+
+func main() {
+    http.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+        w.Write([]byte("Hello, world!"))
+    })
+
+    err := http.ListenAndServe(":3000", nil)
+
+    if err != nil {
+        log.Fatal(err)
+    }
+}
+```
+
 # CLI
 
 ```golang
@@ -517,7 +587,7 @@ go doc - prints the documentation of the package or symbols inside it
 
 ## Build and run
 
-Go `run` command build and runs an application in place without leaving a
+Go `run` command builds and runs an application in place without leaving a
 binary on disk. Provide path to the source file as a command parameter.
 Imported dependencies must be included in the 
 
