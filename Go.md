@@ -420,23 +420,31 @@ default:
 }
 ```
 
----
+## Loops
 
-### Loops
-
-Loop types:
+Basic loops:
++ infinite loop
+	```go
+	var i int
+	for {
+		if i == 5 {
+			break
+		}
+		println(i)
+		i += 1
+	}
+	```
 + loop till condition
 	```go
 	var i int
 	for i < 5 {
-		i++
 		if i == 1 {
 			continue
 		}
 		if i == 3 {
 			break
 		}
-		println(i) // built in, primarily for debugging
+		i += 1
 	}
 	```
 + loop till condition with post clause
@@ -445,45 +453,31 @@ Loop types:
 		...
 	}
 	```
-+ infinite loop
-	```go
-	var i int
-	for ; ; {
-		if i == 5 {
-			break
-		}
-		println(i)
-		i++
-	}
 
-	for {
-		if i == 5 {
-			break
-		}
-		println(i)
-		i++
-	}
-	```
-+ loop over collections
-	```go
-	slice := []int{1, 2, 3}
-	// range keyword tells that the following identifier represents
-	// a collection, and returns index/value pair on each iteration
-	for i, v := range slice {
-		println(i, v)	
-	}
+Looping over collections structure follows the form
+`for key, value := range collection { ... }`. For slice and array a key is an
+index.
+```go
+slice := []int{1, 2, 3}
+// range keyword tells that the following identifier represents
+// a collection, and returns key/value pair on each iteration
+for i, v := range slice {
+    println(i, v)
+}
 
-	m := map[string]int{"one": 1, "two": 2}
-	for k, v := range m {
-		println(k, v)	
-	}
-	for _, v := range m {
-		println(v)	
-	}
-	for k := range m {
-		println(k)	
-	}
-	```
+m := map[string]int{"one": 1, "two": 2}
+for k, v := range m {
+    println(k, v)
+}
+# Retrieve only keys
+for k := range m {
+    println(k
+}
+# Retrieve only values using blank identifier
+for _, v := range m {
+    println(v
+}
+```
 
 ---
 
