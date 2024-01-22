@@ -12,7 +12,9 @@
 + [Program flow](#program-flow)
 	+ [Conditionals](#conditionals)
 	+ [Loops](#loops)
+	+ [Deferred function](#deferred-function)
 	+ [Panic](#panic)
+	+ [Goto](#gopo)
 + [Standard library](#standard-library)
 + [CLI](#cli)
 + [IDE](#ide)
@@ -51,25 +53,6 @@ Use cases:
 
 Semi-colons are automatically added by compiler to the end of lines that do not
 end with a symbol.
-
-## Keywords
-
-`defer`
-
-```go
-import (
-	"log"
-	"os"
-)
-
-func main() {
-	f, err := os.Open("file")
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer f.Close()
-}
-```
 
 # Data types
 
@@ -390,33 +373,54 @@ func (ss someStruct) func_name(param1 int, param2 string) {}
 
 # Program flow
 
-### Conditionals
-
+If statements. _Initilizer_ can also be optionally specified; valid only on
+first if clause, if multiple branches are also specified.
 ```go
 i := 1
 j := 2
 
 if i == j {
 	println("equal")
-} else if i < 2{
+} else if i < 2 {
 	println("less")
 } else {
 	println("more")
 }
+
+if k := 1, k == 1 {
+    println("if with initializer")
+}
 ```
 
+Switch statements. _Break_ is implicit. Multiple case expression can be
+specified. _Initializer_ syntax can be used here as well, similarly to if
+statements.
 ```go
-// implicit break
-switch r.Method {
-case "GET":
-	println("GET")
+method := "POST"
+switch method {
 case "POST":
-	println("GET")
-	fallthrough
+    println("POST")
+case "GET", var:
+    println("GET")
+    fallthrough
 case "PUT":
-	println("PUT")
+    println("PUT")
 default:
-	println("default")
+    println("default")
+}
+```
+
+Logical switch is the one that has test expression set to `true`, so each case
+checks if it evaluates to `true`. Since this is a common use case, `true` can
+be omitted, in which case it is implied.
+```go
+switch i := 2, true {
+case i < 5:
+    println("i is less that 5")
+case i < 10:
+    println("i is less that 10")
+default:
+    println("i is greater or equal to 10")
 }
 ```
 
@@ -479,15 +483,84 @@ for _, v := range m {
 }
 ```
 
----
+## Deferred function
 
-### Panic
+Perform additional statements after function exit and before returning focus to
+the called. _Deferred statements_ are identified by `defer` keyword, and are
+executed in the opposite order - last one registered is executed first.
+```go
+func main() {
+    println("main 1")
+    defer println("defer 1")
+    println("main 2")
+    defer println("defer 2")
+}
+
+/*
+main 1
+main 1
+defer 2
+defer 1
+*/
+```
+
+## Panic
+
+`panic` keyword immediately stops the execution of the current function and
+returns focus to the called. If no recovery steps are present, this repeats
+until program ultimately exits. Any type of data can be passed to a `panic`
+function, e.g. string, slice, object.
+```go
+func example() {
+    println("One")
+    panic("Error message")
+    println("Two")
+}
+```
+
+Recover is done with `defer` concept and `recover` function. The latter
+returns everything that was passed to `panic`. Once `recover` function is
+called, Go assumes that _panic_ was handled and continues normal execution
+of the calling function.
+```go
+func example() {
+    defer func() {
+        fmt.Prinln(recover())
+    }()
+    fmt.Prinln("One")
+    panic("Error message")
+    fmt.Prinln("Two")
+}
+```
+
+Anonymous function executes even if no _panic_ occurred. `return` function
+return `nil`, if _panic_ has no occurred, which can be used in an if statement
+to perform recovery steps or not.
+
+## Goto
 
 ```go
-println("Start")
-panic("Error message")
-println("Start")
+func example() {
+    i := 10
+    if i < 15 {
+        goto my_label
+    }
+my_label:
+    j := 42
+    for ; i < 15; i++ {
+        ...
+    }
+}
 ```
+
+`goto` statement in Go follows 4 rules:
+1. Can leave a block, e.g. if statement, for loop
+2. Can jump to a containing block, e.g. function
+3. Can no jump after variable declaration - if variable was not declared as
+   part of normal sequential execution, it will not be known.
+4. Can not jump directly into another block, e.g. any block at the same level
+   as the block that was left.
+
 # Standard library
 
 net and net/http
