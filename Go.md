@@ -7,8 +7,9 @@
         + [iota](#iota)
     + [Aggregate data types](#aggregate-data-types)
 + [Code structure](#code-structure)
-	+ [Package](#package)
 	+ [Function](#function)
+        + [Methods](#methods)
+	+ [Package](#package)
 + [Program flow](#program-flow)
 	+ [Conditionals](#conditionals)
 	+ [Loops](#loops)
@@ -314,32 +315,13 @@ u2 := user{ID: 1, firstName: "Alex", lastName: "Dot"}
 
 # Code structure
 
-## Package
+## Function
 
-A _package_ is a collection of source files in the same directory that are
-compiled together. Functions, types, variables, and constants defined in one
-source file are visible to all other source files within the same _package_.
-
-Package is a directory located in the same space as `go.mod`. Name of directory
-becomes the name of the package. Package can be reference from the root package
-by appending it to path after slash.
-
-Fully Qualified Package Name is used for imports.
-
-https://go.dev/ref/spec#Exported_identifiers
-
-## Module
-
-A _module_ is a collection of related Go packages that are released together. 
-
-## Functions
+### Parameters
 
 Function parameters can stay unused - this won't cause compile error.
 Parameters of the same type can be listed under single type as a list.
 
-Return value is optionally set. Multiple value can be returned. Common practice
-to return a value alongside _error_ (pointer type) in case function encounters
-a problem. To ignore a return value use _write only variable_.
 ```go
 func function_name(param1 int, param2 string) {
 }
@@ -350,8 +332,29 @@ func function_name(param1, param2 int) {
 func function_name(param1, param2 int) bool {
 	return true
 }
+```
 
+Variadic parameter transforms the type to a collection. Within a function acts
+as a slice. Can only specify one variadic parameter and can only be specified
+last. Function call accepts multiple values separated by comma.
+```go
+func print_names(names ...string) {
+    for _, n : range names {
+        println(n)
+    }
+}
+// print_names("Alex", "Max", "Sam")
+```
+
+---
+
+### Return value
+
+Return value is optionally set. Multiple value can be returned. Common practice
+is to return a value alongside _error_ (pointer type) in case function
+encounters a problem. To ignore a return value use _write only variable_.
 import "errors"
+```go
 func function_name(param1, param2 int) error {
 	return errors.New("smth went wrong")
 }
@@ -360,9 +363,21 @@ func function_name(param1, param2 int) (int, error) {
 	return 1, nill
 }
 
-// write only variable - can be not used
+// write only variable
 _, err = function_name()
 ```
+
+Return values can also be _named_; in this case also a _naked_ return statement
+can be used, _normal_ return statement can still be used as well (rarely used):
+```go
+func function_name(param1, param2 int) (result int, status error) {
+    result := 1
+    var status error = nil
+	return
+}
+```
+
+## Methods
 
 Multiple functions can be grouped via struct, thus, becoming _methods_.
 ```go
