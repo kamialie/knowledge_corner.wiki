@@ -10,6 +10,7 @@
 	+ [Function](#function)
         + [Methods](#methods)
 	+ [Package](#package)
+	+ [Documentation](#documentation)
 + [Program flow](#program-flow)
 	+ [Conditionals](#conditionals)
 	+ [Loops](#loops)
@@ -422,6 +423,37 @@ To import a `bar` package in the root package in a module named `foo` (look in
 ## Module
 
 A _module_ is a collection of related Go packages that are released together.
+
+## Documentation
+
+Comments follow C notation:
+```go
+// single line comment
+var i // same line comment
+
+/*
+multiline comment
+*/
+```
+
+Documentation is expected in certain places of any Go program. First, explain
+what package provides and what it is used for. Start with _Package <name>_.
+```go
+// Package user provides ...
+package user
+```
+
+Any public members of a package are also expected to be documented, such as
+variables and functions. Start with the name of a member, e.g. _GetByID_
+searches...:
+```
+// MaxUsers controls how many user can be handled at once.
+const MaxUsers = 100
+
+// GetByID searches for users using their employee ID.
+func GetByID(id int) (User, bool) {}
+```
+
 
 # Program flow
 
