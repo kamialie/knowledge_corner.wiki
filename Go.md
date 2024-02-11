@@ -386,6 +386,43 @@ type someStruct struct {}
 func (ss someStruct) func_name(param1 int, param2 string) {}
 ```
 
+## Package
+
+A _package_ is a directory located in the same space as `go.mod`, which
+contains collection of source files that are compiled together (at least one
+file). Packages can also be nested - another directory within a package that
+also has at least one source file is also a package (subpackage).
+
+Any source file starts with a `package <value>` statement, _package
+declaration_. Either `main` or name of directory that contains the package.
+
+### Visibility mode
+
+Functions, types, variables, and constants defined in sources files are members
+of a package.
+
+There are 2 visibility modes: package and public. Visibility mode determines
+what importing code can see from a package. Package mode makes all members
+visible within a package by default. Capitalized members, e.g. `type User
+struct` have a public visibility, become part of public API of a package.
+Public members are visible for in imported packages. Same applies to structure
+members.
+
+---
+
+### Package identifier
+
+Name of directory becomes the name of the package. Package can be referenced
+from the root package by appending it to path after slash.
+
+Fully Qualified Package Name is used for imports; check also [identifiers](https://go.dev/ref/spec#Exported_identifiers).
+To import a `bar` package in the root package in a module named `foo` (look in
+`go.mod` file) the following identified is used - `foo/bar`.
+
+## Module
+
+A _module_ is a collection of related Go packages that are released together.
+
 # Program flow
 
 If statements. _Initilizer_ can also be optionally specified; valid only on
@@ -726,6 +763,7 @@ launch configuration:
 + [Wiki](https://go.dev/wiki/)
 + [Standard library](https://pkg.go.dev/std)
 + [The Go Blog](https://go.dev/blog/)
++ [Go proverbs](https://go-proverbs.github.io/)
 
 ---
 
