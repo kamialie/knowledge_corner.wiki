@@ -8,7 +8,6 @@
     + [Aggregate data types](#aggregate-data-types)
 + [Code structure](#code-structure)
 	+ [Function](#function)
-        + [Methods](#methods)
 	+ [Package](#package)
 	+ [Documentation](#documentation)
 + [Program flow](#program-flow)
@@ -17,6 +16,10 @@
 	+ [Deferred function](#deferred-function)
 	+ [Panic](#panic)
 	+ [Goto](#gopo)
++ [Object orientation and polymorphism](#object-orientation-and-polymorphism)
+    + [Method](#method)
+    + [Interface](#interface)
+    + [Generic](#generic)
 + [Standard library](#standard-library)
 + [CLI](#cli)
 + [IDE](#ide)
@@ -378,15 +381,6 @@ func function_name(param1, param2 int) (result int, status error) {
 }
 ```
 
-## Methods
-
-Multiple functions can be grouped via struct, thus, becoming _methods_.
-```go
-type someStruct struct {}
-
-func (ss someStruct) func_name(param1 int, param2 string) {}
-```
-
 ## Package
 
 A _package_ is a directory located in the same space as `go.mod`, which
@@ -644,6 +638,142 @@ my_label:
    part of normal sequential execution, it will not be known.
 4. Can not jump directly into another block, e.g. any block at the same level
    as the block that was left.
+
+# Object orientation and polymorphism
+
+## Method
+
+Multiple functions can be grouped via struct, thus, becoming _methods_. Method
+needs a type to bind to. A _method receiver_ is between `func` and name of the
+method. Thus, methods represents a tight coupling between a function and a
+type - method only works in the context of a specific type.
+```go
+type someStruct struct {}
+
+func (ss someStruct) func_name(param1 int, param2 string) {}
+
+var newStruct someStruct
+result = newStruct.func_name(35, "string")
+```
+
+### Method receiver
+
+Receiver could be of type value or pointer. When data has to be shared between
+the caller and a method, a pointer should be used.
+```go
+type user struct {
+  id    int
+  name  string
+}
+
+func (u user) String() string {
+  return fmt.Sprintf(..)
+}
+
+func (u *user) UpdateName(n name) {
+    u.name = name
+}
+```
+
+## Interface
+
+Similar to struct, but contains methods that must be implemented. Once an
+interface variable is created, and particular type is assigned to it, only
+interface methods are visible.
+```go
+type Reader interface {
+  Read([]byte) (int, error)
+}
+
+type File struct {...}
+func (f File) Read(b []byte) (n int, err error)
+
+type TCPConn struct {...}
+func (t TCPConn) Read(b []byte) (n int, err error)
+
+var f File
+var t TCPConn
+
+var r Reader
+r = f
+r.Read(...)
+
+r = t
+r.Read(...)
+```
+
+```go
+var f File
+var r Reader = f
+// A compile time error, since Go doesn't know the underlying type of an
+// interface in general.
+var f2 File = r
+
+// Type assertion - tell explicitly what type does the variable contain. If
+wrong, a runtime panic occurs.
+f2 = r.(File)
+// Safe type assertion
+f2, ok := r.(File)
+```
+
+To test an interface for multiple underlying types use _type switch_:
+```go
+var f File
+var r Reader = f
+
+switch v := r.(type) {
+case File:
+  // v is now a File object
+case TCPConn:
+  // v is now a TCPConn object
+default:
+  // if v is none of the objects types above
+}
+```
+
+## Generic
+
+Interface loses the original identity of an object, thus, requiring type
+assertion to be able to access all other properties of a given object. _Generic
+function_ allows to temporary treat an object to act as another type and return
+to its original form outside this function.
+
+Generic type is defined after a function name, but before parenthesis for
+parameter list. `any` is a built-in constraint, which represents an interface
+with 0 or more methods.
+```go
+//Accepts any time of slice
+func clone[V any](s []V) []V { ... }
+```
+
+For generic function that deals with maps `any` can not be used for the key, as
+it has to be some type that can be compared; `comparable` represent such types.
+```go
+//
+func clone[K comparable, V any](m map[K]V) map[K]V { ... }
+```
+
+### Custom type constraint
+
+Some operations, such as addition, can not be performed for all types, `any`.
+Thus, an explicit interface must be created, where each type is listed, to
+allow Go to check, if that type can performed certain actions. Adding boolean
+to the interface will cause an error.
+```go
+type addable interface {
+  int | float64
+}
+
+func add[V ](s []V) V {
+  var result V
+  ...
+    result += V
+}
+```
+
+[Constraints](https://pkg.go.dev/golang.org/x/exp/constraints) package contains
+more types that are not built-in.
+
 
 # Standard library
 
