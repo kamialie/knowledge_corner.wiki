@@ -464,10 +464,6 @@ tier.
 Has one static IP per AZ set by AWS, and supports assigning `Elastic IP`
 (instead of static IP by AWS).
 
-`NLB` doesn't have a `SG` - all traffic is directed to registered targets. Thus,
-security group on targets should allow access. Also does not perform connection
-termination - targets see the original client's IP.
-
 Backend (connection between load balancer and target group) can be elavated to
 HTTP, while frontend is TCP.
 
