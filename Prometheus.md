@@ -6,7 +6,9 @@
 + [Configuration](#configuration)
 + [Metrics](#metrics)
 	+ [Labels](#labels)
-+ [Query](#query)
++ [Recording rules](#recording-rules)
++ [PromQL](#promql)
++ [Templating](#templating)
 + [References](#references)
 
 # Architecture
@@ -86,6 +88,12 @@ $ kubectl delete crd thanosrulers.monitoring.coreos.com
 
 # Configuration
 
+All configurations for Prometheus are located at `prometheus.yaml`, all alert
+rules for Alertmanager are located at `prometheus.rules`. Configuration files
+are generally mounted to Prometheus container in `/etc/prometheus`.
+
+`job` is a config for collecting metrics from a collection of endpoints.
+
 [Docs](#https://prometheus.io/docs/prometheus/latest/configuration/configuration/)
 
 Common fields:
@@ -119,6 +127,14 @@ Check configuration file:
 $ promtool check config configuration.yaml
 ```
 
+Prometheus can reload configuration without restarting using a hang-up signal.
+```yaml
+# Kubernetes deployment will always has PID as 1, since it's the process that
+# container starts with
+$ ps aux | grep prometheus
+$ kill -SIGHUP <pid>
+```
+
 ## Targets
 
 Information about targets is metadata. Prometheus considers all target metadata
@@ -142,59 +158,59 @@ Service discovery methods:
 
 ### File based
 
-Targets are specified in a separate file (yaml or json). Prometheus looks for
-changes and automatically updates targets based on file contents.
+Targets are specified in a separate file (yaml or json). Prometheus monitors
+the specified file for changes using file system events and automatically
+updates targets.
 
-```yaml
-file_sd_configs:
-  - files:
-	- 'file.json'
-```
-```json
-[
-	{
-		"targets": ["host_three:9182:]
-	},
-	{
-		"targets": ["host_four:8080:]
-	}
-]
-```
-
-```yaml
-file_sd_configs:
-  - files:
-	- 'file.yaml'
-```
+- `prometheus.yaml`:
+    ```yaml
+    ...
+    scrape_configs:
+      - job_name: file-based-target
+        file_sd_configs:
+          - files:
+            - targets.yaml # relative to prometheus.yaml
+    ```
+- `targets.yaml`
 ```yaml
 - labels:
-    job: job-name
+    job: file-based-target
   targets:
-    - host:port
+    - host_one:9090
 ```
 
 ---
 
 ### Kubernetes SD
 
-[Kubernetes service discovery roles](https://github.com/prometheus/prometheus/blob/main/documentation/examples/prometheus-kubernetes.yml):
-+ node - uses kubelet port by default; node address is one the following (in
-  the order of precedence:
-  + internal IP
-  + external IP
-  + legacy host IP
-  + hostname
-  `cAdvisor` metrics are not scraped by default - available at
-  `/metrics/cadvisor` (need a separate job with explicit path)
-+ service - fits _closed box monitoring_ (closer to user) to answer questions
-  like "if service is alive"; the address is service DNS name and port
-+ pod
-+ endpoints
-+ ingress - similar to `service`
+[Kubernetes service discovery roles](https://github.com/prometheus/prometheus/blob/main/documentation/examples/prometheus-kubernetes.yml).
+
+| Role      | Description   |
+|:---------:|---------------|
+| Node      | Identifies target per node and Uses kubelet port by default. Node address is one the following (in the order of precedence) - internal IP, external IP, legacy host IP, hostname. Also includes labels and annotations. `cAdvisor` metrics are not scraped by default. Those are available at `/metrics/cadvisor`, and a separate job with explicit path needs to be configured.   |
+| Service   | Identifies target for every service port on every service. Generally used for _closed box monitoring_, which is closer to user experience. Includes annotations, service name, type and protocol.   |
+| Pod       | Identifies target per pod, per container, per pod. Empty target is created if no port is declared for container. Among other metadata ready state, phase, and unique ID are available.  |
+| Endpoints | Identifies targets for each port on each endpoint of a service. Metadata attached depends on the type of endpoint - endpoint list, service, pod. |
+| Ingress   | Identifies targets for each path specified on the ingress. Another role for _closed box monitoring_. Metadata includes ingress scheme and path among others.  |
+
+Service discovery phase automatically uses certificate and credentials file,
+while scraping phase doesn't. Therefore, it should be explicitly set in job
+config.
+```yaml
+scrape_configs:
+  - job_name: example
+    scheme: https
+    tls_config:
+      ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+    authorization:
+      credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+```
+
+[Kubernetes service discovery examples](https://github.com/prometheus/prometheus/blob/main/documentation/examples/prometheus-kubernetes.yml).
 
 ### Service discovery
 
-Service discovery (SD) is automatica detection of services and hosts. [Service
+Service discovery (SD) is automatic detection of services and hosts. [Service
 discover option](https://github.com/prometheus/prometheus/tree/main/discovery).
 Aim of SD is to dump all possible targets. Filtering can be used to	discover
 desired targets (also for performance issues).
@@ -269,7 +285,7 @@ calculation_seconds_bucket{le="60"} 10
 
 ---
 
-### Usefule metrics
+### Useful metrics
 
 + `up` - value of `1` means Prometheus was able to reach it, `0` otherwise
 + `scrape_duration_seconds`
@@ -310,10 +326,88 @@ Prometheus configuration.
 
 ### Target labels
 
-_Target relabelling_ (when target is being scraped) can be used to modify or
-filter based labels based on their values. Most useful with service discovery,
-since it provides temporary labels (they start with `__`) - aren't delivered to
-Prometheus. However, temporary labels can be copied to permanent ones.
+_Target relabelling_ most often used for scraping. Common cases are dropping
+targets, combining targets and sharding targets between multiple Prometheus
+servers.
+
+Hidden labels (start with `__`) aren't delivered to Prometheus, but can
+be used during relabelling phase. Every scrape target has the following scrape
+control labels (each service discovery mechanism provides also provide specific
+metadata, all start with `__meta`):
+| Label         | Description   |
+|:-------------:|---------------|
+| Address       | Scrape address in `host:port` format. Will be used for instance label, if latter is not modified explicitly.  |
+| Scheme        | HTTP (default) or HTTPS - what is used to scrape metrics. |
+| Metrics path  | URI path to be queried, default is `/metrics`    |
+| Param         | Param collection of tags that contains HTTP query parameters to be used on metrics path while scraping.  |
+
+Custom temporary labels can also be created. `__tmp_*` prefix is guaranteed not
+to clash with Prometheus labels.
+
+action - replace, keep, drop, hashmod
+source_labels - list of label names to concatenate, can also be matches against
+regex after.
+separator - separate concatenated fields in source_labels, default is `;`
+target_label - name of the label to overwrite or replace
+regex - regex used to pull information from the source_labels
+modulus - modulus to take when hashing source labels, can be set to number of
+Prometheus server, if sharding is desired
+replacement - string to be written to the target label during replace action.
+Capture groups defined in regex are available via dollar sign and integer.
+
+Examples:
+```yaml
+# Add arbitrary label
+action: replace
+replacement: bar
+target_label: foo
+
+# Change path to scrape, based on label existing
+action: replace
+source_labels: [__meta_kubernetes_service_labelpresent_cool_service]
+regex: true
+replacement: /cool-metrics
+target_label: __metrics_path__
+
+# Drop targets
+action: drop
+source_labels: [__meta_kubereetes_service_labelpresent_boring_service]
+regex: true
+
+# Create a URL from values in source labels
+source_labels: [__meta_kubernetes_ingress_scheme,__address__,__meta_kubernetes_ingress_path]
+regex: (.+);(.+);(.+)
+replacement: ${1}://${2}${3}
+target_label: a_custom_url
+
+# Shard scraping targets between Prometheus servers
+- action: hashmod
+  source_labels: [__address__]
+  modulus: 5
+  target_label: __tmp_hashmod
+# On each server specify different regex value to keep portion of all targets
+- action: keep
+  source_labels: [__tmp_hashmod]
+  regex: 3
+
+# Map all matching metadata labels into new fields (permanenent)
+action: labelmap
+regex: __meta_kubernetes_node_annotation_(.+)
+replacement: 'k8s_node_annotation_$1'
+
+# Drop or keep labels on the scrape target
+action: labeldrop
+regex: foo_.*
+
+action: labelkeep
+regex: bar_.*
+```
+
+
+
+. Most useful with service discovery, since it provides temporary labels
+(they , which aren't delivered to Prometheus. However, temporary
+labels can be copied to permanent ones.
 
 Each time `runtime` metric is met and its value is _container_, it is changed
 to _docker_.
@@ -356,7 +450,80 @@ as `device`.
 	  target_label: device
 ```
 
-# Query
+# Recording rules
+
+Recording rules take PromQL expression, compute the result and save new time
+series.
+
+Each rule group contains individual rules that are executed in the defined
+order and share same time period between evaluations. Name of the rule should
+be a valid time series name.
+```yaml
+groups:
+  - name: sample
+    rules:
+      - record: job:http_inprogress_requests:sum
+        expr: sum by (job) (http_inprogress_requests)
+```
+
+[Best practices for recording rule names](https://prometheus.io/docs/practices/rules/).
+Naming should follow the `level:metric:operation` template:
++ level - aggregation level or label (node, path, etc)
++ metric - metric name (requests, latency, etc)
++ operation - all operations applied on a metric, with most recent appearing
+  first
+
+
+Avoid averaging an average, first find sums separately:
+```
+sum without (path,host) (
+  rate(requests_duration_sum[5m])
+)
+/
+sum without (path,host) (
+  rate(requests_duration_count[5m])
+)
+```
+
+[Rate then sum](https://www.robustperception.io/rate-then-sum-never-sum-then-rate/).
+```
+rate(counter_a[5m]) + rate(counter_b[5m])
+```
+
+# Alerting rules
+
+Alerting rules define alert condition based on data returned from a PromQL
+expression.
+
+[What to alert on](https://prometheus.io/docs/practices/alerting/). Monitor the
+monitoring as well, ensure Prometheus is running and collecting metrics. Use a
+test alert at a given interval or a _red button_ that can ensure that an alert
+can travel through the whole system.
+
+```yaml
+groups:
+  - name: sample
+    rules:
+      - alert: HighRequestLatency
+        expr: job:request_latency_seconds:mean5m{job="myjob"} > 0.5
+        for: 10m
+        labels:
+          severity: page
+        annotataion:
+          summary: High request latency
+```
+
+Alert states:
++ inactive - expression doesn't return data
++ pending - expressions returns data for less than time specified in `for`
++ firing - expressions returns data for more than time specified in `for`
+
+`ALERT_FOR_STATE` metric shows a time series of UNIX time stamp of when alert
+expression began returning data and either sent it to pending or firing state,
+if `for` parameter isn't used. Can be useful for tweaking alerts, if they don't
+seem to be responsive enough.
+
+# PromQL
 
 Prometheus uses its own PromQL language for queries.
 
@@ -423,6 +590,33 @@ avg(delta(metric_name[1h]))
 ## API
 
 `host:port/api/v1/query?query=metric_name`
+
+# Templating
+
+Prometheus build upon Go's templating syntax. Templating can be used for
+defining rules to add dynamic annotations.
+[Template reference](https://prometheus.io/docs/prometheus/latest/configuration/template_reference/).
+
+Can be used to create generic rules.
+```yaml
+groups:
+  - name: alerts
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: page
+        annotation:
+          summary: "The instance {{ $labels.instance }} has been down for more than 5 minutes"
+```
+
+```
+type sample struct {
+  Labels map[string]string
+  Value float64
+}
+```
 
 
 # References
