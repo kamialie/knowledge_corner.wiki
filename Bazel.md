@@ -23,6 +23,131 @@ Build phases:
 + analysis
 + execution
 
+# General
+
+The directory containing the __WORKSPACE__ file is the root of the main
+repository. The name can be defined with `workspace(name =
+'custom_name')` function. External repositories can be defined in
+__WORKSPACE__ file with `http_arhive`, `git_repository`, etc. A
+repository contains packages and subpackages.
+
+A directory containing a __BUILD__ file defines a package (can also be called
+__BUILD.bazel__). A directory inside a package is part of that package
+only if it does not contain a BUILD file inside.
+
+## Label
+
+The name of a target is _label_. The canonical format is
+`@repository_name//package_name/subpackage:target`. Depending on the context
+some parts can be omitted. Omitting different parts assumes the
+following:
++ `//package/subpackage:target` - same repository where label is located
++ `@//package/subpackage:target` - main repository
++ `//package/subpackage` - target with the same name as the package
+  assumed
++ `:target` - same package where label is located
+
+Wildcards can be used to refer to multiple targets. :
++ `//package/subpackage:all` - all targets inside a package
++ `//package/...` - all targets from the package and subpackages
+
+Targets marked with `tags = ["manual"]` are skipped when wildcards are used.
+Same applies to targets that are not compatible with the target platform,
+e.g. `target_compatible_with = ["@platforms//cpu:arm"].
+
+
+// - root of the repo
+
+1. optional repo name
+2. path after slashes defines the package, then a colon
+3. target name (could be a rule or file)
+
+Omitting a target name implifies a default target name, should have the same
+name as the package (last part in the path, meaning name of directory)
+
+If already in the same directory as the target, full path can be ommitted
+(:main)
+
+## Visibility
+
+BP is limitting visibility as much as possible.
+`package(default_visibility = ["//visibility:private])`
+
+## Imports
+
+`load("<label>", "target")`
+
+# Outputs
+
+bazel-bin/path/to/package/target (read only)
+
+# Commands
+
+## Build
+
+Builds specified targets. `bazel help build` - get all available options;
+add `--long` to also include explanations.
+
+Popular options:
++ `--keep_going` - build commands builds all depencies that are needed
+  for the target as well; this options changes the default behavior to stop
+  on the first error, so that it tries to build as many targets as possible.
+  None-zero exit code is returned, if error was found.
++ `--jobs=<n>` - number of jobs to run in parallel is decided by Bazel
+  based on available and consumed CPU and RAM. This parameter further limits
+  number of parallel jobs to run.
++ `--platform=//platforms:<name>` - specify target platform that is different
+  than the system.
++ `--toolchain_resolution_debug=.\*` - informs on the different
+  toolchains that were considered and the one that has been selected. Accepts a
+  regular expression, `.\*` shows all information.
++ `--verbose_failures` - if a commands fails, prints the full command line
++ `--nobuild` - to force running only the analysis phase. Helps to narrow
+  down analysis phase errors.
++ `--subcommands=pretty_print` - useful to know what commands get executed
+  during a build. Produces a lot of output, useful only for debugging.
++ `--config=<name>` - pull additional options from .bazelrc file
+    ```
+    build:new_config --option1
+    build:new_config --option2
+    ```
++ `--announce_rc` - show all options taken from .bazelrc file
+
+## Run
+
+Runs the specified targets. Pass parameters to the executable after `--`. All
+_build_ options can be used to _run_ command; this also means that all
+_build_ options in the bazelrc file are applied to _run_ command
+automatically.
+
+Popular options:
++ `--run_under=<path>` - run target through another program, e.g.
+  analyzers; `--run_under=/usr/bin/valgrind --quite`. Any command that
+  accepts a program can be specified (including scrpits).
+
+## Test
+
+Builds and runs specified test targets. All bazel _build_ options can be
+specified to bazel _test_. If nothing has changed, bazel doesn't rerun a
+test that has passed before; in the summary it is marked as _cached_.
+
+Popular options:
++ `test_output` - change test output behaviour
+    + summary (default) - list of failed and succedeed test without logs
+    + streamed - real time test logs, but tests won't run in parallel
+    + errors - print logs of failed tests
+    + all - logs of all tests
++ `--test_env=FOO=bar` - customize test runner environment (runs all tests); can be specified multiple times.
++ `--test_arg=arg1` - specify arguments to be passed to test
+  executable; can be specified multiple times.
++ `--flaky_test_attempts=4` - if test fails, it is run up to N times, and it if
+  passes, it is marked as flaky in the summary.
+
+# BUILD file
+
+BUILD - defines a build unit, separate directory (package)
+
+
 ## Caching
 
 Each artifact and action has a corresponding generated fingerprint (hash).
@@ -160,39 +285,6 @@ Bazel VSCode extension:
 + Bazel: Buildifier Fix On Format - enable
 + Bazel: Enable Code Lens - enable
 + Bazel: Queries Share Server - enable
-
-# BUILD file
-
-BUILD - defines a build unit, separate directory (package)
-
-## Label
-
-Define target
-
-// - root of the repo
-
-1. optional repo name
-2. path after slashes defines the package, then a colon
-3. target name (could be a rule or file)
-
-Omitting a target name implifies a default target name, should have the same
-name as the package (last part in the path, meaning name of directory)
-
-If already in the same directory as the target, full path can be ommitted
-(:main)
-
-## Visibility
-
-BP is limitting visibility as much as possible.
-`package(default_visibility = ["//visibility:private])`
-
-## Imports
-
-`load("<label>", "target")`
-
-# Outputs
-
-bazel-bin/path/to/package/target (read only)
 
 # bazel run
 
