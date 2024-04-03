@@ -115,10 +115,10 @@ Popular options:
 
 ## Run
 
-Runs the specified targets. Pass parameters to the executable after `--`. All
-_build_ options can be used to _run_ command; this also means that all
-_build_ options in the bazelrc file are applied to _run_ command
-automatically.
+Runs the specified targets. Pass parameters to the executable after `--`,
+`bazel run <path>:<target> -- --arg1 --arg2`. All _build_ options can be used
+with _run_ command; this also means that all _build_ options in the bazelrc
+file are applied to _run_ command automatically.
 
 Popular options:
 + `--run_under=<path>` - run target through another program, e.g.
@@ -148,7 +148,7 @@ Popular options:
 BUILD - defines a build unit, separate directory (package)
 
 
-## Caching
+# Caching
 
 Each artifact and action has a corresponding generated fingerprint (hash).
 Given the fingerprint of inputs and action, a fingerprint of output can be
@@ -161,7 +161,7 @@ set of inputs, build environment and build command.
 In Bazel an artifact should declare all it's dependencies; common rules expose:
 + srcs - list of files that need to be processed by the rule; some rules might
   expose additional parameters for input files, e.g. header files
-+ deps - list of targets that the target depends on, only direct dependencies
++ deps - list of targets that the target depends on, only direct dependencies, compile time
 + data - list of files that are needed at runtime, e.g. config files, other
   binaries, etc
 
@@ -220,6 +220,15 @@ cc_binary(
 )
 ```
 
+### Language support by external rules
+
+In general the following steps are needed to enable support for languages
+that are not supported natively:
+1. Import set of rules as external dependency from the WORKSPACE file
+2. (depends on the rule) Import any required dependencies and register
+   toolchains
+3. Load the rules and use it in BUILD file
+
 ## Dependency graph
 
 Bazel query is used to show depenencies between targets. Depending on the build
@@ -261,7 +270,6 @@ Bazelisk reads `.bazelversion` file, install and runs correct version of bazel.
 + last_rc (latest release candidate)
 + last_green (last commit with green pipeline)
 
-
 ### Buildifier
 
 Buildifier helps with formatting Bazel files and detects bad practices and
@@ -285,13 +293,6 @@ Bazel VSCode extension:
 + Bazel: Buildifier Fix On Format - enable
 + Bazel: Enable Code Lens - enable
 + Bazel: Queries Share Server - enable
-
-# bazel run
-
-pass `--` to split arguments to the program
-```
-bazel run <path>:<target> -- --arg1 --arg2
-```
 
 ## Testing
 
