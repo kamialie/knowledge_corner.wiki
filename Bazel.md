@@ -378,3 +378,92 @@ Defined in `.bzl` file, then imported in BUILD file to be used.
 More on macros:
 + [Creating a Macro](https://bazel.build/rules/macro-tutorial)
 + [Macros](https://bazel.build/extending/macros)
+
+## Rule
+
+In essence rule describes an action to be performed on some inputs to produce
+some outputs. Similarly to macros defined in .bzl files.
+
+Simple rule:
++ .bzl
+    ```bazel
+    # Always one and only parameter - ctx
+    def _sample_rule_impl(ctx):
+        out = ctx.actions.declare_file(ctx.label.name)
+        ctx.actions.write(
+            output = out,
+            content = "File generate by test rule",
+        )
+        return [DefaultInfo(files = depset([out]))]
+
+    sample_rule = rule(
+        implementation = _sample_rule_impl,
+    )
+    ```
++ BUILD
+    ```bazel
+    sample_rule(
+        name = "generated_file",
+    )
+    ```
+
+More complex rule. Common parameters can always be provides, so `name` doesn't have to be defined in the attribute.
++ .bzl
+    ```bazel
+    def _configure_file_impl(ctx):
+        ctx.actions.expand_template(
+            output = ctx.outputs.out,
+            template = ctx.file.template,
+            substitutions = ctx.attr.substitutions,
+        )
+
+    configure_file = rule(
+        implementation = _configure_file_impl,
+        attrs = {
+            # Could be an output of another rule, so mark it as label
+            "template": attr.label(
+                # Allow only single file to be used, and limit extension
+                allow_single_file = [".tpl"],
+                mandatory = True,
+            ),
+            # Since output file is declared in attributes,
+            # no need to use DefaultInfo provider to express
+            # that this file can be used by targets
+            "out": attr.output(mandatory = True),
+            "substitutions": attr.string_dict(mandatory = True),
+        }
+    )
+    ```
++ BUILD
+    ```bazel
+    configure_file(
+        name = "configured_file",
+        template = "template.tpl",
+        out = "my_file.txt",
+        substitutions = {
+            "{NAME}": "foo",
+            "{SURNAME}: "bar",
+        }
+    )
+    ```
+
+
+Common ctx actions:
++ write
++ declare_directory
++ declare_file
++ declare_symlink
++ do_nothing
++ expand_template
++ run
++ run_shell
++ symlink
++ write
+
+More on rules:
++ [Rules tutorial](https://bazel.build/rules/rules-tutorial)
++ [Rules](https://bazel.build/extending/rules)
++ [How to optimize performance](https://bazel.build/rules/performance)
++ [How to test rules](https://bazel.build/rules/testing)
++ [Considerations for creating community rules](https://bazel.build/rules/testing)
++ [Template for creating a rules repository](https://github.com/bazel-contrib/rules-template)
