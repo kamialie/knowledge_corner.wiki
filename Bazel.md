@@ -375,6 +375,13 @@ Defined in `.bzl` file, then imported in BUILD file to be used.
     )
     ```
 
+Test macro, shows the code after macro expansion. Additional 3
+parameters help to identify where macro is located and which one is used:
+`generator_name`, `generator_function`, `generator_location`:
+```shell
+bazel query ... --output=build
+```
+
 More on macros:
 + [Creating a Macro](https://bazel.build/rules/macro-tutorial)
 + [Macros](https://bazel.build/extending/macros)
