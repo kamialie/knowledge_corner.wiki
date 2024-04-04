@@ -53,7 +53,7 @@ Wildcards can be used to refer to multiple targets. :
 
 Targets marked with `tags = ["manual"]` are skipped when wildcards are used.
 Same applies to targets that are not compatible with the target platform,
-e.g. `target_compatible_with = ["@platforms//cpu:arm"].
+e.g. `target_compatible_with = ["@platforms//cpu:arm"]`.
 
 
 // - root of the repo
@@ -146,7 +146,6 @@ Popular options:
 # BUILD file
 
 BUILD - defines a build unit, separate directory (package)
-
 
 # Caching
 
@@ -303,3 +302,79 @@ tags:
     remote
     exclusive - run by itself
 
+# Extending Bazel
+
+## Macros
+
+Used to group rules and/or remove code duplication. Macros do not exist
+after analysis phase, which means the code created by macro is treated
+the same as all other code by Bazel.
+
+Defined in `.bzl` file, then imported in BUILD file to be used.
+
++ .bzl:
+    ```python
+    def cc_google_test(name, srcs, deps, visibility = None, **kwargs):
+        # Since cc_test rule is native, have to have a native prefix
+        native.cc_test(
+            name = name,
+            srcs = srcs,
+            deps = deps + [
+                "googletest//:gtest",
+                "googletest//:gtest_main",
+            ],
+            visibility = visibility,
+            **kwargs
+        )
+
+    def cc_tested_library(name, srcs, hdrs, tests, lib_deps = None, test_deps = None, visibility = None):
+        native.cc_library(
+            name = name,
+            srcs = srcs,
+            hdrs = hdrs,
+            deps = lib_deps,
+            visibility = visibility,
+        )
+
+        cc_google_test(
+            name = name + "_test",
+            srcs = tests,
+            deps = [name] + (test_deps if test_deps else []),
+            visibility = ["//visibility:private"],
+        )
+    ```
++ BUILD
+    ```python
+    cc_library(
+        name = "my_lib",
+        srcs = ["my_lib.cpp"],
+        hdrs = ["my_lib.h"],
+    )
+
+    cc_test(
+        name = "my_lib_test",
+        srcs = ["my_lib_test.cpp"],
+        deps = [
+            "my_lib",
+            "googletest//:gtest",
+            "googletest//:gtest_main",
+        ]
+    )
+
+    cc_google_test(
+        name = "my_lib_test",
+        srcs = ["my_lib_test.cpp"],
+        deps = ["my_lib"],
+    )
+
+    cc_tested_library(
+        name = "my_lib"
+        srcs = ["my_lib.cpp"],
+        hdrs = ["my_lib.h"],
+        tests = ["my_lib_test.cpp"],
+    )
+    ```
+
+More on macros:
++ [Creating a Macro](https://bazel.build/rules/macro-tutorial)
++ [Macros](https://bazel.build/extending/macros)
