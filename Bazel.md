@@ -173,10 +173,6 @@ Popular options:
 + `--flaky_test_attempts=4` - if test fails, it is run up to N times, and it if
   passes, it is marked as flaky in the summary.
 
-# BUILD file
-
-BUILD - defines a build unit, separate directory (package)
-
 # Speed up builds
 
 ## Caching
@@ -625,8 +621,16 @@ cc_library(
 
 ## Toolchain
 
+Toolchain describes a set of tools to be used by a rule. Contents depend on a
+language and/or the rule.
+[Documentation](https://bazel.build/extending/toolchains).
 
-## Imports
+Depending on a platform different tools might be needed, thus, toolchain
+compatibility can also be specified:
++ exec_compatible_with - execution environment constraints
++ target_compatible_with - target platform constraints
 
-`load("<label>", "target")`
+Custom toolchains can also be created. Provide one with
+`--extra_toolchains` parameter in cli or .bazelrc file or
+`register_toolchains` command in WORKSPACE file.
 
