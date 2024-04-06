@@ -1,5 +1,12 @@
 # Bazel
 
++ [General concepts](#general-concepts)
++ [Commands](#commands)
++ [Speed up builds](#speed-up-builds)
++ [Tools](#tools)
++ [Extending bazel](#extending-bazel)
++ [Configure](#configure)
+
 Bazel is artifact-based build system - artifacts need to be created and there
 are dependencies between them.
 Each target is composed of inputs, outputs and an action to generate outputs
@@ -510,11 +517,59 @@ More on rules:
 + [How to test rules](https://bazel.build/rules/testing)
 + [Considerations for creating community rules](https://bazel.build/rules/testing)
 + [Template for creating a rules repository](https://github.com/bazel-contrib/rules-template)
+# Configure
+
+## Platform
+
+A platform is a set of constraints; a custom constraint or set can also be
+created. Constraints can be used to skip incompatible targets, use right
+toolchain, select right dependency and more. Common constraints:
++ OS
++ CPU type
++ System libraries
++ Drivers
+
+[Canonical Bazel Platforms](#https://github.com/bazelbuild/platforms).
+
+Bazel recognizes following environments:
++ Host - where bazel is executed; `--host_platform`
++ Execution - where actions are run; for compile languages this is also where
+  code is compiled
++ Target - where final targets are executed, `--platforms`
+
++ simple custom platform:
+    ```bazel
+    platform(
+        name = "windows_32_bits",
+        constraint_values = [
+            "@platforms//os:windows",
+            "@platforms//cpu:x86_32",
+        ],
+    )
+    ```
++ simple constraint:
+    ```bazel
+    constraint_setting(name = "rendering_drivers")
+    constraint_value(
+        name = "opengl",
+        constraint_setting = ":rendering_drivers",
+    ))
+    platform(
+        name = "windows_32_bits_opengl",
+        constraint_values = [
+            "@platforms//os:windows",
+            "@platforms//cpu:x86_32",
+            ":opengl",
+        ]
+    )
+    ```
+
+## Config and select
+
+## Toolchain
+
+
 ## Imports
 
 `load("<label>", "target")`
-
-# Outputs
-
-bazel-bin/path/to/package/target (read only)
 
