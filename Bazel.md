@@ -23,7 +23,7 @@ Build phases:
 + analysis
 + execution
 
-# General
+# General concepts
 
 The directory containing the __WORKSPACE__ file is the root of the main
 repository. The name can be defined with `workspace(name =
@@ -73,13 +73,35 @@ If already in the same directory as the target, full path can be ommitted
 BP is limitting visibility as much as possible.
 `package(default_visibility = ["//visibility:private])`
 
-## Imports
+## Dependency graph
 
-`load("<label>", "target")`
+Bazel query is used to show depenencies between targets. Depending on the build
+phase (load, analize, build) different graphs are used.
++ query - after loading phase
++ cquery - after analysis phase (preferred, but doesn't have all the features
+  of query)
++ aquery - also after analysis with a focus on actions
 
-# Outputs
+Usage:
++ Get dependencies of a specific target
+    ```shell
+    bazel cquery "deps(//taget)"
+    ```
++ Is a target depending on another target? How?
+    ```shell
+    # All possible paths between 2 artifacts
+    # ... represents any target
+    bazel cquery "allpaths(//my_target, //folder/...)"
+    # Get a single path between targets
+    bazel cquery "somepath(//my_target, //folder:my_other_target)"
+    ```
++ What targets are depending on this target?
+    ```shell
+    bazel cquery "rdeps(..., //my_target)"
+    ```
 
-bazel-bin/path/to/package/target (read only)
+Use `--notool_deps` and `--noimplicit_deps` to filter out implicit
+dependencies, e.g. compiler.
 
 # Commands
 
@@ -147,7 +169,9 @@ Popular options:
 
 BUILD - defines a build unit, separate directory (package)
 
-# Caching
+# Speed up builds
+
+## Caching
 
 Each artifact and action has a corresponding generated fingerprint (hash).
 Given the fingerprint of inputs and action, a fingerprint of output can be
@@ -184,7 +208,57 @@ cc_binary(
 )
 ```
 
-## External dependencies
+Different types of cache:
++ Bazel server
++ Output directory
++ Repository cache
++ Disk cache
++ Remote cache
+
+Key value storage of fingerprint of the output (generated from fingerprints
+of the set of inputs and the action and an artifact can be local (disk cache)
+or remote.
+
+### Bazel server
+
+Starts when the first command is run in the workspace, and keeps running
+in the background; follow up commands use the same server. Caches
+information of the analysis phase. Stop the server with `bazel
+shutdown`.
+
+### Output directory
+
+Directory used by actions; contains final outputs and all intermediate
+files. [Output directory layout](https://bazel.build/remote/output-directories).
+`bazel clean` deletes contents of execroot, while `--expunge` options
+deletes everything under `_bazel_$USER`.
+
+### Repository cache
+
+Stores the files downloaded when fetching external repositories; enabled by
+default. Location can be found with `bazel info repository_cache`. Change
+default location with `--repository_cache=<absolute_path>` (disable by
+setting it to empty string). Reused across workspaces.
+
+### Disk cache
+
+Local key value store of fingerprints and artifacts. Here Bazel writes
+actions and action outputs. Useful if multiple of workspaces or branches of
+the same projects are used. Disabled by default, enable with
+`--disk_cache=<absolute_path>`. Might use a lot of disk space, and is not
+automatically cleaned.
+
+### Remote cache
+
+Same as disk cache, but remote. Disabled by default, enable with
+`--remote_cache=<uri_to_remote_cache>`. Disable uploading local results with
+`---remote_upload_local_results=false`.
+
+## Remote execution
+
+[Home page](https://bazel.build/remote/rbe).
+
+# External dependencies
 
 `git_repository` - clone external git repository. With `new_git_repository` one
 can also specify own BUILD and WORKSPACE files.
@@ -228,36 +302,6 @@ that are not supported natively:
    toolchains
 3. Load the rules and use it in BUILD file
 
-## Dependency graph
-
-Bazel query is used to show depenencies between targets. Depending on the build
-phase (load, analize, build) different graphs are used.
-+ query - after loading phase
-+ cquery - after analysis phase (preferred, but doesn't have all the features
-  of query)
-+ aquery - also after analysis with a focus on actions
-
-Usage:
-+ Get dependencies of a specific target
-    ```shell
-    bazel cquery "deps(//taget)"
-    ```
-+ Is a target depending on another target? How?
-    ```shell
-    # All possible paths between 2 artifacts
-    # ... represents any target
-    bazel cquery "allpaths(//my_target, //folder/...)"
-    # Get a single path between targets
-    bazel cquery "somepath(//my_target, //folder:my_other_target)"
-    ```
-+ What targets are depending on this target?
-    ```shell
-    bazel cquery "rdeps(..., //my_target)"
-    ```
-
-Use `--notool_deps` and `--noimplicit_deps` to filter out implicit
-dependencies, e.g. compiler.
-
 # Tools
 
 ### Bazelisk
@@ -292,15 +336,6 @@ Bazel VSCode extension:
 + Bazel: Buildifier Fix On Format - enable
 + Bazel: Enable Code Lens - enable
 + Bazel: Queries Share Server - enable
-
-## Testing
-
-attributes:
-shard_count
-tags:
-    local
-    remote
-    exclusive - run by itself
 
 # Extending Bazel
 
@@ -468,9 +503,18 @@ Common ctx actions:
 + write
 
 More on rules:
++ [Rules](https://bazel.build/rules/)
 + [Rules tutorial](https://bazel.build/rules/rules-tutorial)
-+ [Rules](https://bazel.build/extending/rules)
++ [Creating rules](https://bazel.build/extending/rules)
 + [How to optimize performance](https://bazel.build/rules/performance)
 + [How to test rules](https://bazel.build/rules/testing)
 + [Considerations for creating community rules](https://bazel.build/rules/testing)
 + [Template for creating a rules repository](https://github.com/bazel-contrib/rules-template)
+## Imports
+
+`load("<label>", "target")`
+
+# Outputs
+
+bazel-bin/path/to/package/target (read only)
+
