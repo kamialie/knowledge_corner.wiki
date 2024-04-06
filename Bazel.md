@@ -84,8 +84,9 @@ BP is limitting visibility as much as possible.
 
 Bazel query is used to show depenencies between targets. Depending on the build
 phase (load, analize, build) different graphs are used.
-+ query - after loading phase
-+ cquery - after analysis phase (preferred, but doesn't have all the features
++ query - after loading phase; assumes all branches from the select
++ cquery - after analysis phase (preferred, but doesn't have all the
+  features; resolves select statements based on configurations
   of query)
 + aquery - also after analysis with a focus on actions
 
@@ -564,7 +565,63 @@ Bazel recognizes following environments:
     )
     ```
 
+Platforms can be used to reflect compatibility. Incompatible targets are
+skipped when building with wildcards (`//...`). Special
+`@platforms//:incompatible` is used to explicitly reflect
+incompatibility; makes sense only together with select statement - either
+specify it as default branch or explicitly for certain branch.
+```bazel
+cc_library(
+    name = "linux_only_lib",
+    srcs = ["linux_only_lib.cpp"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+    ]
+)
+```
+
 ## Config and select
+
+Custom configurations allow building different versions of a product.
+These config settings can be used to conditionally selects targets (select
+statements). Platform constraints can also be used in select statements.
+
+Flags can be of type int, boolean or string.
+
+Only one branch of the select statement can be selected; in case none of the
+branches match and error is thrown by bazel. Use `//conditions:default` to
+to have an else clause. To specify a flag - `bazel run :sum_lib --:sum=rounding`.
+```bazel
+string_flag(
+    name = "sum",
+    # Default value
+    build_setting_default = "accurate",
+)
+
+# Possible values of the flag
+config_setting(
+    name = "accurate_config",
+    flag_values = {
+        ":sum": "accurate",
+    },
+)
+
+config_setting(
+    name = "rounding_config",
+    flag_values = {
+        ":sum": "rounding",
+    },
+)
+
+cc_library(
+    name = "sum_lib",
+    srcs = select({
+        ":accurate_config": ["sum_lib.cpp"],
+        ":rounding_config": ["sum_rounding_lib.cpp"],
+        # "//conditions:default": [],
+    })
+)
+```
 
 ## Toolchain
 
