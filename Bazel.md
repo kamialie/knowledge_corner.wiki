@@ -6,6 +6,7 @@
 + [Tools](#tools)
 + [Extending bazel](#extending-bazel)
 + [Configure](#configure)
++ [Links](#links)
 
 Bazel is artifact-based build system - artifacts need to be created and there
 are dependencies between them.
@@ -634,3 +635,20 @@ Custom toolchains can also be created. Provide one with
 `--extra_toolchains` parameter in cli or .bazelrc file or
 `register_toolchains` command in WORKSPACE file.
 
+# Links
+
++ [Getting started](https://bazel.build/start/) - tutorials
++ [User guide](https://bazel.build/docs/) - deep dive into specific
+  topic
++ [Reference](https://bazel.build/reference/) - very specific question,
+  e.g. cli parameter or syntax detail
++ [Extending bazel](https://bazel.build/extending/)
+
+Communications:
++ [Slack channel](https://slack.bazel.build/)
++ [Mailing list for bazel users](https://groups.google.com/g/bazel-discuss)
++ [Mailing list for bazel developers](https://groups.google.com/g/bazel-dev)
+
+Hands on:
++ [Bazel examples](https://github.com/bazelbuild/examples)
++ [Community rules](https://bazel.build/community/recommended-rules)
