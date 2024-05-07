@@ -3,6 +3,8 @@
 + [Message structure](#message-structure)
     + [Data types](#data-types)
 + [Code structure](#code-structure)
++ [Compiler](#compiler)
++ [Links](#links)
 
 Protocol buffers is Interface Description Language (IDL). Protoc is a protobuf
 source to source compiler - takes a .proto file and returns code in specified
@@ -206,3 +208,45 @@ message Dog {
 Nested fields can still be referenced via fully qualified name, e.g.
 `Cat.Breed`; thus, nested fields do not need to be additionally prepended
 with the parent name.
+
+# Compiler
+
+`protoc` is a protobuf compiler. Not all languages are supported out of the
+box; for unsupported languages a plugin may be installed.
+
+Popular CLI options:
+```shell
+# --$(language)_out
+# specify desired language to generate code in. Accepts a path where to place
+# the generated code (relative to passed proto files?).
+$ protoc --python_out=. example.proto
+
+# -I or -proto_path
+# Specify path where to search for imports. Can be specifed multiple times, in
+# which case directories are searched in order.
+$ protoc -Iimports
+```
+
+## Encode and decode data
+
+`--encode` parameter takes a message type that is used to serialize input
+(passed via stdin). If message is defined in a package, a fully qualified
+name should be specified. Produces a binary output.
+```shell
+cat course.txt | protoc --encode=Course course.proto > course.bin
+```
+
+`--decode` option does the same as `--encode`, but in reverse - takes a binary
+input and produces a text output. Order of repeated and map fields is not
+guaranteed.
+```shell
+cat course.bin | protoc --decode=Course course.proto > course-decoded.txt
+```
+
+`--decode_raw` is similar to `--decode`, but doesn't require a message
+type. Produces a text output with tags. Can be used to _reverse engineer_
+the message type that was used to produce that data.
+
+# Links
+
++ [Home page](https://protobuf.dev/)
