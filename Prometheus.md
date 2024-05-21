@@ -3,7 +3,7 @@
 + [Architecture](#architecture)
 + [Server](#server)
 	+ [Installation](#installation)
-+ [Configuration](#configuration)
+    + [Configuration](#configuration)
 + [Metrics](#metrics)
 	+ [Labels](#labels)
 + [Recording rules](#recording-rules)
@@ -13,6 +13,7 @@
 
 # Architecture
 
+Prometheus is a single binary (process), but makes up 6 different components:
 + scheduler (fetches metrics)
 + time-series database (TSBD)
 + HTTP API
@@ -25,7 +26,12 @@ fetches them.
 All metrics are stored in time series database - everything is recorded with a
 timestamp.
 
-Client libraries.
+Client libraries for all major languages and more provide _free_ runtime
+metrics. These libraries also provide an easy way to record any custom metrics.
+
+Exporters handle exposing metrics data so that Prometheus instance can fetch
+them. Promtheus project provides a node exporter, which exposes system level
+metrics.
 
 ## Node Exporter
 
@@ -36,7 +42,8 @@ Useful metrics:
 + `node_disk_io_time_seconds_total`
 + `node_cpu_seconds_total`
 + `node_filesystem_avail_bytes`
-+ `node_uname_info`
++ `node_uname_info` - exposes useful information in the labels, machine name,
+  OS, etc.
 
 # Server
 
@@ -48,7 +55,8 @@ Important startup logs:
 By default Prometheus stores its database in `./data` local directory. To set
 different path use `--storage.tsdb.path` option.
 
-Default port is `9090`. Exposes its own metrics at `/metrics` path.
+Default port is `9090`. Exposes its own metrics at `/metrics` path in
+Prometheus format.
 
 Start up options:
 + `--config.file=path/to/config.yaml`
@@ -57,6 +65,10 @@ Start up options:
   ```shell
   $ curl -X POST http://host:9090/-/reload
   ```
+
+Modest Prometheus server can store about 1M time series, increasing CPU and
+memory can allow about 10M time series. Requirements above those imply running
+multiple Prometheus servers.
 
 ## UI
 
@@ -86,11 +98,14 @@ $ kubectl delete crd servicemonitors.monitoring.coreos.com
 $ kubectl delete crd thanosrulers.monitoring.coreos.com
 ```
 
-# Configuration
+## Configuration
 
 All configurations for Prometheus are located at `prometheus.yaml`, all alert
 rules for Alertmanager are located at `prometheus.rules`. Configuration files
 are generally mounted to Prometheus container in `/etc/prometheus`.
+
+In general configuration file defines targets, scraping interval (default is 1
+minute), and metric updates (what to do if anything with scraped metrics).
 
 `job` is a config for collecting metrics from a collection of endpoints.
 
@@ -102,7 +117,7 @@ Common fields:
   successfully
 + `metrics_path` (default `/metrics`)
 + `scheme` (default `http`)
-+ `job_name` is added as a lable to fetched metrics
++ `job_name` is added as a label to fetched metrics
 
 Simple example with static targets.
 ```yaml
@@ -129,16 +144,19 @@ $ promtool check config configuration.yaml
 
 Prometheus can reload configuration without restarting using a hang-up signal.
 ```yaml
-# Kubernetes deployment will always has PID as 1, since it's the process that
+# Kubernetes deployment always has PID as 1, since it's the process that
 # container starts with
 $ ps aux | grep prometheus
 $ kill -SIGHUP <pid>
 ```
 
-## Targets
+### Targets
+
+HTTP endpoints on other systems (that provide metrics) are referred as targets
+in Prometheus. The act of collecting these metrics is called scraping.
 
 Information about targets is metadata. Prometheus considers all target metadata
-as not sensetive, so no secrets should be saved there.
+as not sensitive, thus, no secrets should be stored there.
 
 Jobs can override global settings, but `scrape_interval` generally isn't
 changed, otherwise metrics will have different ages.
@@ -146,17 +164,19 @@ changed, otherwise metrics will have different ages.
 Targets can be specified statically inside Prometheus configuration (would
 require server restart to apply changes) or through service discovery.
 
-Static configuration;
+Static configuration is only useful for testing, demo, or small environments:
 ```yaml
-static_configs:
-  - targets: ['host_two:9100']
+scrape_configs:
+- job_name: 'prometheus'
+  static_configs:
+    - targets: ['localhost:9090']
 ```
 
 Service discovery methods:
 + [File based](#file-based)
 + [Kubernetes SD](#kubernetes-sd)
 
-### File based
+#### File based
 
 Targets are specified in a separate file (yaml or json). Prometheus monitors
 the specified file for changes using file system events and automatically
@@ -181,7 +201,7 @@ updates targets.
 
 ---
 
-### Kubernetes SD
+#### Kubernetes SD
 
 [Kubernetes service discovery roles](https://github.com/prometheus/prometheus/blob/main/documentation/examples/prometheus-kubernetes.yml).
 
@@ -257,11 +277,12 @@ usable values can be projected via queries.
 time. Together with timestamps and Prometheus functions, like __offset__,
 trends can be formed.
 
-`Gauge` is a snapshot of changing value. F.e. currently serving http requests
+`Gauge` is a snapshot of changing value, e.g. currently serving http requests
 or size of memory allocated.
 
-`Summary` is used for recording an avarage size. F.e. time taken for a
-calculation. Expressed via `count` (number of events) and `sum` (total size).
+`Summary` is used for recording an average size, e.g. time taken for a
+calculation. Expressed via `count` (number of events) and `sum` (total size)
+metrics (suffixes).
 ```
 calculation_seconds_count 3
 calculation_seconds_sum 150
@@ -295,18 +316,19 @@ calculation_seconds_bucket{le="60"} 10
 
 ## Labels
 
-Label are used to track more granular metrics, f.e. successful and failed
-requests and request paths. Prometheus query functions can include or exclude
-labels.
+Label can be used to track more granular metrics, e.g. successful and failed
+requests, and request paths. Prometheus query functions can include or exclude
+labels. Thus, a given metric provides both an aggregated data and drilled down
+view based on which labels are used in a query.
 ```
 http_request_total{code="200", path="/"} 800
 http_request_total{code="500", path="/p1"} 1200
 ```
 
-Prometheus also automatically adds some labels (which can be configured), like
-hostname, region, OS, etc. Job label helps to distinguish same metrics of
-different services. Instance label identifies multiple particular host of a
-service is running on multiple targets.
+Prometheus also automatically adds some labels (which can be configured), e.g.
+hostname, region, OS, etc. _job_ and _instance_ labels are always added: _job_
+label helps to distinguish same metrics of different services. _instance_ label
+identifies multiple particular host of a service is running on multiple targets.
 
 ### Static labels
 
@@ -326,13 +348,17 @@ Prometheus configuration.
 
 ### Target labels
 
+Use case: copy service labels, filter targets based on labels.
+
+
 _Target relabelling_ most often used for scraping. Common cases are dropping
 targets, combining targets and sharding targets between multiple Prometheus
 servers.
 
-Hidden labels (start with `__`) aren't delivered to Prometheus, but can
+Hidden labels (start with `__`) are set by service discovery, only
+present during target scraping, and aren't delivered to Prometheus, but can
 be used during relabelling phase. Every scrape target has the following scrape
-control labels (each service discovery mechanism provides also provide specific
+control labels (each service discovery mechanism provides also provider specific
 metadata, all start with `__meta`):
 | Label         | Description   |
 |:-------------:|---------------|
@@ -427,6 +453,8 @@ to _docker_.
 
 ### Metric labels
 
+Use case: edit/drop labels, drop metrics.
+
 _Metric relabelling_ is similar to _target relabelling_, but it doesn't have
 access to discovery labels, as it happens later in the process. Useful for
 applying consistency - if same metrics have different labels, they can be
@@ -449,6 +477,8 @@ as `device`.
 	  replacement: '${1}'
 	  target_label: device
 ```
+
+To drop a label use `action: replace` and `replacement: ""`.
 
 # Recording rules
 
@@ -474,7 +504,8 @@ Naming should follow the `level:metric:operation` template:
   first
 
 
-Avoid averaging an average, first find sums separately:
+Avoid averaging an average, first find sums separately (common query for
+summary metrics!):
 ```
 sum without (path,host) (
   rate(requests_duration_sum[5m])
@@ -525,7 +556,15 @@ seem to be responsive enough.
 
 # PromQL
 
-Prometheus uses its own PromQL language for queries.
+Typical expressions:
++ sum() over gauges
++ rate() over counters
++ sum() / sum() over summaries
++ histogram_quantile() for histograms
+
+An expression that returns a single result is called an instant vector, in
+other words a response is a single value for each time series. Queries that
+include a range, e.g. start and end, return a ranged vector.
 
 General form.
 ```
@@ -533,22 +572,20 @@ operator(function(metric_name{selector}[range]))
 ```
 
 Queries are called expressions and the simplest form is just the name of
-metric - returns most resent entires (equivalent to _SELECT TOP_ in SQL) with
+metric - returns most resent entries (equivalent to _SELECT TOP_ in SQL) with
 sample values and labels.
 ```
 metric_name
 ```
 
 Expression can be filtered using a selector, which works on labels (similar to
-_WHERE_ in SQL). Specify one or multple labels and values. Regular expression
-can be used as a value - specify `~` after equal sign and pass a regex.
+_WHERE_ in SQL). Specify one or multiple labels and values. Regular expression
+can be used in the value field - specify `~` after equal sign and pass a regex.
 ```
-metric_name
-  {label_one="i1"}
+metric_name{label_one="i1"}
 ```
 ```
-metric_name
-  {label_two="batch, label_one=~"i.*"}
+metric_name{label_two="batch, label_one=~"i.*"}
 ```
 
 Specify range of results with brackets and time parameter. Ranges and selectors
@@ -557,26 +594,38 @@ can also be combined.
 metric_name[3m]
 ```
 ```
-metric_name
-  {label_one="i1"}
-  [3m]
+metric_name {label_one="i1"} [3m]
 ```
 
 ## Operators
 
-Operators include simple arithmetic (f.e. adding or dividing) and aggregation
-operators (f.e. min, max, sum, average).
+Operators include simple arithmetic, e.g. adding or dividing, and aggregation
+operators e.g. min, max, sum, average.
 ```
 sum(metric_name)
 ```
 
-Exclude labels in aggregation using `without` clause.
+Exclude labels in aggregation using `without` clause. The default sum operator
+actually includes all labels in the implicit without clause.
 ```
-sum without(label_one)
-(metric_name)
+sum without(label_one) (metric_name)
+```
+
+Rate calculates the change over time over 5 minute window. Specifying 5 minute
+range would result in a rate of change in a second.
+```
+rate(metric_name[5m])
+```
+
+Useful query on histograms is to calculate the percentile.
+```
+histogram_quantile(0.90, sum without(code, job, method, os, runtime) (rate(http_request_duration_seconds_bucket{code="200}[5m]
 ```
 
 ## Function
+
+Compute a difference between first and last value in a range (here current
+value vs value from 1 hour ago):
 
 Functions manipulate raw data. F.e. `delta` computes the difference between
 first and last value in a given range. Returns a result for each series with a
@@ -622,3 +671,44 @@ type sample struct {
 # References
 
 + [Get started](https://prometheus.io/docs/prometheus/latest/getting_started/)
+
+# Alerting
+
+Avoid 2 extremes: ignoring alerts and information overload.
+
+Alert attributes:
++ actionable - clear action to resolve a problem
++ threshold - wait for multiple in a row or minimum number within a time period
+  to filter out false positives and random occurrences.
+
+Alertmanager can:
++ deduplicate
++ group
++ silence
++ inhibit
+
+```yaml
+groups:
+  - name: example
+    rules:
+      - alert: InstanceDown
+        expr: up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Instance is down
+```
+
+
+Alertmanager configuration:
+```yaml
+alerting:
+  alertmanager:
+    - static_configs:
+       - targets:
+           - localhost:9093
+
+rules_files:
+  - rules.yml
+```
