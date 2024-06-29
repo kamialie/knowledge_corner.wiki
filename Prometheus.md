@@ -30,7 +30,7 @@ Client libraries for all major languages and more provide _free_ runtime
 metrics. These libraries also provide an easy way to record any custom metrics.
 
 Exporters handle exposing metrics data so that Prometheus instance can fetch
-them. Promtheus project provides a node exporter, which exposes system level
+them. Prometheus project provides a node exporter, which exposes system level
 metrics.
 
 ## Node Exporter
@@ -137,9 +137,10 @@ scrape_configs:
 	  - targets: ['host_two:9100']
 ```
 
-Check configuration file:
+Check configuration file with `promtool` (comes with Prometheus):
 ```shell
 $ promtool check config configuration.yaml
+$ promtool check rules rules.yaml
 ```
 
 Prometheus can reload configuration without restarting using a hang-up signal.
@@ -668,11 +669,9 @@ type sample struct {
 ```
 
 
-# References
-
-+ [Get started](https://prometheus.io/docs/prometheus/latest/getting_started/)
-
 # Alerting
+
+[Overview homepage](https://prometheus.io/docs/alerting/latest/overview/).
 
 Avoid 2 extremes: ignoring alerts and information overload.
 
@@ -687,7 +686,9 @@ Alertmanager can:
 + silence
 + inhibit
 
+Sample rule for alerting:
 ```yaml
+# rules.yaml
 groups:
   - name: example
     rules:
@@ -700,9 +701,9 @@ groups:
           summary: Instance is down
 ```
 
-
-Alertmanager configuration:
+Alertmanager configuration in Prometheus:
 ```yaml
+# prometheus.yaml
 alerting:
   alertmanager:
     - static_configs:
@@ -710,5 +711,164 @@ alerting:
            - localhost:9093
 
 rules_files:
-  - rules.yml
+  - rules.yaml
 ```
+
+Check configuration file with `amtool` (comes with Alertmanager):
+```shell
+$ amtool check-config rules.yaml
+```
+
+## Customize alerts
+
+### Routing
+
+Default route should always be set up, in case routing rules do not match
+anything.
+
+Routing rules can match alert labels to direct it to specific receiver. Routes
+can also be nested to combine multiple conditions and be able to easily manage
+them.
+```yaml
+# rules.yaml
+route:
+  receiver: 'email' # default
+  routes:
+    - match:
+        service: app1
+      receiver: 'dev-team-1'
+      routes:
+        - match:
+            severity: 'critical'
+          receiver: 'pager'
+```
+
+### Grouping
+
+Alertmanager comes with a default grouping, where all alerts for a single
+receiver are consolidated into a single message where each alert is listed
+(single email as opposed to multiple email per alert). To turn off default
+grouping set `route.group_by` to `['...']`.
+
+Alerts can be grouped by labels (a list) that are set on them. In this case all
+firing alerts with the same label will be consolidated into a single message.
+```yaml
+# rules.yaml
+route:
+  group_by:
+    - 'service'
+...
+```
+
+### Throttling and repetition
+
+Alertmanager uses the following settings that determine timing of
+notifications:
+- `group_wait` - how long buffer alerts in the same group before sending
+  initial notification
+- `group_interval` - how long before new notification is sent to group that has
+  already been notified
+- `repeat_interval` - how long before re-sending notification for the same alert;
+
+```yaml
+# rules.yaml
+# Default values below
+route:
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+```
+
+### Filtering alerts
+
+In case network is down, apps running in it would also be down, which would
+trigger 2 sets of alerts, while only root cause alert is desirable. This can be
+achieved with _inhibit rules_. Configuration includes _source_ and _target_
+labels to match. When _source_ or upstream alert is active, it would inhibit the
+_target_ or downstream alert. Similarly alerts with a mix of different and
+similar labels can be inhibited, similar labels are specified in `equal`
+setting, e.g. warning alerts are inhibited if critical alerts are firing for the
+same _service_.
+```yaml
+- inhibit_rules:
+  - source_match:
+      service: 'network' #
+    target_match:
+      service: 'servers'
+  - source_match:
+      severity: 'critical'
+    target_match:
+      severity: 'warning'
+    equal: ['service']
+```
+
+Alerts can also be silenced for arbitrary period of time, also ahead of time,
+e.g. for a planned maintenance window. This would stop delivering them to
+receivers and remove them from dashboard. Default is 2h. This is done via
+dashboard.
+
+## Receivers
+
+Receivers are destination communication systems for alerts; are not actively
+added by a core team, as there is a simple interface to integrate new tools.
+[Receiver configuration page](https://prometheus.io/docs/alerting/latest/configuration/#receiver).
+Generic _webhook_ receiver can be used to integrate easily with any tool;
+utilizes configurable URL where all required information can be passed in.
+
+
+Email sample configuration (place in `rules.yaml`):
+```yaml
+# rules.yaml
+route:
+  receiver: 'email'
+
+receivers:
+  - name: 'email'
+    email_configs:
+      - to: example@example.com
+        from: alerts@mail.com
+        smarthost: smtp-relay.provider.com
+        auth_username: user@example.com
+        auth_identity: user@example.com
+        auth_password: SecretPassword
+```
+
+## Notification template
+
+Prometheus alerting rule can utilize Go templating to insert dynamic data. Read
+more on [Notification template reference](https://prometheus.io/docs/alerting/latest/notifications/).
+The value is evaluated and shown on Alertmanager.
+```yaml
+- alert: NetworkDown
+  expr: 1
+  labels:
+    service: network
+  annotations:
+    summary: Network is down
+    info: 'Current value is {{ $value }}' # References the value of the expression
+```
+
+Some receivers come with default templates to determine content of format of
+notifications. These can be overwritten by exposed custom settings of a
+receiver.
+
+Custom templates can also be defined and referenced:
+```yaml
+# /path/alertmanager/templates/custom.tmpl
+{{ define "custom.title" }}Custom title for notification{{ end }}
+```
+
+```yaml
+# alertmanager.yaml
+receivers:
+  - name: 'custom-email'
+    email_configs:
+      - text: '{{ template 'custom.title' . }}'
+templates:
+- '/path/alertmanager/templates/custom.tmpl'
+```
+
+# References
+
+Prometheus:
++ [Get started](https://prometheus.io/docs/prometheus/latest/getting_started/)
