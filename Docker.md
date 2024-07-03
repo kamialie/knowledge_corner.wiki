@@ -1165,3 +1165,16 @@ Analogous to docker run counterpart:
 
 
 ------------
+
+# CLI commands
+
+```shell
+# Save image as tarball archive
+$ docker save <image_name>:<tag> --output <name>.tar
+
+# Save image as compressed archive
+$ docker save <image_name>:<tag> | gzip > <name>.tar.gz
+
+# Create an image from a running container
+$ docker commit <container_name> <image_name>
+```
