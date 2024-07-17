@@ -45,7 +45,7 @@
 + [Monitoring](#monitoring)
 	+ [Events](#events)
     + [Resource usage](#resource-usage)
-+ [Logging](#logging)
++ [Logs](#logs)
 + [Network](#network)
 	+ [Service](#service)
 	+ [Endpoints](#endpoints)
@@ -584,11 +584,18 @@ Versioning follows `Alpha->Beta->Stable` lifecycle:
 List of known API resources (also short info):
 ```shell
 $ kubectl api-resources
+$ kubectl api-resources --sort-by=name
 $ kubectl api-resources --api-group=apps
 
-# list api versions and groups
+# List api versions and groups
 $ kubectl api-versions | sort
+
+# Get preferred version of an API group
+$ kubectl proxy 8001
+$ curl localhost:8001/apis/<group_name>
 ```
+
+[Deprecation policy](https://kubernetes.io/docs/reference/using-api/deprecation-policy).
 
 ## Request
 
@@ -1167,7 +1174,8 @@ $ kubectl describe quota
 
 ## Probes
 
-Probes let you run custom health checks on container(s) in a Pod.
+Probes let you run custom health checks on container(s) in a Pod. Possible probe
+results are _Success_, _Failure_, and _Unknown_.
 + `livenessProbe` is a continuous check to see if a container is running.
   Restart policy is applied on failure event.
 + `readinessProbe` is a diagnostic check to see if a container is ready to
@@ -1440,7 +1448,7 @@ matchExpressions:
 ## Deployment
 
 Manages the state of ReplicaSet and the Pods within, thus, providing
-flexibility with updates and administration. Rolling updates is performed by
+flexibility with updates and administration. Rolling update is performed by
 creating a second ReplicaSet and increasing/decreasing Pods in two sets. It
 is also possible to roll back to a previous version, pause the deployment and
 make changes.
@@ -1448,7 +1456,7 @@ make changes.
 Designed for stateless applications, like web front end that doesn't store data
 or application state to a persistent storage.
 
-Changes in configuration file automatically trigger rolling updates. You can
+Changes in configuration file automatically trigger rolling update. One can
 pause, resume and check status of this behavior. Exit code of 0 for `status`
 command indicates success, while non-zero - failure. If Deployment is
 _paused_, the `undo` command won't do anything, until Deployment is
@@ -1488,7 +1496,7 @@ Create Deployment:
 				--labels <key>:<value> \
 				--port <port_number> \
 				--generator deployment/apps.v1 \ # api version to be used
-				--save-config # saves the yaml config for future use
+				--save-config # save config in annotation
 	```
 
 To keep desired replica count the same, even when applying changes, do not
@@ -1511,13 +1519,19 @@ created. Used when two versions can't run concurrently.
 Other strategies that can be implemented:
 + blue/green deployment - create completely new Deployment of an application
   and change app's version. Traffic can be redirected using Services. Good
-  for testing, disadvantage in doubled resources
+  for testing, disadvantage in doubled resources. Implemented with label
+  selectors and Service objects. A _public_ Service initially points to blue
+  deployment (with dedicated label, e.g. `role=blue`. Once a green deployment
+  is rolled out and tested (most likely via another Service), a label selector
+  is updated in the _public_ Service.
 + canary deployment - based on blue/green, but traffic is shifted gradually to
   a new version. This is achieved by avoiding specifying app's version in the
   Service selector and just by creating Pods of a new version. Can also be
   achieved by pausing rolling update.
 
 Related settings:
++ `minReadySeconds` - time in seconds a new Pod should be considered healthy; 0
+  means immediately
 + `progressDeadlineSeconds` - time in seconds until a progress error is
   reported (image issues, quotas, limit ranges)
 + `revisionHistoryLimit` (default 10) - how many old ReplicaSet specs to keep for
@@ -1603,11 +1617,16 @@ delete Pods.
   to 6
 + `completions` - number of Pods that need to finish successfully
 + `parallelism` - max number of Pods that can run simultaneously
++ `ttlSecondsAfterFinished` - kick off cleanup process after that amount of
+  time (CLARIFY)
 
 Execute from cli:
 ```shell
 $ kubectl run pi --image perl --restart Never -- perl -Mbignum -wle 'print bpi(2000)'
 ```
+
+It's a good idea to set `job.spec.template.spec.restartPolicy` to `Never` to be
+able to view logs of the failed Pod.
 
 ### Parallel
 
@@ -1625,7 +1644,8 @@ is less that parallelism value.
 ## CronJob
 
 Create and manage Jobs on a defined schedule. CronJob is created at the
-time of submission to `apiserver`, but Job is created on schedule.
+time of submission to `apiserver`, but Job is created on schedule. Timezone for
+cron schedule is based on `apiserver` setting.
 
 + `suspend` - set to `true` to not run Jobs anymore
 + `concurrencyPolicy` - `Allow` (default), `Forbid`, or `Replace`. Depending on
@@ -1635,7 +1655,9 @@ time of submission to `apiserver`, but Job is created on schedule.
 In some cases may not run during a time period or run twice, thus, requested
 Pod should be idempotent. `startingDeadlineSeconds` ensures a Pods starts no
 later that X seconds after scheduled time. If Pod doesn't start, no new
-attempts will be made and the Job will be marked as failed.
+attempts will be made and the Job will be marked as failed. Default is 0, which
+means _no limit_. Controller checks for new tasks every 10 seconds, thus, if
+`startingDeadlineSeconds` is set to less than 10, some Jobs might be missed.
 
 Kubernetes retains number of successful and failed Jobs in history, which is
 by default 3 and 1 respectively. Options `successfulJobsHistoryLimit` and
@@ -2120,6 +2142,11 @@ $ kubectl get <object> -l '<key1> in (<value1>,<value2>)'
 $ kubectl get <object> -l '<key1> notin (<value1>,<value2>)'
 ```
 
+Label selectors can also be imperatively updated and/or created:
+```shell
+$ kubectl set selector <object> <name> "<key>=<value>"
+```
+
 ## Annotation
 
 Annotations include object's metadata that can be useful outside cluster's
@@ -2208,20 +2235,28 @@ $ kubectl top pods --containers
 
 # All Pods on a node
 $ kubectl top nodes
+
+# Raw (Prometheus) node data
+$ kubectl get --raw /api/v1/nodes/<node_name>/proxy/metrics/resource
 ```
 
-# Logging
+# Logs
 
 Kubernetes keeps container's logs in a file. The location depends on the
 container runtime (default for containerd is `/var/logs/containers`). Two logs
 are retained on a node - current and, if container has restarted, the previous
-run log. Access the one before recent restart with `--previous` parameter.
+run log. Access the one before recent restart with `--previous`, `-p` parameter.
 ```shell
 $ kubectl logs <pod>
-# multicontainer Pod
+# Multicontainer Pod
 $ kubectl logs <pod> -c container
-# logs come in sequence - container1 -> container2 ...
+$ kubectl logs --all-containers <pod>
+# Logs come in sequence - container1 -> container2 ...
 $ kubectl logs <pod> --all-containers
+
+# Filter logs
+$ kubectl logs --tail=20 <pod>
+$ kubectl logs --since=10s <pod>
 ```
 
 Logs are automatically rotated daily and every time the file reaches 10MB in
@@ -2694,6 +2729,10 @@ PersistentVolume is dynamically created. `Delete` reclaim policy in
 StorageClass will delete the PersistentVolume, if PersistentVolumeClaim is
 deleted.
 
+`volumeBindMode` set to `WaitForFirstConsumer` ensures that volumes isn't
+created (enen if PVC exists) until a Pod claims it, thus, guarnateeing that it
+is created in the same zone and region as the Pod.
+
 StorageClass:
 ```yaml
 apiVersion: storage.k8s.io/v1
@@ -2704,6 +2743,21 @@ provisioner:
   kubernetes.io/azure-disk
 parameters:
   ...
+```
+
+PVC:
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-wait
+spec:
+  accessMode:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: main # reference existing StorageClass
 ```
 
 If PersistentVolumeClaim doesn't specify a StorageClass, default StorageClass
@@ -3118,22 +3172,36 @@ roleRef:
 
 ## Admission controller
 
-[Admission controller](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/)
-has access to the content of the objects being created, able to modify and
-validate it, and potentially can deny the request. If a request is trying to
-create, modify, or delete a resource, it is sent to admission control. Multiple
-controls can be configured; a request goes through all of them.
+If a request is trying to create, modify, or delete a resource, it is sent to
+[admission controller](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/).
+Multiple controllers can be configured; a request goes through all of them.
+Admission controller has access to the content of the request, is able to modify
+and validate it, and potentially can even deny the request. Do not and cannot
+block read requests.
 
 Controllers are compiled into `apiserver` binary, can be enabled or disabled
-during startup: `--enable-admission-plugins=Initializers`,
+during startup (multiple controllers can be enabled by providing a comma
+separated list): `--enable-admission-plugins=Initializers`,
 `--disable-admission-plugins=PodNodeSelector`.
 
-_Initializer_ allows dynamic modification of the API request, ResourceQuota
-ensures the object created doesn't violate any existing quotas.
+Some examples of admission controllers:
+- __Initializer__ allows dynamic modification of the API request
+- __ResourceQuota__ ensures the object being created doesn't violate any existing
+  quotas
+- __NamespaceAutoProvision__ checks a request and creates a namespace, if it
+  doesn't already exist
+- __LimitRanger__ applies default memory/cpu limits for a namespace
+- __PersistentVolumeClaimResize__ checks incoming PVC resize requests
 
 ```shell
-# View list of enabled and/or disabled admission controllers
+# View list of enabled and/or disabled admission controllers.
+# Changes in this file will be picked up and applied by api-server
 $ sudo grep admission /etc/kubernetes/manifests/kube-apiserver.yaml
+
+# Enabling or disabling can also be done directly via kube-apiserver binary;
+# get inside kube-apiserver container and run the following
+$ kube-apiserver --enable-admission-plugins=LimitRanger
+$ kube-apiserver --disable-admission-plugins=NamespaceAutoProvision
 ```
 
 ## Certificate authority
@@ -3267,6 +3335,7 @@ Common commands:
 	```shell
 	$ kubectl diff -f manifest.yaml
 	```
++ set - update various fields in already existing Kubernetes objects
 
 Common flags:
 + `-o <format>` - output format, one of  `wide`, `yaml`, `json`
@@ -3280,6 +3349,8 @@ Common flags:
 + `-v` - verbose output, can be set to different levels, e.g. 7. Any number can
   be specified starting from 0 (less verbose), but there is no implementation
   for greater than 10
++ `--save-config` - use with _create_ or _apply_ commands to save configuration
+  in annotation to serve as a metadata for future object updates
 + `--watch` - give output over time (updates when status changes)
 + `--recursive` - show all inner fields
 + `--show-labels` - add extra column `labels` to the output with all labels
@@ -3310,8 +3381,8 @@ Troubleshoot a Pod that doesn't have necessary utilities or shell altogether.
 Adds a new container to a running Pod. This will be listed as `ephemeral
 container`. Added via handler (via API call), not Pod's spec. `--target` option
 adds new container to the same namespace (so that `ps` would show all
-processes) - must be implemented by container runtime, otherwise added in its
-own separate namespace.
+processes) - must be implemented by container runtime, otherwise gets added in
+its own separate namespace.
 ```shell
 $ kubectl debug -it <pod> --image=busybox --target=<pod>
 ```
