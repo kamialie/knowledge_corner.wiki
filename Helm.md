@@ -437,7 +437,8 @@ $ helm get all <release>
 
 Fetch and examine Chart's contents:
 ```shell
-$ helm fetch bitnami/apache --untar
+# helm fetch is an alias to the same command
+$ helm pull bitnami/apache --untar
 $ cd apache
 ```
 
