@@ -667,9 +667,9 @@ CRDs are available at `apiextentions.k8s.io/v1` API path.
 REST API - `/apis/<group>/<version>` (e.g. `/apis/stable/v1`), and used as
 `apiVersion` in resource manifest. `scope` is one of `Namespaced` or `Cluster`,
 defines if an object exists in a single namespace or available cluster-wide.
-`plural` defines the last part of the API URL - `/apis/stable/v1/backups`.
-`singular` and `shortNames` are used for display and CLI. `kind` is used in
-resource manifests.
+`plural` defines the last part of the API URL - `/apis/stable/v1/backups`, must
+match first piece of `metadata.name` field. `singular` and `shortNames` are used
+for display and CLI. `kind` is used in resource manifests.
 ```yaml
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
@@ -1093,7 +1093,9 @@ spec:
 
 A ResourceQuota resource limits amount of computational resources Pods can use,
 amount of storage PVC can claim and total number of API resources that can
-exist _in a namespace_.
+exist _in a namespace_. Rules defined in a ResourceQuota are applied in the
+same namespace where this ResourceQuota object exists, in other words
+`metadata.namespace` defined where rules will apply.
 
 When a quota is set on a specific resource (CPU or memory) Pods also need 
 values to be set for that resource. Therefore, common practice is to provide
@@ -2770,7 +2772,7 @@ Deleting a StorageClass doesn't affect existing PV/PVCs.
 
 Provides a way to inject application configuration data into Pods, e.g. config
 files, command line arguments, environment variables, port number, etc. Can be
-referenced in a volume. Can ingest data from a literal value, from a file or
+referenced as a volume. Can ingest data from a literal value, from a file or
 from a directory of files. Name must be DNS compliant.
 
 ConfigMap can be updated. Also can be set as immutable, meaning can't be
@@ -2837,12 +2839,12 @@ spec:
   containers:
     - name: app1
       env:
-        - name: username
+        - name: USERNAME
           valueFrom:
             configMapKeyRef:
               name: app1config
               key: username
-      args: ["(USERNAME)"]
+      args: ["$(USERNAME)"]
 ```
 
 _Volume_ - depending on how ConfigMap is created could result in one file with
@@ -3164,10 +3166,10 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io/v1
   kind: Role
   name: demorole
-  subjects:
-    - apiGroup: rbac.authorization.k8s.io/v1
-      kind: User
-      name: demouser
+subjects:
+- apiGroup: rbac.authorization.k8s.io/v1
+  kind: User
+  name: demouser
 ```
 
 ## Admission controller
