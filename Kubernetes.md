@@ -2403,9 +2403,11 @@ $ curl <service_name>.<namespace>
 Can be used for managing Pod networking (communication between Pods). Depends
 whether networking plugin supports it. Applies to Pods that match its label
 selector, all Pods in a namespace that match namespace selector, or matching
-CIDR block.
+CIDR block. Network policies themselves are also namespaced objects, which
+means it applies to pods in that namespace only. Traffic not in a policy is
+implicitly denied. All rules are "allow" rules.
 
-Common practice is to drop all traffic, then adding other policies, which allow
+Common practice is to drop all traffic, then add other policies, which allow
 desired ingress and egress traffic. Default ingress deny example:
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -2416,6 +2418,45 @@ spec:
   podSelector: {} # applies to all Pods
   policyTypes:
     - Ingress
+```
+
+Allow egress traffic from _foo_ pods to _bar_ pods.
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: example
+spec:
+  podSelector:
+    matchLabels:
+      workload: foo
+  policyTypes:
+    - Egress
+  egress:
+    - podSelector:
+        matchLabels:
+          workload: bar
+      ports:
+        - protocol: TCP
+          port: 9000
+```
+
+Currently network policies can only target pods. In rules section other pods
+can be targeted via label selector and or namespace selector. The latter
+doesn't accept a simple name, thus, if name selection is desired a special
+label `kubernetes.io/metadata.name` can be used:
+```yaml
+...
+spec:
+  ...
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              workload: foo
+          namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: dev
 ```
 
 
