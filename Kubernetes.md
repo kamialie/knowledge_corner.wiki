@@ -63,11 +63,13 @@
 	+ [Certificate authority](#certificate-authority)
 		+ [Certificates](#certificates)
 	+ [Service account](#service-account)
+	+ [Pod Security Standards](#pod-security-standards)
 + [kubectl](#kubectl)
 	+ [Access objects](#access-objects)
 	+ [kubeconfig](#kubeconfig)
 	+ [krew](#krew)
 	+ [Useful commands](#useful-commands)
++ [Troubleshooting](#troubleshooting)
 + [Related products](#related-products)
 + [References](#references)
 
@@ -97,8 +99,6 @@ that user can change. Each object has two elements: object _spec_ (desired
 state) and object _state_ (current state). All Kubernetes objects are
 identified by a unique name(set by user) and a unique identifier(set by
 Kubernetes).
-
-Sample image for testing `gcr.io/google-samples/hello-app:1.0`.
 
 # Architecture
 
@@ -244,7 +244,9 @@ traffic, implements services.
   balancing.
 + `iptables` - current implementation, which modifies iptables, but sends
   traffic directly to targets. Load balancing selects Pods randomly.
-+ `ipvs` (alpha)
++ `ipvs` (alpha) - works in the kernel space (greater speed), provides a
+  configurable load-balancing algorithm, such as round-robin, shortest expected
+  delay, least connection, etc. Uses IPVS kernel modules.
 
 Services at the core are implemented by iptables rules. `kube-proxy` is
 watching for Service and Endpoints resource updates and sets rules accordingly.
@@ -1014,7 +1016,7 @@ get killed in overcommitted system. Pod's QoS is determined based on QoS of all
 containers. If all containers are assigned _Best effort_ or _Guaranteed_ class,
 Pod's class is the same; any other combination results in _Burstable_ class.
 
-+ Best effort (lowest) - assigned to containers that don't have `requests` or
++ BestEffort (lowest) - assigned to containers that don't have `requests` or
   `limits` set.
 + Guaranteed (highest) - assigned to Pods that have `requests` set equal to
   `limits` both for CPU and memory.
@@ -1213,14 +1215,14 @@ Probes can be defined using 3 types of handlers: command, HTTP, and TCP.
 	  port: 8080
 	```
 
-Settings:
+Settings (separate per probe configuration):
 | Name	| Default	| Description	|
 |:-----:|:---------:|---------------|
-| `initialDelaySeconds`	| 0s	| number of seconds after a container has started before running probes	|
-| `probeInterval`		| 10s	| how frequently to run probes	|
+| `initialDelaySeconds`	| 0s	| number of seconds after a container has started before running a probe	|
+| `periodSeconds`		| 10s	| how frequently to run a probe	|
 | `timeteoutSeconds`	| 1s	| execution time for a probe before declaring a failure, probe would return `Unknown` status	|
 | `failureThreshold`	| 3		| number of missed checks to declare a failure	|
-| `successThreshold`	| 1		| number of successful probes after a failure to consider a container as healthy	|
+| `successThreshold`	| 1		| number of successful checks after a failure to consider a container as healthy	|
 
 ## Lifecycle
 
@@ -1650,9 +1652,10 @@ time of submission to `apiserver`, but Job is created on schedule. Timezone for
 cron schedule is based on `apiserver` setting.
 
 + `suspend` - set to `true` to not run Jobs anymore
-+ `concurrencyPolicy` - `Allow` (default), `Forbid`, or `Replace`. Depending on
-  how frequently Jobs are scheduled and how long it takes to finish a Job,
-  CronJob might end up executing more than one job concurrently.
++ `concurrencyPolicy` - `Allow` (default), another concurrent job may run
+  depending on duration of a Job and schedule; `Forbid`, current Job continues,
+  and new one is skipped; `Replace`, current Job is cancelled, new one is
+  started.
 
 In some cases may not run during a time period or run twice, thus, requested
 Pod should be idempotent. `startingDeadlineSeconds` ensures a Pods starts no
@@ -2415,7 +2418,7 @@ kind: NetworkPolicy
 metadata:
   name: default-deny
 spec:
-  podSelector: {} # applies to all Pods
+  podSelector: {} # applies to all Pods, not selected by other policies
   policyTypes:
     - Ingress
 ```
@@ -2433,9 +2436,10 @@ spec:
   policyTypes:
     - Egress
   egress:
-    - podSelector:
-        matchLabels:
-          workload: bar
+    - to:
+      - podSelector:
+          matchLabels:
+            workload: bar
       ports:
         - protocol: TCP
           port: 9000
@@ -2980,7 +2984,7 @@ Secret must also be deleted to be able to read a new Secret with the same name
 and updated value.
 
 Secrets can be specified individually or all together from a Secret object, in
-which case keys will be used as environment names:
+which case keys will be used as environment names; maximum value size is 1MB:
 ```yaml
 spec:
   containers:
@@ -3061,7 +3065,7 @@ across the cluster.
 ## Authentication
 
 Authentication validation is performed by authentication plugin. Multiple
-plugins can be configured, which `apiserver` calls in turn until one of them
+plugins can be configured, which `apiserver` calls in sequence until one of them
 determines the identity of the sender - username, user ID, group it belongs
 to. Below are the main methods:
 | Method	| Description	|
@@ -3088,7 +3092,7 @@ Build-in groups:
 ## Authorization
 
 Similarly to authentication plugins, multiple authorization plugins can be
-configured, which `apiserver` calls in turn, until one of them determines that
+configured, which `apiserver` calls in sequence, until one of them determines that
 the user can do the requested action. Authorization plugins:
 + [RBAC](#rbac)
 + Node - grant access to `kubelet`s on nodes
@@ -3099,7 +3103,8 @@ default.
 
 ### RBAC
 
-[Configure RBAC](https://docs.bitnami.com/kubernetes/how-to/configure-rbac-in-your-kubernetes-cluster/).
+[Configure RBAC](https://docs.bitnami.com/kubernetes/how-to/configure-rbac-in-your-kubernetes-cluster/),
+[Home page](https://kubernetes.io/docs/reference/access-authn-authz/rbac/).
 
 Base elements:
 + subject (who) - users or processes that can make requests to `apiserver`
@@ -3227,6 +3232,9 @@ during startup (multiple controllers can be enabled by providing a comma
 separated list): `--enable-admission-plugins=Initializers`,
 `--disable-admission-plugins=PodNodeSelector`.
 
+In addition to compiled-in plugins, admission plugins can be developed as
+extension and run as a webhook, more on that in [Dynamic Admission Control](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/).
+
 Some examples of admission controllers:
 - __Initializer__ allows dynamic modification of the API request
 - __ResourceQuota__ ensures the object being created doesn't violate any existing
@@ -3344,10 +3352,29 @@ Create Service Account:
 	$ kubectl create serviceaccount mysvcaccount
 	```
 
-## PodSecurityAdmission
+## Pod Security Standards
 
-Automate security enforcement namespace-wide with [Pod Security
-Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/).
+Introduces 3 different _policies_ that broadly cover what Pods are allowed to
+do. Policies are cumulative, and are applied at a namespace level (give
+appropriate label). Existing Pods are not affected. Rules are enforced via
+built-in [admission controller](https://kubernetes.io/docs/concepts/security/pod-security-admission/).
+
+1. Privileged - unrestricted, also known as privilege escalations
+2. Baseline - minimally restrictive, which prevents known privilege
+   escalations, allows the default Pod configuration
+3. Restricted - heavily restricted, follows current Pod hardening best
+   practices
+
+Example:
+```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: no-restrictions-namespace
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce-version: latest
+```
 
 # kubectl
 
@@ -3585,6 +3612,29 @@ Ensure that __PATH__ includes plugins (`krew`'s home directory, most likely
 	```shell
 	$ kubectl run <name> --rm -i --tty --image ubuntu -- bash
 	```
+# Troubleshooting
+
+Sample image for testing `gcr.io/google-samples/hello-app:1.0`.
+
+General troubleshooting steps:
++ command line errors
++ Pod logs and state of Pods
++ Pod DNS and network issues (via container shell)
++ node logs (check for errors), enough resources allocated
++ RBAC, SELinux or AppArmor for security settings
++ API calls to and from controllers to `kube-apiserver`
++ inter-node network issues, DNS and firewall
++ control plane controllers
+
+Helpful materials:
++ [Troubleshooting](https://kubernetes.io/docs/tasks/debug/)
++ [Troubleshooting applications](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/)
++ [Troubleshoot cluster](https://kubernetes.io/docs/tasks/debug/debug-cluster/)
++ [Debug pods and ReplicationControllers](https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/)
++ [Debug services](https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/)
+
+[Sonobuoy](https://sonobuoy.io/) is a conformance testing tool that helps to
+validate the state of Kubernetes cluster.
 
 # Related products
 
