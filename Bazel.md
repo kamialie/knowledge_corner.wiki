@@ -580,13 +580,13 @@ cc_library(
 ## Config and select
 
 Custom configurations allow building different versions of a product.
-These config settings can be used to conditionally selects targets (select
+These config settings can be used to conditionally select targets (select
 statements). Platform constraints can also be used in select statements.
 
 Flags can be of type int, boolean or string.
 
 Only one branch of the select statement can be selected; in case none of the
-branches match and error is thrown by bazel. Use `//conditions:default` to
+branches match an error is thrown by bazel. Use `//conditions:default` to
 to have an else clause. To specify a flag - `bazel run :sum_lib --:sum=rounding`.
 ```bazel
 string_flag(
