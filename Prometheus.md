@@ -122,7 +122,7 @@ $ promtool check config configuration.yaml
 ## Targets
 
 Information about targets is metadata. Prometheus considers all target metadata
-as not sensetive, so no secrets should be saved there.
+as not sensitive, so no secrets should be saved there.
 
 Jobs can override global settings, but `scrape_interval` generally isn't
 changed, otherwise metrics will have different ages.
@@ -244,7 +244,7 @@ trends can be formed.
 `Gauge` is a snapshot of changing value. F.e. currently serving http requests
 or size of memory allocated.
 
-`Summary` is used for recording an avarage size. F.e. time taken for a
+`Summary` is used for recording an average size, e.g. time taken for a
 calculation. Expressed via `count` (number of events) and `sum` (total size).
 ```
 calculation_seconds_count 3
