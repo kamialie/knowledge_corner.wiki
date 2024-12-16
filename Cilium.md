@@ -1,13 +1,30 @@
 # Cilium
 
++ [General](#general)
+    + [Features](#features)
+    + [Terminology](#terminology)
+    + [Components](#components)
++ [Hubble](#hubble)
+    + [Network flow](#network-flow)
++ [Installation](#installation)
++ [Links](#links)
+
+# General
+
 Open-source and cloud native solution for providing, securing, and observing
 network connectivity between workloads. Works on top of eBPF. Was created to
 solve [these challenges](https://cilium.io/blog/2018/04/24/cilium-security-for-age-of-microservices/).
 Main advantage is the ability to define network, observability and security
 features directly into the kernel.
 
-Capabilities:
+## Features
+
 + Networking
++ Network policy
++ Encryption
++ Load balancing
++ Observability
++ Service mesh
 
 ### Networking
 
@@ -81,23 +98,25 @@ concept is used to easily identify and filter out traffic. Includes:
 Cilium supports both Kubernetes Ingress and Gateway API to provide fully
 functional [service mesh](https://isovalent.com/blog/post/cilium-service-mesh/).
 
-# Installation
+## Terminology
 
-Via CLI:
-```shell
-# Automatically reads current kubectl context and identifies cluster info
-# such as kind of cluster, components present, etc
-$ cilium install
+Cilium Endpoint is application containers that share a common IP. This is
+similar to a Pod in Kubernetes, thus, Cilium Endpoint is essentially a Pod.
 
-# Get status on all Cilium components
-$ cilium status
+Cilium identity is determined by _labels_ and is unique cluster-wide. An
+_endpoint_ is assigned an identity based on it's _security relevant labels_;
+endpoints, which share same set of security relevant labels, will share same
+identity. Unique numeric identifier is associated with each identity and is
+what's used by eBPF programs and Hubble.
 
-# Enable UI, status can be checked with previous command
-cilium hubble enable --ui
+Security relevant labels are meaningful labels, which exclude metadata, e.g.
+creation timestamp. User has to provide list of string prefixes of meaningful
+label prefixes; standard behavior is `id` prefix - `id.service1`, `id.service2`.
 
-# Test the setup, expect to take at least 10 minutes, 50 minutes 3-node EKS setup
-$ cilium connectivity test --request-timeout 30s --connect-timeout 10s
-```
+Each agent is responsible to update eBPF maps with numeric identities relevant
+to endpoints running locally bye watching relevant Kubernetes resources.
+
+[Docs](https://docs.cilium.io/en/stable/gettingstarted/terminology/).
 
 # Components
 
@@ -145,26 +164,6 @@ cluster’s etcd proxy thus gaining knowledge of Cilium identity state globally
 across the mesh. This makes it possible to create global services that span the
 cluster mesh.
 
-# Terminology
-
-Cilium Endpoint is application containers that share a common IP. This is
-similar to a Pod in Kubernetes, thus, Cilium Endpoint is essentially a Pod.
-
-Cilium identity is determined by _labels_ and is unique cluster-wide. An
-_endpoint_ is assigned an identity based on it's _security relevant labels_;
-endpoints, which share same set of security relevant labels, will share same
-identity. Unique numeric identifier is associated with each identity and is
-what's used by eBPF programs and Hubble.
-
-Security relevant labels are meaningful labels, which exclude metadata, e.g.
-creation timestamp. User has to provide list of string prefixes of meaningful
-label prefixes; standard behavior is `id` prefix - `id.service1`, `id.service2`.
-
-Each agent is responsible to update eBPF maps with numeric identities relevant
-to endpoints running locally bye watching relevant Kubernetes resources.
-
-https://docs.cilium.io/en/stable/gettingstarted/terminology/
-
 # Hubble
 
 Distributed network observability platform; built on top of Cilium and eBPF.
@@ -180,7 +179,9 @@ Provides answers to:
 + Security observability - which connections have been blocked due to network
   policy, which services were accessed outside of cluster
 
-## Setup
+---
+
+### Setup
 
 __Hubble server__ - runs on each node as part of Cilium agent operations.
 Implements gRPC observer service, which provides access to network flows on a
@@ -200,16 +201,9 @@ __Hubble UI__ (deployment) - backend for UI.
 
 __Hubble UI__ (service) - endpoint for client.
 
-## Network flow
+---
 
-Similar to network packet, but designed to help to understand how the packet
-_flows_ in the cluster; includes context information: where packet is coming
-from, where it is going, and whether it was dropped or forwarded. Since in
-Kubernetes environment IP addresses are ephemeral, _flows_ provide more durable
-context information. This context information can also be exposed as labels in
-Prometheus metrics.
-
-## CLI
+### CLI
 
 To install Hubble components via CLI run `cilium hubble enable --ui`.
 
@@ -237,3 +231,32 @@ $ hubble status
 # Sample command
 $ hubble observe --to-label "class=deathstar" --verdict DROPPED --all
 ```
+
+## Network flow
+
+Similar to network packet, but designed to help to understand how the packet
+_flows_ in the cluster; includes context information: where packet is coming
+from, where it is going, and whether it was dropped or forwarded. Since in
+Kubernetes environment IP addresses are ephemeral, _flows_ provide more durable
+context information. This context information can also be exposed as labels in
+Prometheus metrics.
+
+# Installation
+
+Via CLI:
+```shell
+# Automatically reads current kubectl context and identifies cluster info
+# such as kind of cluster, components present, etc
+$ cilium install
+
+# Get status on all Cilium components
+$ cilium status
+
+# Enable UI, status can be checked with previous command
+cilium hubble enable --ui
+
+# Test the setup, expect to take at least 10 minutes, 50 minutes 3-node EKS setup
+$ cilium connectivity test --request-timeout 30s --connect-timeout 10s
+```
+
+# Links
