@@ -2463,7 +2463,6 @@ spec:
               kubernetes.io/metadata.name: dev
 ```
 
-
 [Network policy recipes](https://github.com/ahmetb/kubernetes-network-policy-recipes).
 
 ## Service
@@ -2937,10 +2936,6 @@ spec:
 
 Similar to `ConfigMap`, but is used to store sensitive data.
 
-In case of passing values from files, they should have single entries. File's
-name serves as a key, while value is its content. `Kubelet` syncs Secrets
-volumes just as ConfigMaps.
-
 Secret resource is namespaced, and only Pods in the same namespace can
 reference a given Secret. Always stored in memory (tmpfs), as opposed to
 physical storage for ConfigMaps. Maximum size is 1MB.
@@ -3001,8 +2996,9 @@ spec:
         name: app2
 ```
 
-Exposing as a file creates a file in a container for each key and puts its
-value inside the file:
+Exposing as a file creates a file for each key and puts its value inside as
+file content. `kubelet` syncs Secret volumes just as ConfigMaps (except
+_subPath_ volume, which doesn't receive updates).
 ```yaml
 spec:
   containers:
