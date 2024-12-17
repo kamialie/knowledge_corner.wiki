@@ -3,9 +3,10 @@
 + [General](#general)
     + [Features](#features)
     + [Terminology](#terminology)
-    + [Components](#components)
++ [Components](#components)
 + [Hubble](#hubble)
     + [Network flow](#network-flow)
++ [Observability](#observability)
 + [Installation](#installation)
 + [Links](#links)
 
@@ -240,6 +241,53 @@ from, where it is going, and whether it was dropped or forwarded. Since in
 Kubernetes environment IP addresses are ephemeral, _flows_ provide more durable
 context information. This context information can also be exposed as labels in
 Prometheus metrics.
+
+# Observability
+
+Both Cilium and Hubble can also expose Prometheus metrics (independently of
+each other). Cilium provides information on how its components are operating,
+while Hubble provides information on network performance and _flows_.
+[Configuring metrics collection](https://docs.cilium.io/en/stable/observability/metrics/).
+
+Cilium operator and agent Prometheus metrics are enabled via Helm chart options,
+which starts embedded Prometheus server, and annotates pods for easy discovery.
+Additionally a headless `cilium-agent` Kubernetes Service is defined.
+[Agent exposed metrics](https://docs.cilium.io/en/stable/observability/metrics/#exported-metrics),
+[Operator exposed metrics](https://docs.cilium.io/en/stable/observability/metrics/#id6).
+Helm values files for enabling metrics:
+```yaml
+prometheus:
+  enabled: true
+operator:
+  prometheus:
+    enabled: true
+```
+
+[Hubble exposed metrics](https://docs.cilium.io/en/stable/observability/metrics/#hubble-exported-metrics).
+When Hubble metrics are enabled, an annotated headless `hubble-metrics`
+Kubernetes Service is also created for Prometheus discovery. Since no Hubble
+metrics are enabled by default, one has to explicitly configure desired Hubble
+metrics with the _flow_ context mapped to Prometheus labels. Since Hubble
+provides very rich context, not all information should be mapped to labels;
+and is configurable. Source and destination labels are configuration and can be
+filled in with any context information that fits best in the concrete case,
+e.g. `sourceContext=ip` for IP address to represent source. Additional labels
+can be populated from _flow_ information using `labelContext` option.
+Sample Helm values files:
+```yaml
+hubble:
+  enabled: true
+  metrics:
+    enabled:
+      - dns
+      - drop
+        # Add context information (as Prometheus labels)
+        #- drop:sourceContext=pod;destinationContext=pod
+      - tcp
+      - flow
+      - port-distribution
+      - httpV2
+```
 
 # Installation
 
