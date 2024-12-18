@@ -8,7 +8,6 @@
     + [Network flow](#network-flow)
 + [Observability](#observability)
 + [Installation](#installation)
-+ [Links](#links)
 
 # General
 
@@ -438,4 +437,9 @@ cilium hubble enable --ui
 $ cilium connectivity test --request-timeout 30s --connect-timeout 10s
 ```
 
-# Links
+# Follow ups
+
++ https://www.youtube.com/live/ni0Uw4WLHYo?feature=shared&t=2034 - avoid extra
+  hop if pods on different node have direct interface (eni)
++ https://www.youtube.com/live/ni0Uw4WLHYo?feature=shared&t=2189 - sort of same
+  (if no eni), if same L2 network segment
