@@ -248,7 +248,8 @@ Transparent encryption may be needed in a situation when network that
 Kubernetes setup is running on is not trusted. PCI and HIPAA also now started
 to require encryption of data transmitted between networked services. Cilium
 provides this via WireGuard or IPSec (protocols that provide in-kernel
-transparent traffic encryption). This only encrypts traffic inside the cluster!
+transparent traffic encryption). This only encrypts traffic inside the cluster
+across nodes (external traffic or node-local communications are not affected)!
 WireGuard is a lightweight virtual Private Network solution built into Linux
 kernel; peer-based VPN - exchanging public keys, similar to SSH keys. IPsec is
 a similar, but older FIPS-compliant solution.
@@ -260,6 +261,17 @@ Helm values to enable encryption:
 encryption:
   enabled: true
   type: wireguard
+```
+
+Verification steps:
+```shell
+# Might need to restart daemonset after Helm upgrade to apply changes
+$ kubectl rollout restart daemonset/cilium -n kube-system
+
+# Verify if # of peers is consistent with number of Cilium enabled nodes
+$ kubectl exec -n kube-system -ti ds/cilium -- cilium status | grep Encryption
+# Also new network device is created, cilium_wg0
+$ kubectl exec -n kube-system -ti ds/cilium -- ip link | grep cilium
 ```
 
 # Observability
