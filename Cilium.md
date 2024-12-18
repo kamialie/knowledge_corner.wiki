@@ -116,8 +116,87 @@ concept is used to easily identify and filter out traffic. Includes:
 
 ### Service mesh
 
+Common use cases:
++ HA - running multiple clusters in different regions or zones, covers
+  complete or temporary unavailability of failure domain or misconfiguration.
++ Shared services - a fairly common practice is to build a cluster per tenant
+  or service, e.g. different security requirements. Managing some common
+  services like monitoring, secrets management and so on in a single cluster,
+  which all other services/tenants would have access to could reduce maintenance
+  overhead.
++ Splitting Stateful from Stateless services - since stateless is much more
+  agile, simple to scale and migrate, it is easier to also manage it
+  separately, thus, isolating dependency complexity of stateful applications to
+  a smaller number of cluster.
+
+
 Cilium supports both Kubernetes Ingress and Gateway API to provide fully
 functional [service mesh](https://isovalent.com/blog/post/cilium-service-mesh/).
+Effectively multiple clusters get merged into a large unified network. Provided
+features:
++ pod IP routing across cluster at native performance via tunneling or
+  direct-routing
++ Transparent discovery of globally available Kubernetes services
++ Network policy enforcement (either Kubernetes NetworkPolicy or
+  CiliumNetworkPolicy)
++ Transparent encryption
+
+Requirements:
++ Nodes across cluster have unique IPs and connectivity between each other
++ All clusters must be assigned unique podCIDR to avoid pod IP overlapping
+  across the mesh
++ The network between clusters must allow inter-cluster communication so
+  Cilium agents can access all Cluster Mesh API Servers in the mesh.
+  In public cloud Kubernetes services ensure that
+  [firewall requirements](https://docs.cilium.io/en/stable/operations/system_requirements/#firewall-requirements)
+  are fulfilled. The exact requirements depend on whether Cilium is configured
+  to run in direct-routing or tunneling mode.
+
+Architecture is based on Cluster Mesh API server and read only etcd. Each
+cluster runs its own replica of these components; Cilium agents watch Cluster
+Mesh API server in their cluster for changes and apply them to replicate
+multi-cluster state (access to API server is protected via TLS cert). State
+from multiple clusters is never mixed; one cluster has read-only access to
+another cluster. Configuration occurs via Kubernetes secrets, which contain
+address information of the remote etcd proxies, cluster name, and certificates
+required for access.
+
+Global services behavior is affected by following annotations on Kubernetes
+services:
++ `service.cilium.io/global` set to `true` declares service to be global
+  (services in other clusters must be defined with identical name and
+  namespace).
++ `service.cilium.io/shared` (implied `true`) includes a service in global
+  load-balancing. Setting to `false` excludes it, if `global` annotation from
+  above was set to true.
++ `service.cilium.io/affinity` can be set to `local`, `remote`, or `none`. With
+  `local` setting remote endpoint are used only if local ones are unavailable
+  or not healthy (effectively fail-over from local to remote). `remote` is the
+  opposite, useful during maintenance or other expected disruptions. `none` is
+  implied default.
+
+Network policies can utilize labels that include cluster name information,
+effectively introducing cross-cluster rules. User is still responsible to
+deploy policies in the correct cluster(s) based on intent.
+
+Transparent encryption feature must be enabled or disabled in all clusters.
+Otherwise cluster without encryption configuration won't be able to communicate
+with encrypted cluster.
+
+During installation utilize `cluster.name` and `cluster.id` Helm chart
+properties to set unique cluster names. After installing Cilium Mesh in first
+cluster, all subsequent clusters must use same CA that Cilium generated for the
+first cluster, because cluster mesh uses mTLS to secure access between cluster
+mesh API servers. With Helm there is also an option to prepare CA separately
+beforehand.
+```shell
+$ cilium install --context=$CLUSTER2 ...
+$ kubectl --context=$CLUSTER1 get secret -n kube-system cilium-ca -o yaml | kubectl --context $CLUSTER2 create -f -
+$ cilium clustermesh enable --service-type NodePort --context $CLUSTER1
+$ cilium clustermesh enable --service-type NodePort --context $CLUSTER2
+```
+
++ [Topology Aware Routing and Service Mesh across Clusters with Cluster Mesh](https://isovalent.com/blog/post/topology-aware-routing-and-service-mesh-across-clusters-with-cluster-mesh/)
 
 ## Terminology
 
