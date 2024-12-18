@@ -242,6 +242,26 @@ Kubernetes environment IP addresses are ephemeral, _flows_ provide more durable
 context information. This context information can also be exposed as labels in
 Prometheus metrics.
 
+# Encryption
+
+Transparent encryption may be needed in a situation when network that
+Kubernetes setup is running on is not trusted. PCI and HIPAA also now started
+to require encryption of data transmitted between networked services. Cilium
+provides this via WireGuard or IPSec (protocols that provide in-kernel
+transparent traffic encryption). This only encrypts traffic inside the cluster!
+WireGuard is a lightweight virtual Private Network solution built into Linux
+kernel; peer-based VPN - exchanging public keys, similar to SSH keys. IPsec is
+a similar, but older FIPS-compliant solution.
+
+[Configuration tutorial](https://isovalent.com/blog/post/tutorial-transparent-encryption-with-ipsec-and-wireguard/).
+
+Helm values to enable encryption:
+```yaml
+encryption:
+  enabled: true
+  type: wireguard
+```
+
 # Observability
 
 Both Cilium and Hubble can also expose Prometheus metrics (independently of
