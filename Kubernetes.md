@@ -239,8 +239,8 @@ traffic, implements services.
 
 `kube-proxy` has 3 modes:
 + userspace - iptables are modified in a way that connection goes through
-  `kube-proxy` itself (the reason component got its name) and then get
-  redirected to backing Pod. This mode also ensured true round-robin load
+  `kube-proxy` itself (the reason component got its name) and then gets
+  redirected to a backing Pod. This mode also ensured true round-robin load
   balancing.
 + `iptables` - current implementation, which modifies iptables, but sends
   traffic directly to targets. Load balancing selects Pods randomly.
