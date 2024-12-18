@@ -84,6 +84,26 @@ Can fully replace kube-proxy for this purpose, and even be used as a
 standalone load balancer; this feature is implemented in eBPF using hash
 tables.
 
+kube-proxy implements Kubernetes services models by adjusting iptables ruleset,
+usually multiple iptables rules for each backend a service is serving; for each
+added service the list of rules to be traversed grows exponentially leading to
+performance issues in large clusters.
+
+By default Cilium only handles per-packet in-cluster load balancing of
+ClusterIP services, while kube-proxy handles NodePort and LoadBalancer
+services, and ExternalIPs. Cilium can perform all these tasks including
+HostPort allocations, if containers define them.
+
+Cilium CLI can detect absence of kube-proxy and modify Helm template
+configuration during installation.
+
+Helm values example:
+```yaml
+kubeProxyReplacement: strict
+k8sServiceHost: <api-server host>
+k8sServicePort: <api-server port>
+```
+
 ### Observability
 
 Hubble is a dedicated network observability component of Cilium. Identity
