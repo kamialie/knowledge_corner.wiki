@@ -1,13 +1,19 @@
 # Cilium
 
 + [General](#general)
-    + [Features](#features)
     + [Terminology](#terminology)
-+ [Components](#components)
-+ [Hubble](#hubble)
-    + [Network flow](#network-flow)
+    + [Architecture](#architecture)
++ [Network policy](#network-policy)
 + [Observability](#observability)
+    + [Network flow](#network-flow)
++ [Features](#features)
+    + [Service mesh](#service-mesh)
+    + [Cluster mesh](#cluster-mesh)
+    + [Encryption](#encryption)
+    + [Load balancing](#load-balancing)
 + [Installation](#installation)
+    + [Metrics](#metrics)
+
 
 # General
 
@@ -17,17 +23,6 @@ solve [these challenges](https://cilium.io/blog/2018/04/24/cilium-security-for-a
 Main advantage is the ability to define network, observability and security
 features directly into the kernel.
 
-## Features
-
-+ Networking
-+ Network policy
-+ Encryption
-+ Load balancing
-+ Observability
-+ Service mesh
-
-### Networking
-
 Cilium implements a simple flat Layer 3 network. By default an _overlay_
 networking model is used; requires minimal effort for deployment, only IP
 connectivity between hosts. Traffic is encapsulated for transport between
@@ -35,7 +30,79 @@ hosts. _Native_ routing is also supported, where regular routing tables on the
 nodes are used to route traffic to Pods; works well in native IPv6 networks and
 in conjunction with cloud network routers, or pre-existing routing daemons.
 
-### Network policy
+## Terminology
+
+Cilium Endpoint is application containers that share a common IP. This is
+similar to a Pod in Kubernetes, thus, Cilium Endpoint is essentially a Pod.
+
+Cilium identity is determined by _labels_ and is unique cluster-wide. An
+_endpoint_ is assigned an identity based on it's _security relevant labels_;
+endpoints, which share same set of security relevant labels, will share same
+identity. Unique numeric identifier is associated with each identity and is
+what's used by eBPF programs and Hubble.
+
+Security relevant labels are meaningful labels, which exclude metadata, e.g.
+creation timestamp. User has to provide list of string prefixes of meaningful
+label prefixes; standard behavior is `id` prefix - `id.service1`, `id.service2`.
+
+Each agent is responsible to update eBPF maps with numeric identities relevant
+to endpoints running locally bye watching relevant Kubernetes resources.
+
+[Docs](https://docs.cilium.io/en/stable/gettingstarted/terminology/).
+
+## Architecture
+
+[Architecture diagram](https://docs.cilium.io/en/stable/_images/cilium-arch.png).
+
+Cilium operator (a single instance) - manages duties in the cluster, which
+generally is handled once for entire cluster. Isn't part of critical path for
+forwarding or network policy decision; may also be shortly unavailable.
+
+Cilium agent (daemonset):
++ synchronize cluster state with api server
++ load eBPF programs and update eBPF maps via Linux kernel
++ fetch newly scheduled workloads from CNI plugin executable via filesystem
+  socket
++ create DNS and envoy proxies
++ create Hubble gRPC services when the latter is enabled
+
+Cilium client - part of agent daemonset, mostly used to inspect the state of
+agent (client communicates via agent's REST API).
+
+Cilium CNI plugin - installed by agent on node's filesystem; agent also
+reconfigures node's CNI to make use of newly installed plugin. When required
+plugin can communicate with agent via filesystem socket.
+
+Hubble server (embedded into Cilium agent) - runs on each node and retrieves
+eBPF-based visibility from Cilium. Offers gRPC service to retrieve flows and
+Prometheus metrics.
+
+Hubble relay - acts as intermediate between Hubble gRPC services and Hubble
+Observers. Whenever it is enabled, Cilium agents are restarted to enable gRPC
+services; Hubble Observer service and Hubble Peer service are added alongside.
+Peer service allows relay to be detect new Hubble-enabled Cilium agents. Users
+interact with Observer via UI and CLI.
+
+Cilium Mesh API server (optional, when service mesh is enabled) - allows
+Kubernetes services to be shared amongst multiple clusters. Deploys an etcd
+key-value store in each cluster, to hold information about Cilium identities.
+Also exposes a proxy service for each of these etcd stores. Cilium agents running
+in any member of the same Cluster Mesh can use this service to read information
+about Cilium identity state globally across the mesh. This allows to create and
+access global services that span the Cluster Mesh. Once the Cilium Cluster Mesh
+API service is available, Cilium agents running in any Kubernetes cluster that
+is a member of the Cluster Mesh are then able to securely read from each
+cluster’s etcd proxy thus gaining knowledge of Cilium identity state globally
+across the mesh. This makes it possible to create global services that span the
+cluster mesh.
+
+TODO:
++ datapath model
++ IPAM (IP address management)
++ Architecture
++ Role in k8s environment
+
+# Network policy
 
 Network policies define which workloads are permitted to communicate with each
 other. Cilium assigns an identity to a group of applications, e.g. Kubernetes
@@ -73,39 +140,9 @@ Whether to write Ingress or Egress policy depends on the intent:
   service or endpoint
 + Egress - control what a pod can send information to
 
-### Encryption
+# Observability
 
-Cilium provides simple encryption between nodes using IPSec or WireGuard.
-
-### Load balancing
-
-Can fully replace kube-proxy for this purpose, and even be used as a
-standalone load balancer; this feature is implemented in eBPF using hash
-tables.
-
-kube-proxy implements Kubernetes services models by adjusting iptables ruleset,
-usually multiple iptables rules for each backend a service is serving; for each
-added service the list of rules to be traversed grows exponentially leading to
-performance issues in large clusters.
-
-By default Cilium only handles per-packet in-cluster load balancing of
-ClusterIP services, while kube-proxy handles NodePort and LoadBalancer
-services, and ExternalIPs. Cilium can perform all these tasks including
-HostPort allocations, if containers define them.
-
-Cilium CLI can detect absence of kube-proxy and modify Helm template
-configuration during installation.
-
-Helm values example:
-```yaml
-kubeProxyReplacement: strict
-k8sServiceHost: <api-server host>
-k8sServicePort: <api-server port>
-```
-
-### Observability
-
-Hubble is a dedicated network observability component of Cilium. Identity
+_Hubble_ is a dedicated network observability component of Cilium. Identity
 concept is used to easily identify and filter out traffic. Includes:
 + Visibility into Layer 3/4 (IP address and port) and Layer 7 (API protocol)
 + Event monitoring, e.g. dropped packet includes a lot of metadata such as full
@@ -113,7 +150,87 @@ concept is used to easily identify and filter out traffic. Includes:
 + Prometheus metrics
 + Graphical UI for network traffic
 
-### Service mesh
+Provides answers to:
++ Service dependency and communication map - what services communicate with
+  each other, how frequently, what does dependency graph look like, what HTTP
+  calls were made
++ Network monitoring and alerting - is and why network communication is
+  failing, is it DNS, layer 4 or layer 7
++ Application monitoring - rate of 4xx or 5xx codes for a particular service,
+  latency between applications
++ Security observability - which connections have been blocked due to network
+  policy, which services were accessed outside of cluster
+
+### Hubble components
+
+__Hubble server__ - runs on each node as part of Cilium agent operations.
+Implements gRPC observer service, which provides access to network flows on a
+node; implements gRPC peer service used by Hubble Relay to discover peer Hubble
+servers.
+
+__Hubble peer__ (service) - used by Hubble Relay to discover Hubble
+servers.
+
+__Hubble relay__ (deployment) - communicates and keeps consistent gRPC API
+connections with Hubble server via peer service, exposes API for observability.
+
+__Hubble relay__ (service) - used by Hubble UI, can be exposed to be used by
+Hubble CLI as well.
+
+__Hubble UI__ (deployment) - backend for UI.
+
+__Hubble UI__ (service) - endpoint for client.
+
+---
+
+### Hubble CLI
+
+To install Hubble components via CLI run `cilium hubble enable --ui`.
+
+While inside Cilium agent container run the following command to see the flow
+of events on that particular node:
+```shell
+$ hubble observe --follow
+
+# Get help page describing all possible filter options
+$ hubble observe --follow
+
+# Example with from and to label arguments to filter out communication between
+# particular set of pods
+$ kubectl -n kube-system exec -ti pod/cilium-<hash> -c cilium-agent -- hubble observe --from-label "class=tiefighter" --to-label "class=deathstar" --verdict DROPPED --last 1 -o json
+```
+
+Hubble CLI can also be installed locally to observe cluster-wide flows.
+```shell
+# First hubble service should be exposed locally
+$ cilium hubble port-forward &
+
+# Verify that hubble is accessible
+$ hubble status
+
+# Sample command
+$ hubble observe --to-label "class=deathstar" --verdict DROPPED --all
+```
+
+## Network flow
+
+Similar to network packet, but designed to help to understand how the packet
+_flows_ in the cluster; includes context information: where packet is coming
+from, where it is going, and whether it was dropped or forwarded. Since in
+Kubernetes environment IP addresses are ephemeral, _flows_ provide more durable
+context information. This context information can also be exposed as labels in
+Prometheus metrics.
+
+# Features
+
+Other features that are enabled/provided by Cilium.
+
+## Service mesh
+
+TODO:
++ https://isovalent.com/blog/post/cilium-service-mesh/
+
+## Cluster mesh
 
 Common use cases:
 + HA - running multiple clusters in different regions or zones, covers
@@ -197,150 +314,7 @@ $ cilium clustermesh enable --service-type NodePort --context $CLUSTER2
 
 + [Topology Aware Routing and Service Mesh across Clusters with Cluster Mesh](https://isovalent.com/blog/post/topology-aware-routing-and-service-mesh-across-clusters-with-cluster-mesh/)
 
-## Terminology
-
-Cilium Endpoint is application containers that share a common IP. This is
-similar to a Pod in Kubernetes, thus, Cilium Endpoint is essentially a Pod.
-
-Cilium identity is determined by _labels_ and is unique cluster-wide. An
-_endpoint_ is assigned an identity based on it's _security relevant labels_;
-endpoints, which share same set of security relevant labels, will share same
-identity. Unique numeric identifier is associated with each identity and is
-what's used by eBPF programs and Hubble.
-
-Security relevant labels are meaningful labels, which exclude metadata, e.g.
-creation timestamp. User has to provide list of string prefixes of meaningful
-label prefixes; standard behavior is `id` prefix - `id.service1`, `id.service2`.
-
-Each agent is responsible to update eBPF maps with numeric identities relevant
-to endpoints running locally bye watching relevant Kubernetes resources.
-
-[Docs](https://docs.cilium.io/en/stable/gettingstarted/terminology/).
-
-# Components
-
-[Architecture](https://docs.cilium.io/en/stable/_images/cilium-arch.png).
-
-Cilium operator (a single instance) - manages duties in the cluster, which
-generally is handled once for entire cluster. Isn't part of critical path for
-forwarding or network policy decision; may also be shortly unavailable.
-
-Cilium agent (daemonset):
-+ synchronize cluster state with api server
-+ load eBPF programs and update eBPF maps via Linux kernel
-+ fetch newly scheduled workloads from CNI plugin executable via filesystem
-  socket
-+ create DNS and envoy proxies
-+ create Hubble gRPC services when the latter is enabled
-
-Cilium client - part of agent daemonset, mostly used to inspect the state of
-agent (client communicates via agent's REST API).
-
-Cilium CNI plugin - installed by agent on node's filesystem; agent also
-reconfigures node's CNI to make use of newly installed plugin. When required
-plugin can communicate with agent via filesystem socket.
-
-Hubble server (embedded into Cilium agent) - runs on each node and retrieves
-eBPF-based visibility from Cilium. Offers gRPC service to retrieve flows and
-Prometheus metrics.
-
-Hubble relay - acts as intermediate between Hubble gRPC services and Hubble
-Observers. Whenever it is enabled, Cilium agents are restarted to enable gRPC
-services; Hubble Observer service and Hubble Peer service are added alongside.
-Peer service allows relay to be detect new Hubble-enabled Cilium agents. Users
-interact with Observer via UI and CLI.
-
-Cilium Mesh API server (optional, when service mesh is enabled) - allows
-Kubernetes services to be shared amongst multiple clusters. Deploys an etcd
-key-value store in each cluster, to hold information about Cilium identities.
-Also exposes a proxy service for each of these etcd stores. Cilium agents running
-in any member of the same Cluster Mesh can use this service to read information
-about Cilium identity state globally across the mesh. This allows to create and
-access global services that span the Cluster Mesh. Once the Cilium Cluster Mesh
-API service is available, Cilium agents running in any Kubernetes cluster that
-is a member of the Cluster Mesh are then able to securely read from each
-cluster’s etcd proxy thus gaining knowledge of Cilium identity state globally
-across the mesh. This makes it possible to create global services that span the
-cluster mesh.
-
-# Hubble
-
-Distributed network observability platform; built on top of Cilium and eBPF.
-
-Provides answers to:
-+ Service dependency and communication map - what services communicate with
-  each other, how frequently, what does dependency graph look like, what HTTP
-  calls were made
-+ Network monitoring and alerting - is and why network communication is
-  failing, is it DNS, layer 4 or layer 7
-+ Application monitoring - rate of 4xx or 5xx codes for a particular service,
-  latency between applications
-+ Security observability - which connections have been blocked due to network
-  policy, which services were accessed outside of cluster
-
----
-
-### Setup
-
-__Hubble server__ - runs on each node as part of Cilium agent operations.
-Implements gRPC observer service, which provides access to network flows on a
-node; implements gRPC peer service used by Hubble Relay to discover peer Hubble
-servers.
-
-__Hubble peer__ (service) - used by Hubble Relay to discover Hubble
-servers.
-
-__Hubble relay__ (deployment) - communicates and keeps consistent gRPC API
-connections with Hubble server via peer service, exposes API for observability.
-
-__Hubble relay__ (service) - used by Hubble UI, can be exposed to be used by
-Hubble CLI as well.
-
-__Hubble UI__ (deployment) - backend for UI.
-
-__Hubble UI__ (service) - endpoint for client.
-
----
-
-### CLI
-
-To install Hubble components via CLI run `cilium hubble enable --ui`.
-
-While inside Cilium agent container run the following command to see the flow
-of events on that particular node:
-```shell
-$ hubble observe --follow
-
-# Get help page describing all possible filter options
-$ hubble observe --follow
-
-# Example with from and to label arguments to filter out communication between
-# particular set of pods
-$ kubectl -n kube-system exec -ti pod/cilium-<hash> -c cilium-agent -- hubble observe --from-label "class=tiefighter" --to-label "class=deathstar" --verdict DROPPED --last 1 -o json
-```
-
-Hubble CLI can also be installed locally to observe cluster-wide flows.
-```shell
-# First hubble service should be exposed locally
-$ cilium hubble port-forward &
-
-# Verify that hubble is accessible
-$ hubble status
-
-# Sample command
-$ hubble observe --to-label "class=deathstar" --verdict DROPPED --all
-```
-
-## Network flow
-
-Similar to network packet, but designed to help to understand how the packet
-_flows_ in the cluster; includes context information: where packet is coming
-from, where it is going, and whether it was dropped or forwarded. Since in
-Kubernetes environment IP addresses are ephemeral, _flows_ provide more durable
-context information. This context information can also be exposed as labels in
-Prometheus metrics.
-
-# Encryption
+## Encryption
 
 Transparent encryption may be needed in a situation when network that
 Kubernetes setup is running on is not trusted. PCI and HIPAA also now started
@@ -372,7 +346,51 @@ $ kubectl exec -n kube-system -ti ds/cilium -- cilium status | grep Encryption
 $ kubectl exec -n kube-system -ti ds/cilium -- ip link | grep cilium
 ```
 
-# Observability
+## Load balancing
+
+Can fully replace kube-proxy for this purpose, and even be used as a
+standalone load balancer; this feature is implemented in eBPF using hash
+tables.
+
+kube-proxy implements Kubernetes services models by adjusting iptables ruleset,
+usually multiple iptables rules for each backend a service is serving; for each
+added service the list of rules to be traversed grows exponentially leading to
+performance issues in large clusters.
+
+By default Cilium only handles per-packet in-cluster load balancing of
+ClusterIP services, while kube-proxy handles NodePort and LoadBalancer
+services, and ExternalIPs. Cilium can perform all these tasks including
+HostPort allocations, if containers define them.
+
+Cilium CLI can detect absence of kube-proxy and modify Helm template
+configuration during installation.
+
+Helm values example:
+```yaml
+kubeProxyReplacement: strict
+k8sServiceHost: <api-server host>
+k8sServicePort: <api-server port>
+```
+
+# Installation
+
+Via CLI:
+```shell
+# Automatically reads current kubectl context and identifies cluster info
+# such as kind of cluster, components present, etc
+$ cilium install
+
+# Get status on all Cilium components
+$ cilium status
+
+# Enable UI, status can be checked with previous command
+cilium hubble enable --ui
+
+# Test the setup, expect to take at least 10 minutes, 50 minutes 3-node EKS setup
+$ cilium connectivity test --request-timeout 30s --connect-timeout 10s
+```
+
+## Metrics
 
 Both Cilium and Hubble can also expose Prometheus metrics (independently of
 each other). Cilium provides information on how its components are operating,
@@ -417,24 +435,6 @@ hubble:
       - flow
       - port-distribution
       - httpV2
-```
-
-# Installation
-
-Via CLI:
-```shell
-# Automatically reads current kubectl context and identifies cluster info
-# such as kind of cluster, components present, etc
-$ cilium install
-
-# Get status on all Cilium components
-$ cilium status
-
-# Enable UI, status can be checked with previous command
-cilium hubble enable --ui
-
-# Test the setup, expect to take at least 10 minutes, 50 minutes 3-node EKS setup
-$ cilium connectivity test --request-timeout 30s --connect-timeout 10s
 ```
 
 # Follow ups
