@@ -30,6 +30,8 @@ hosts. _Native_ routing is also supported, where regular routing tables on the
 nodes are used to route traffic to Pods; works well in native IPv6 networks and
 in conjunction with cloud network routers, or pre-existing routing daemons.
 
+[Life of a packet](https://docs.cilium.io/en/stable/network/ebpf/lifeofapacket/).
+
 ## Terminology
 
 Cilium Endpoint is application containers that share a common IP. This is
@@ -52,10 +54,11 @@ to endpoints running locally bye watching relevant Kubernetes resources.
 
 ## Architecture
 
-[Architecture diagram](https://docs.cilium.io/en/stable/_images/cilium-arch.png).
+[Architecture diagram](https://docs.cilium.io/en/stable/_images/cilium-arch.png),
+[component overview](https://docs.cilium.io/en/stable/overview/component-overview/).
 
 Cilium operator (a single instance) - manages duties in the cluster, which
-generally is handled once for entire cluster. Isn't part of critical path for
+generally are handled once for entire cluster. Isn't part of critical path for
 forwarding or network policy decision; may also be shortly unavailable.
 
 Cilium agent (daemonset):
@@ -66,22 +69,28 @@ Cilium agent (daemonset):
 + create DNS and envoy proxies
 + create Hubble gRPC services when the latter is enabled
 
-Cilium client - part of agent daemonset, mostly used to inspect the state of
-agent (client communicates via agent's REST API).
+Cilium client (CLI) - installed alongside Cilium agent, mostly used to inspect
+the state of agent (client communicates via agent's REST API).
 
-Cilium CNI plugin - installed by agent on node's filesystem; agent also
+Cilium CNI plugin - installed by agent on node's filesystem and invoked by
+Kubernetes when a pod is scheduled or terminated on a node; agent also
 reconfigures node's CNI to make use of newly installed plugin. When required
 plugin can communicate with agent via filesystem socket.
+
+---
 
 Hubble server (embedded into Cilium agent) - runs on each node and retrieves
 eBPF-based visibility from Cilium. Offers gRPC service to retrieve flows and
 Prometheus metrics.
 
-Hubble relay - acts as intermediate between Hubble gRPC services and Hubble
-Observers. Whenever it is enabled, Cilium agents are restarted to enable gRPC
-services; Hubble Observer service and Hubble Peer service are added alongside.
-Peer service allows relay to be detect new Hubble-enabled Cilium agents. Users
-interact with Observer via UI and CLI.
+Hubble relay - standalone component, which is aware of all running Hubble
+servers and offers cluster-wide visibility by connecting to their respective
+APIs and providing an API that represents entire cluster. Acts as intermediate
+between Hubble gRPC services and Hubble Observers. Whenever it is enabled,
+Cilium agents are restarted to enable gRPC services; Hubble Observer service
+and Hubble Peer service are added alongside. Peer service allows relay to
+detect new Hubble-enabled Cilium agents. Users interact with Observer via UI and
+CLI.
 
 Cilium Mesh API server (optional, when service mesh is enabled) - allows
 Kubernetes services to be shared amongst multiple clusters. Deploys an etcd
@@ -96,11 +105,7 @@ cluster’s etcd proxy thus gaining knowledge of Cilium identity state globally
 across the mesh. This makes it possible to create global services that span the
 cluster mesh.
 
-TODO:
-+ datapath model
-+ IPAM (IP address management)
-+ Architecture
-+ Role in k8s environment
+[IPAM modes](https://docs.cilium.io/en/stable/network/concepts/ipam).
 
 # Network policy
 
@@ -186,6 +191,7 @@ __Hubble UI__ (service) - endpoint for client.
 ### Hubble CLI
 
 To install Hubble components via CLI run `cilium hubble enable --ui`.
+[Hubble CLI cheatsheet](https://isovalent.com/briefs/cilium-hubble-cheat-sheet/).
 
 While inside Cilium agent container run the following command to see the flow
 of events on that particular node:
@@ -389,6 +395,8 @@ cilium hubble enable --ui
 # Test the setup, expect to take at least 10 minutes, 50 minutes 3-node EKS setup
 $ cilium connectivity test --request-timeout 30s --connect-timeout 10s
 ```
+
+[CLI cheatsheet](https://isovalent.com/blog/post/cilium-cheat-sheet/).
 
 ## Metrics
 
