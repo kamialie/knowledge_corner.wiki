@@ -179,6 +179,11 @@ marked for removal.
 The `etcdctl` command provides __snapshot save__ and __snapshot restore__
 actions.
 
+In HA configuration [Raft Consensus Algorithm](https://raft.github.io/) is used
+to a group of machines to work together and survive failures of some of its
+members. At any given time one node acts as a leader (no node is favored),
+while the rest are followers.
+
 ---
 
 ### kube-cloud-manager
@@ -218,6 +223,14 @@ on and starts Pod's containers. Other duties are:
 + ensures access to storage, Secrets and ConfigMaps 
 + executes health checks for Pod/node
 + reports Pod's status, events and resource consumption to `apiserver`
+
+`kubelet` connect to container runtimes through a plugin based interface,
+[Container Runtime Interface](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-node/container-runtime-interface.md).
+CRI consists of protocol buffers, gRPC API, libraries, and additional
+specifications and tools. In order to connect to interchangeable container
+runtimes `kubelet` uses CRI shim, an application that provides abstraction
+layer between `kubelet` and container runtime; `kubelet` acts as a gRPC client,
+while CRI provides ImageService and RuntimeService.
 
 `kubelet` process is managed by systemd when building cluster with `kubeadm`.
 Once running it will start every Pod found in `staticPodPath` setting (default
@@ -302,14 +315,19 @@ Self-install options:
   playbook for setting up cluster on various OSs and using different network
   providers
 + [kops](https://github.com/kubernetes/kops) (Kubernetes operations) - CLI tool
-  for creating a cluster in Cloud (AWS officially supported, GKE, Azure, etc on
-  the way); also provisions necessary cloud infrastructure;
+  for creating a cluster in Cloud (AWS and GCE are officially supported; Azure,
+  DigitalOcean etc on the way); also provisions necessary cloud infrastructure;
   [how to](https://cloudacademy.com/blog/kubernetes-operations-with-kops/)
 + [kind](https://kind.sigs.k8s.io/) - running Kubernetes locally on Docker
   containers
-+ [Kubernetes in Docker Desktop for
-  Mac](https://medium.com/backbase/kubernetes-in-local-the-easy-way-f8ef2b98be68)
++ [k3s](https://k3s.io/) - lightweight Kubernetes cluster for local, cloud,
+  edge, IoT deployments, originally from Rancher
++ [minikube](https://minikube.sigs.k8s.io/docs/) - single node local Kubernetes
+  cluster
++ [microk8s](https://microk8s.io/) - local and cloud options for developers and
+  production, from Canonical
 
+[Kubernetes the Hard Way](https://github.com/kelseyhightower/kubernetes-the-hard-way).
 
 ## kubeadm
 
@@ -355,12 +373,16 @@ Container-to-container networking is implemented by Pod concept,
 External-to-Pod is implemented by services, while Pod-to-Pod is expected to be 
 implemented outside Kubernetes by networking configuration.
 
-+ [Cluster networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
-+ [Illustrated guide to Kubernetes networking](https://speakerdeck.com/thockin/illustrated-guide-to-kubernetes-networking)
-+ [CNI Github](https://github.com/containernetworking/cni)
+Containers are integrated with Kubernetes networking model through [Container
+Network Interface](https://www.cni.dev/), which is a set of specifications and
+libraries that allow plugins to configure networking for containers. There are
+some [core plugins](https://github.com/containernetworking/plugins#plugins),
+while most are 3rd-party tools. Some also implement Network policies and other
+additional features. Container runtime offloads the IP assignment to CNI, which
+connects to underlying plugin.
 
-Overlay networking (also software defined networking) provides layer 3 single
-network that all Pods can use for intercommunication. Popular network add-ons:
+Overlay network (also software defined network) provides layer 3 single network
+that all Pods can use for intercommunication. Popular network add-ons:
 + [Flannel](https://github.com/flannel-io/flannel) - L3 virtual network between
   nodes of a cluster
 + [Calico](https://www.tigera.io/project-calico/) - flat L3 network without IP
@@ -372,7 +394,12 @@ network that all Pods can use for intercommunication. Popular network add-ons:
   [Quickstart](https://projectcalico.docs.tigera.io/getting-started/kubernetes/quickstart).
 + [Weave Net](https://www.weave.works/oss/net/) multi-host network typically
   used as an add-on in CNI-enabled cluster.
++ [Cilium](https://cilium.io/)
 + [Kube-Router](https://www.kube-router.io/)
+
++ [Cluster networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
++ [Illustrated guide to Kubernetes networking](https://speakerdeck.com/thockin/illustrated-guide-to-kubernetes-networking)
++ [CNI Github](https://github.com/containernetworking/cni)
 
 # Maintenance
 
