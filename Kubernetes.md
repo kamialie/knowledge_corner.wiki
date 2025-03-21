@@ -1842,6 +1842,8 @@ By default `labelSelector` matches only Pods in the same namespace as the Pod
 being scheduled. Pods from other namespaces can also be selected by adding
 `namespaces` field on the same level as `labelSelector`.
 
++ [matchFields property in node affinity setting](https://stackoverflow.com/questions/67018171/kubernetes-what-are-valid-node-fields)
+
 ## Taints and tolerations
 
 Opposite of selectors, keeps Pods from being placed on certain nodes. Taints
