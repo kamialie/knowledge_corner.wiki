@@ -13,6 +13,7 @@
     + [Load balancing](#load-balancing)
 + [Installation](#installation)
     + [Metrics](#metrics)
++ [Links](#links)
 
 
 # General
@@ -36,12 +37,16 @@ in conjunction with cloud network routers, or pre-existing routing daemons.
 
 Cilium Endpoint is application containers that share a common IP. This is
 similar to a Pod in Kubernetes, thus, Cilium Endpoint is essentially a Pod.
+Each endpoint also gets internal ID, Endpoint ID, which is unique within a
+node; set of labels that are derived either from a pod or container(s) are
+assigned to Endpoint.
 
 Cilium identity is determined by _labels_ and is unique cluster-wide. An
 _endpoint_ is assigned an identity based on it's _security relevant labels_;
 endpoints, which share same set of security relevant labels, will share same
 identity. Unique numeric identifier is associated with each identity and is
-what's used by eBPF programs and Hubble.
+what's used by eBPF programs and Hubble. Identities are used to enforce basic
+L3 connectivity.
 
 Security relevant labels are meaningful labels, which exclude metadata, e.g.
 creation timestamp. User has to provide list of string prefixes of meaningful
@@ -57,7 +62,7 @@ to endpoints running locally bye watching relevant Kubernetes resources.
 [Architecture diagram](https://docs.cilium.io/en/stable/_images/cilium-arch.png),
 [component overview](https://docs.cilium.io/en/stable/overview/component-overview/).
 
-Cilium operator (a single instance) - manages duties in the cluster, which
+Cilium operator (single instance) - manages duties in the cluster, which
 generally are handled once for entire cluster. Isn't part of critical path for
 forwarding or network policy decision; may also be shortly unavailable.
 
@@ -107,6 +112,18 @@ cluster mesh.
 
 [IPAM modes](https://docs.cilium.io/en/stable/network/concepts/ipam).
 
+---
+
+BPF hooks used by Cilium:
++ Express Data Path - runs when package is received, before any processing
+  happens
++ Traffic Controll (ingress/egress) - after initial processing, but before L3.
+  Mostly applying L3 policies and redirecting traffic to endpoints.
++ Socket operations - in general attached to cgroup and runs on TCP events;
+  Cilium attaches to root cgroup and monitors TCP state transitions.
++ Socket send/recv - runs on every send operation; message can be inspected and
+  either dropped, sent to TCP layer or another socket.
+
 # Network policy
 
 Network policies define which workloads are permitted to communicate with each
@@ -116,13 +133,23 @@ Cilium supports multiple network policy formats; all can be used at the same
 time, but this might lead to unintended behavior.
 + standard Kubernetes NetworkPolicy (supports layer 3 and 4)
 + CiliumNetworkPolicy (supports layer 3, 4, and 7)
-+ CiliumClusterwideNetworkPolicy (applies to entire cluster)
++ CiliumClusterwideNetworkPolicy (applies to entire cluster), allows the use of
+  node selector (endpointSelector or nodeSelector)
+
+Policy enforcement modes:
++ default - endpoints have unrestricted network access unless selected by
+  policy; once selected only explicitly allowed traffic is permitted (per
+  direction, if ingress and/or egress are selected). Default-deny can be turned
+  off with `EnableDefaultDeny` configuration in network policy.
++ always - enforcement is enabled on all endpoints even if no rules select
+  them.
++ never - disable policy enforcement, all communications are allowed.
 
 CiliumNetworkPolicy is an extension of NetworkPolicy. Additional capabilities
-are (allow defining rules like "Allow HTTP GET to /foo/bar", "Require HTTP
-header X-Foo: <value> in all requests"):
+allow defining rules like "Allow HTTP GET to /foo/bar", "Require HTTP header
+X-Foo: <value> in all requests"):
 + L7 HTTP policy rules, limiting Ingress and Egress to specific HTTP paths
-+ Additional Layer 7 protocols, DNS, Kafka, gRPC.
++ Additional Layer 7 protocols, DNS, Kafka, gRPC (Envoy)
 + Service name based Egress policy for internal cluster communication
 + L3/L4 Ingress/Egress using [entity matching](https://docs.cilium.io/en/latest/security/policy/language/#entities-based)
 + L3 Ingress and Egress policy using DNS FQDN matching
@@ -145,6 +172,89 @@ Whether to write Ingress or Egress policy depends on the intent:
   service or endpoint
 + Egress - control what a pod can send information to
 
+NetworkPolicy example:
+```yaml
+apiVersion:
+kind: NetworkPolicy
+metadata:
+  name: test-policy
+  namespace: default
+spec:
+  podSelector:
+    matchLabels:
+      role: foo
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 172.0.0.0/16
+            except:
+              - 172.0.1.0/24
+        - namespaceSelector:
+            matchLabels:
+              project: bar
+        - podSelector:
+            matchLabels:
+              role: frontend
+      ports:
+        - protocol: TCP
+          port: 1234
+  egress:
+    - to:
+        ipBlock:
+          cidr: 10.0.0.0/24
+      ports:
+        - protocol: TCP
+          port: 5678
+```
+
+## Layer 3
+
+Simple ingress rule to allow communication from frontend to backend endpoints.
+```yaml
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: l3-rule
+spec:
+  endpointSelector:
+    matchLabels:
+      role: backend
+  ingress:
+  - fromEndpoints:
+    - matchLabels:
+        role: frontend
+```
+
+## Layer 7
+
+```yaml
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: l7-rule
+spec:
+  endpointSelector:
+    matchLabels:
+      role: backend
+  ingress:
+    - toPorts:
+      - ports:
+        - port: 80
+          protocol: TCP
+        rules:
+          http:
+            - method: GET
+              path: "/api"
+            - method: PUT
+              path: "/version"
+              headers:
+                - "X-some-header: true"
+```
+
+
 # Observability
 
 _Hubble_ is a dedicated network observability component of Cilium. Identity
@@ -165,6 +275,12 @@ Provides answers to:
   latency between applications
 + Security observability - which connections have been blocked due to network
   policy, which services were accessed outside of cluster
+
+By default Cilium provides visibility to L3/L4 packet events only. L7 is
+enabled, when L7 policy is in place. Pod annotation can be used to enable L7
+visibility without policy in place; annotation allows user to specify which
+traffic direction, port, protocol needs to be visible; Cilium would basically
+redirect that traffic to Envoy, thus, making it visible.
 
 ### Hubble components
 
@@ -196,9 +312,6 @@ To install Hubble components via CLI run `cilium hubble enable --ui`.
 While inside Cilium agent container run the following command to see the flow
 of events on that particular node:
 ```shell
-$ hubble observe --follow
-
-# Get help page describing all possible filter options
 $ hubble observe --follow
 
 # Example with from and to label arguments to filter out communication between
@@ -451,3 +564,11 @@ hubble:
   hop if pods on different node have direct interface (eni)
 + https://www.youtube.com/live/ni0Uw4WLHYo?feature=shared&t=2189 - sort of same
   (if no eni), if same L2 network segment
+
+# Links
+
++ [eBPF documentary](https://www.youtube.com/watch?v=Wb_vD3XZYOA)
++ Cilium Week (YouTube video series)
+    + [Arcitecture and Installation](https://www.youtube.com/watch?v=kI1kpDrVw5I)
+    + [Network policy and observability](https://www.youtube.com/watch?v=lUxI_7iWPXo)
+    + [BGP, Service mesh and Cluster mesh](https://www.youtube.com/watch?v=eNx2wqSB7rY)
