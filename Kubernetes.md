@@ -3072,6 +3072,15 @@ should be managed by external systems. Service Accounts are created by
 Kubernetes itself to provide identity for processes in Pods to interact with
 `apiserver`.
 
+Kubernetes can also accept [anonymous requests](https://kubernetes.io/docs/reference/access-authn-authz/authentication/#anonymous-requests),
+when configured; these are requests that are not rejected by other
+authentication methods, and are assigned `system:anonymous` username,
+`system:unauthenticated` group.
+
+[User impersonation](https://kubernetes.io/docs/reference/access-authn-authz/authentication/#user-impersonation)
+is also supported, which allows users with impersonation privileges to act as
+another user, e.g. admin debugging authorization policy.
+
 [Controlling access to the Kubernetes API](https://kubernetes.io/docs/concepts/security/controlling-access/).
 
 ```shell
@@ -3092,10 +3101,11 @@ across the cluster.
 Authentication validation is performed by authentication plugin. Multiple
 plugins can be configured, which `apiserver` calls in sequence until one of them
 determines the identity of the sender - username, user ID, group it belongs
-to. Below are the main methods:
+to. Successful authentication shortcuts the evaluation. Below are the main
+methods:
 | Method	| Description	|
 |:---------:|---------------|
-| client certificate	| Username is included in the certificate itself (`Common Name` field). Most commonly used in `kubeadm`-bootstrapped and cloud managed clusters.	|
+| client certificate (x509)	| Username is included in the certificate itself (`Common Name` field). Most commonly used in `kubeadm`-bootstrapped and cloud managed clusters.	|
 | authentication token	| Included in HTTP authorization header. Used with Service Accounts, during bootstrapping, and can also authenticate users via Static Token File, which is read only at `apiserver` startup, changes in this file require `apiserver` restart.	|
 | basic HTTP	| User credentials are stored in Static password file. This file is also read only at `apiserver` startup. However, easy to set up and use for dev environments.	|
 | OpenID provider	| Allow external identity providers for authentication services, SSO is also possible. |
@@ -3122,6 +3132,8 @@ the user can do the requested action. Authorization plugins:
 + [RBAC](#rbac)
 + Node - grant access to `kubelet`s on nodes
 + ABAC (Attribute-based Access Control) - policies with attributes
++ [Webhook](https://kubernetes.io/docs/reference/access-authn-authz/webhook/) -
+  request third-party service to make a decision.
 
 In `kubeadm`-based clusters RBAC and Node authorization plugins are enabled by
 default.
@@ -3248,9 +3260,9 @@ subjects:
 If a request is trying to create, modify, or delete a resource, it is sent to
 [admission controller](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/).
 Multiple controllers can be configured; a request goes through all of them.
-Admission controller has access to the content of the request, is able to modify
-and validate it, and potentially can even deny the request. Do not and cannot
-block read requests.
+Admission controller has access to the content of the request, is able to
+modify (mutate) and/or validate it, and potentially can even deny the request.
+Does not and cannot block read requests.
 
 Controllers are compiled into `apiserver` binary, can be enabled or disabled
 during startup (multiple controllers can be enabled by providing a comma
@@ -3316,7 +3328,7 @@ Create a user certificate:
 	# CN - username
 	# O - group
 	$ openssl req -new -key <user_name>.key -out <user_name>.csr -subj "/CN=new_user"
-	$ cat <user_name>.csr | base64 | tr -d "\n" > <user_name>.base64.csr
+	$ cat <user_name>.csr | base64 | tr -d '\n','%' > <user_name>.base64.csr
 	```
 + create and submit CSR object
 	```yaml
@@ -3345,6 +3357,11 @@ Create a user certificate:
 	$ kubectl get certificatesigningrequests <csr_name> \
 		-o jsonpath='{ .status.certificate }' | base64 --decode > <user_name>.crt
 	```
++ configure local client credentials
+    ```shell
+    kubectl config set-credentials <user_name> \
+        --client-certificate=<user_name>.crt --client-key=<user_name>.key
+    ```
 
 CSR objects are garbage collected from the `apiserver` in 1 hour - CSR approval
 and certificate retrieval must be done within that 1 hour.
