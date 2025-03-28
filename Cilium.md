@@ -6,6 +6,8 @@
 + [Network policy](#network-policy)
 + [Observability](#observability)
     + [Network flow](#network-flow)
++ [BGP](#bgp)
++ [External Gateway](#external-gateway)
 + [Features](#features)
     + [Service mesh](#service-mesh)
     + [Cluster mesh](#cluster-mesh)
@@ -339,6 +341,88 @@ from, where it is going, and whether it was dropped or forwarded. Since in
 Kubernetes environment IP addresses are ephemeral, _flows_ provide more durable
 context information. This context information can also be exposed as labels in
 Prometheus metrics.
+
+# BGP
+
+`bgpControlPlane.enable: true` disables tunnel mode, and enable native routing
+mode. This is needed as BGP peering requires direct connectivity between peers.
+
+Once BGP control plane is enabled, Cilium watches for CiliumBGPPeeringPolicy
+CRDs, and implements them via CiliumBGPVirtualRouter. `nodeSelector` allows to
+assign specific set of nodes as edge nodes, e.g. those that have better network
+hardware for example. `exportPodCIDR` advertises CIDRs in the cluster and the
+node to external networks. `serviceSelector` also advertises any Kubernetes
+Services, e.g. ClusterIP, Loadbalancer.
+```yaml
+apiVersion: cilium.io/v2alpha1
+kind: CiliumBGPPeeringPolicy
+metadata:
+  name: foo
+spec:
+  nodeSelector:
+    matchLabels:
+      kubernetes.io/os: linux
+  virtualRoutes:
+    - exportPodCIDR: true
+      localASN: 65100
+      neighbors:
+        - peerASN: 65000
+          peerAddress: 172.22.0.5/32
+      serviceSelector:
+        matchLabels:
+          app: nginx
+```
+
+# Egress Gateway
+
+This feature routes all IPv4 connection originating from pods to specific
+cluster-external CIDR through particular nodes, _gateway nodes_. Both BPF
+masquerading and kube-proxy replacement must be enabled.
+
+Incompatibilities:
+- kubernetes should be used as identity store, set to `crd`  instead of
+  `kvstore`
+- gateway selected by policy must be in the same cluster as selected pods;
+  thus, isn't compatible with Cluster Mesh feature
+- does not work with CiliumEndpointSlice
+- only IPv4
+
+```yaml
+apiVersion: cilium.io/v2
+kind: CiliumEgressGatewayPolicy
+metadata:
+  name: egress-sample
+spec:
+  # Specify which pods should be subject to the current policy
+  selectors:
+  - podSelector:
+      matchLabels:
+        org: empire
+        class: mediabot
+        # The following label selects default namespace
+        io.kubernetes.pod.namespace: default
+    nodeSelector: # optional, if not specified the policy applies to all nodes
+      matchLabels:
+        node.kubernetes.io/name: node1 # only traffic from this node will be SNATed
+  # Specify which destination CIDR(s) this policy applies to
+  destinationCIDRs:
+  - "0.0.0.0/0"
+
+  # Configure the gateway node.
+  egressGateway:
+    # Specify which node should act as gateway for this policy.
+    nodeSelector:
+      matchLabels:
+        node.kubernetes.io/name: node2
+
+    # Specify the IP address used to SNAT traffic matched by the policy.
+    # It must exist as an IP associated with a network interface on the instance.
+    egressIP: 10.168.60.100
+
+    # Alternatively it's possible to specify the interface to be used for egress traffic.
+    # In this case the first IPv4 assigned to that interface will be used as egress IP.
+    # interface: enp0s8
+```
 
 # Features
 
