@@ -3693,6 +3693,24 @@ Helpful materials:
 [Sonobuoy](https://sonobuoy.io/) is a conformance testing tool that helps to
 validate the state of Kubernetes cluster.
 
+Kubernetes also ships images to test its functionality, which can be used to
+also load test nodes/workloads:
+```yaml
+...
+- image: k8s.gcr.io/e2e-test-images/resource-consumer:latest
+  name: resource-consumer
+  resources: {}
+  volumeMounts:
+-  name: busybox-sidecar
+   command:
+   - sh
+   - -c
+   - until curl localhost:8080/ConsumeCPU -d "millicores=250&durationSec=3600"; do
+      sleep 5; done && while true; do sleep 10; done
+   image: radial/busyboxplus:curl
+   imagePullPolicy: IfNotPresent
+```
+
 # Related products
 
 + [OpenShift Online Starter](https://manage.openshift.com/) (free, multi-tenant
