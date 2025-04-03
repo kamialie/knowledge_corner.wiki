@@ -209,6 +209,9 @@ can use any other that is CRI (Container Runtime Interface) compliant:
 
 Each node can run different container runtime.
 
+OCI (Open Container Initiative) runtime spec (CRI) reference implementation is
+runc.
+
 ---
 
 ### Kubelet
@@ -262,9 +265,10 @@ traffic, implements services.
   delay, least connection, etc. Uses IPVS kernel modules.
 
 Services at the core are implemented by iptables rules. `kube-proxy` is
-watching for Service and Endpoints resource updates and sets rules accordingly.
-If a client sends traffic to a Service, matching iptables rules substitutes the
-destination IP with randomly selected backing Pod's IP.
+watching for Service and Endpoints resource updates and sets rules accordingly
+in redundant fashion on each cluster node. If a client sends traffic to a
+Service, matching iptables rules substitutes the destination IP with randomly
+selected backing Pod's IP.
 
 ## High availability
 
@@ -2395,13 +2399,13 @@ binding to host's port, without using host network.
 
 ### DNS
 
-DNS is available as a Service in a cluster, and Pods by default are configured
-to use it. Provided by CoreDNS (since v1.13). Configuration is stored as
-ConfigMap `coredns` in `kube-system` namespace, which is mounted to `coredns`
-Pods as `/etc/coredns/Corefile`. Updates to ConfigMap get propagated to CoreDNS
-Pods in about 1-2 minutes - check logs for reload message. More
-[plugins](https://coredns.io/plugins/) can be enabled for additional
-functionality.
+Kubernetes has a DNS add-on (CoreDNS since v1.13), which created DNS records for
+each Service, and is available as a Service in a cluster. Pods by default are
+configured to use it. Configuration is stored as ConfigMap `coredns` in
+`kube-system` namespace, which is mounted to `coredns` Pods as
+`/etc/coredns/Corefile`. Updates to ConfigMap get propagated to CoreDNS Pods in
+about 1-2 minutes - check logs for reload message. More [plugins](https://coredns.io/plugins/)
+can be enabled for additional functionality.
 
 `dnsPolicy` settings in Pod spec can be set to the following:
 + `ClusterFirst` (default) - send DNS queries with cluster prefix to `coredns`
@@ -2493,6 +2497,11 @@ spec:
 ```
 
 [Network policy recipes](https://github.com/ahmetb/kubernetes-network-policy-recipes).
+
+### Service Mesh Interface
+
+SMI is a standard interface for service meshes. Any SMI-supported service mesh
+can be configured via CRDs.
 
 ## Service
 
@@ -2778,14 +2787,15 @@ spec:
 
 ### Reclaim policy
 
-When PersistentVolumeClaim object is deleted, PersistentVolume may be
-deleted depending on reclaim policy. Reclaim policy can be changed on an
-existing PersistentVolume.
+Defines what happens with PersistentVolume once associated
+PersistentVolumeClaim is delete. Options are `Retain` (do nothing, admins have
+to take care of it), `Recycle` (remove data in the volume, if supported),
+`Delete` (mostly cloud, delete associated resource). Reclaim policy can be
+changed on an existing PersistentVolume.
 
-With `Retain` reclaim policy PersistentVolume is not reclaimed after
-PersistentVolumeClaim is deleted. PersistentVolume status changes to
-`Released`. Creating new PersistentVolumeClaim doesn't provide access
-to that storage, and if no other volume is available, claim stays in `Pending`
+With `Retain` reclaim policy PersistentVolume status changes to `Released`.
+Creating new PersistentVolumeClaim doesn't provide access to that storage,
+and if no other volume is available, claim stays in `Pending`
 state.
 
 ---
@@ -3108,7 +3118,7 @@ methods:
 | client certificate (x509)	| Username is included in the certificate itself (`Common Name` field). Most commonly used in `kubeadm`-bootstrapped and cloud managed clusters.	|
 | authentication token	| Included in HTTP authorization header. Used with Service Accounts, during bootstrapping, and can also authenticate users via Static Token File, which is read only at `apiserver` startup, changes in this file require `apiserver` restart.	|
 | basic HTTP	| User credentials are stored in Static password file. This file is also read only at `apiserver` startup. However, easy to set up and use for dev environments.	|
-| OpenID provider	| Allow external identity providers for authentication services, SSO is also possible. |
+| OpenID provider	| Allow external identity providers for authentication services, SSO is also possible. Clients use JWT signed by the provider, which includes identity date about client. |
 
 Authentication type is defined in `apiserver` startup options.
 [Documentation](https://kubernetes.io/docs/reference/access-authn-authz/authentication/).
@@ -3291,6 +3301,11 @@ $ sudo grep admission /etc/kubernetes/manifests/kube-apiserver.yaml
 $ kube-apiserver --enable-admission-plugins=LimitRanger
 $ kube-apiserver --disable-admission-plugins=NamespaceAutoProvision
 ```
+
+[Open Policy Agent Gatekeeper](https://github.com/open-policy-agent/gatekeeper)
+is a generalized external tool that can be used in Kubernetes to enforece
+security policies. For example, ensure all images are from approved
+repositories, or all pods have resource limits set.
 
 ## Certificate authority
 
