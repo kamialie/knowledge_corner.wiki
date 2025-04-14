@@ -20,6 +20,7 @@
     + [Method](#method)
     + [Interface](#interface)
     + [Generic](#generic)
++ [Concurrency](#concurrency)
 + [Standard library](#standard-library)
 + [CLI](#cli)
 + [IDE](#ide)
@@ -66,6 +67,10 @@ will be an entrypoint, and it must reside in the `main` package.
 
 Go is statically-typed language. Variables can be declared explicitly or use
 implicit initialization syntax (compiler determines the type).
+
+Good rule of thumb is to use `var` when declaring variables that will be
+initialized to their zero value, and to use short variable declaration, `:=`
+when extra initialization of function call is to be provided.
 
 ## Simple types
 
@@ -404,7 +409,20 @@ file). Packages can also be nested - another directory within a package that
 also has at least one source file is also a package (subpackage).
 
 Any source file starts with a `package <value>` statement, _package
-declaration_. Either `main` or name of directory that contains the package.
+declaration_. All source files in a directory must use the same package name; by
+convention that is either `main` or name of the directory.
+
+Blank identifier before a package listing in an import block allows
+initialization (`init` functions) from a package to occur, even if no
+identifiers are used.
+```go
+import(
+  _ "github.com/sample"
+)
+```
+
+The compiler will always looks for the imported packages at the locations
+referenced by the `GOROOT` and `GOPATH` environment variables.
 
 ### Visibility mode
 
@@ -789,6 +807,32 @@ func add[V ](s []V) V {
 [Constraints](https://pkg.go.dev/golang.org/x/exp/constraints) package contains
 more types that are not built-in.
 
+# Concurrency
+
+## Goroutine
+
+Goroutine is a function that runs concurrently with other goroutines, including
+entry point of the program. Multiple goroutines run on a single thread; use
+less memory than thread. Go runtime automatically schedules the execution of
+goroutines on configured logical processors (OS thread).
+
+```go
+func log(msg string) {
+... some logging code here
+}
+
+// Elsewhere in our code after we've discovered an error.
+go log("something dire happened")
+```
+
+## Channel
+
+Channel is a data structure that enables safe data communication between
+goroutines. In principal one goroutine passes data through a channel, while
+another goroutine is waiting; the exchange is synchronized and both goroutines
+know that exchange has been made. Doesn't provide Data access protection:
+pointers to data are passed, each goroutine still needs to be synchronized if
+reads and writes will be performed.
 
 # Standard library
 
@@ -829,6 +873,24 @@ func main() {
 
     // Wrap raw Stdin with reader decorator
     in := bufio.NewReader(os.Stdin)
+}
+```
+
+log (supports concurrency). By default is set to write logs to `stderr` device.
+```go
+import(
+  "log"
+  "os"
+)
+
+func writeLog() {
+  file, err := os.OpenFile("logs.txt", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+  if err != nil {
+    log.Fatal(err)
+  }
+  log.SetOutput(file)
+
+  log.Println("sample log entry")
 }
 ```
 
