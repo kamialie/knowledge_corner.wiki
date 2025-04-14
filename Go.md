@@ -400,7 +400,7 @@ There are 2 visibility modes: package and public. Visibility mode determines
 what importing code can see from a package. Package mode makes all members
 visible within a package by default. Capitalized members, e.g. `type User
 struct` have a public visibility, become part of public API of a package.
-Public members are visible for in imported packages. Same applies to structure
+Public members are visible in imported packages. Same applies to structure
 members.
 
 ---
@@ -471,8 +471,8 @@ if k := 1, k == 1 {
 ```
 
 Switch statements. _Break_ is implicit. Multiple case expression can be
-specified. _Initializer_ syntax can be used here as well, similarly to if
-statements.
+specified, in which case OR logic is applied. _Initializer_ syntax can be used
+here as well, similarly to if statements.
 ```go
 method := "POST"
 switch method {
@@ -553,11 +553,11 @@ for k, v := range m {
 }
 # Retrieve only keys
 for k := range m {
-    println(k
+    println(k)
 }
 # Retrieve only values using blank identifier
 for _, v := range m {
-    println(v
+    println(v)
 }
 ```
 
@@ -901,6 +901,78 @@ launch configuration:
         "console": "integratedTerminal"
     ]
 }
+```
+
+[Delve](https://github.com/go-delve/delve).
+```shell
+# Start debugging main package in the current directory
+$ dlv debug .
+```
+
+Some often used command:
++ continue
++ help
++ restart
++ list `<file_name>:<line_number>` - show contents of a file around the
+  indicated line number
++ break `<file_name>:<line_number>` - set breakpoint
++ breakpoints - list currently set breakpoints, delv also has some preset
+  breakpoints, which will be listed
++ step - step into underlying function call
++ args - list function argument values
++ locals - list local variable values
++ next - move to the next line
++ stack - output complete stack trace
++ threads - list available threads (to later switch between them if needed)
++ stepout - continue execution until it is out of current function
++ clear `<number>` - remove specific breakpoint
++ clearall - remove all breakpoints
+
+---
+
+Debugging containers with VS Code:
+```dockerfile
+FROM golang
+
+WORKDIR /usr/src/app
+
+RUN go install github.com/go-delve/delve/cmd/dlv@latest
+
+COPY go.mod go.* ./
+RUN go mod download && go mod verify
+
+COPY . .
+RUN go build -gcflags="all=-N -l" -v -o /usr/local/bin/app ./...
+
+CMD ["dlv", "debug", "--listen=:1234", "--headless=true", "--api-version=2", "--accept-multiclient"]
+```
+
+launch.json:
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Connect to server",
+      "type": "go",
+      "request": "attach",
+      "mode": "remote",
+      "remotePath": "/usr/src/app/",
+      "port": 1234,
+      "host": "127.0.0.1",
+      "cwd": "${workspaceFolder}",
+      "trace": "verbose"
+    }
+  ]
+}
+```
+
+```shell
+$ docker run --security-opt="seccomp=unconfined" \
+    --cap-add=SYS_TRACE
+    -p1234:1234 # debugger port
+    -p5678:5678 # app port
+    godebug
 ```
 
 # Frameworks
