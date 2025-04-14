@@ -94,7 +94,7 @@ phase (load, analize, build) different graphs are used.
 Usage:
 + Get dependencies of a specific target
     ```shell
-    bazel cquery "deps(//taget)"
+    bazel cquery "deps(//target)"
     ```
 + Is a target depending on another target? How?
     ```shell
@@ -107,6 +107,10 @@ Usage:
 + What targets are depending on this target?
     ```shell
     bazel cquery "rdeps(..., //my_target)"
+    ```
++ Where are targets located?
+    ```shell
+    bazel query --output=location @external_dependency//...
     ```
 
 Use `--notool_deps` and `--noimplicit_deps` to filter out implicit
@@ -143,6 +147,7 @@ Popular options:
     build:new_config --option2
     ```
 + `--announce_rc` - show all options taken from .bazelrc file
++ `--spawn_strategy=local` - disable sandbox for debugging hermeticity
 
 ## Run
 
@@ -515,6 +520,7 @@ More on rules:
 + [How to test rules](https://bazel.build/rules/testing)
 + [Considerations for creating community rules](https://bazel.build/rules/testing)
 + [Template for creating a rules repository](https://github.com/bazel-contrib/rules-template)
+
 # Configure
 
 ## Platform
