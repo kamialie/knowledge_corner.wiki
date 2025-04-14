@@ -26,7 +26,28 @@
 + [Frameworks](#frameworks)
 + [Resources](#resources)
 
-Hello world:
+Language characteristics:
++ Strong, static type system
++ C-inspired syntax
++ Multi-paradigm (procedural and object-oriented)
++ Garbage collector
++ Fully compiled
++ Rapid compilation
++ Single binary (however, intermediate libraries, plug-in systems are
+  available)
++ Composite type system
+
+Use cases:
++ Web services (moving data between servers)
++ Web applications (end user, html, etc)
++ DevOps space
++ GUI
++ Machine learning
+
+Semi-colons are automatically added by compiler to the end of lines that do not
+end with a symbol.
+
+Sample program:
 ```go
 package main
 
@@ -38,26 +59,8 @@ func main() {
 	fmt.Println("Hello world!")
 }
 ```
-
-Language characteristics:
-+ Strong, static type system
-+ C-inspired syntax
-+ Multi-paradigm (procedural and object-oriented)
-+ Garbage collector
-+ Fully compiled
-+ Rapid compilation
-+ Single binary (however, intermediate libraries, plug-in systems are
-  available)
-
-Use cases:
-+ Web services (moving data between servers)
-+ Web applications (end user, html, etc)
-+ DevOps space
-+ GUI
-+ Machine learning
-
-Semi-colons are automatically added by compiler to the end of lines that do not
-end with a symbol.
+For build tool to produce an executable there must be a `main` function, which
+will be an entrypoint, and it must reside in the `main` package.
 
 # Data types
 
@@ -176,6 +179,7 @@ const(
     b // "bar"
 )
 
+// Implicitly typed
 const pi = 3.14
 
 func main() {
@@ -319,7 +323,16 @@ u2 := user{ID: 1, firstName: "Alex", lastName: "Dot"}
 
 # Code structure
 
+All `init` functions in any source file that are part of a program will be called
+before the `main` functions.
+
 ## Function
+
+```
+func functiona_name(parameters)(return values) {
+  function_body
+}
+```
 
 ### Parameters
 
@@ -339,8 +352,8 @@ func function_name(param1, param2 int) bool {
 ```
 
 Variadic parameter transforms the type to a collection. Within a function acts
-as a slice. Can only specify one variadic parameter and can only be specified
-last. Function call accepts multiple values separated by comma.
+as a slice. Only one variadic parameter can be specified, and it must be
+specified last. Function call accepts multiple values separated by comma.
 ```go
 func print_names(names ...string) {
     for _, n : range names {
@@ -354,11 +367,12 @@ func print_names(names ...string) {
 
 ### Return value
 
-Return value is optionally set. Multiple value can be returned. Common practice
+Return value is optionally set. Multiple values can be returned. Common practice
 is to return a value alongside _error_ (pointer type) in case function
 encounters a problem. To ignore a return value use _write only variable_.
-import "errors"
 ```go
+import "errors"
+
 func function_name(param1, param2 int) error {
 	return errors.New("smth went wrong")
 }
@@ -377,7 +391,8 @@ can be used, _normal_ return statement can still be used as well (rarely used):
 func function_name(param1, param2 int) (result int, status error) {
     result := 1
     var status error = nil
-	return
+	return // naked return, values can be optionally specified
+    // return result, status
 }
 ```
 
