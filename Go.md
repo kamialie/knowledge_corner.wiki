@@ -535,6 +535,20 @@ default:
 }
 ```
 
+`defer` keyword schedules an instruction to be executed after the function
+returns; gets executed even if the function panics or terminates unexpectedly.
+Commonly used when working with files:
+```go
+func reaFile() {
+    file, err := os.Open("example.txt")
+    if err != nil {
+        return nil, err
+    }
+
+    defer file.Close()
+}
+```
+
 ## Loops
 
 Basic loops:
@@ -713,6 +727,14 @@ func (u *user) UpdateName(n name) {
 Similar to struct, but contains methods that must be implemented. Once an
 interface variable is created, and particular type is assigned to it, only
 interface methods are visible.
+
+_Value receiver_ (between `func` and function name) binds the function to
+specified receiver type, thus, it can only be called from values and pointers of
+that type. Best practice is to declare pointer receiver, since the method most
+likely will need to manipulate the state; value receiver can be declared if no
+manipulation is needed. Methods declared with value receiver can be called by
+interface type values that contain both values and pointers, with pointer
+receiver - values that contain only pointers.
 ```go
 type Reader interface {
   Read([]byte) (int, error)
@@ -764,6 +786,9 @@ default:
 }
 ```
 
+Naming convention for interfaces: if there is only one method, the name should
+end with _er_, otherwise name should relate to generic behavior.
+
 ## Generic
 
 Interface loses the original identity of an object, thus, requiring type
@@ -808,6 +833,21 @@ func add[V ](s []V) V {
 more types that are not built-in.
 
 # Concurrency
+
+Once the `main` function returns, the program terminates. Go runtime also
+terminates remaining goroutines. Thus, its best to cleanly terminate all
+goroutines before letting `main` function return.
+
+`sync.WaitGroup` is one way to track when goroutine is finished, making it act
+as a counting semaphore - each goroutine decrements its value as it finishes
+its work.
+```go
+var waitGroup sync.waitGroup
+
+waitGroup.Add(count) // count represents number of goroutines
+waitGroup.Done() // decrement
+waitGroup.Wait() // block execution until value is 0
+```
 
 ## Goroutine
 
@@ -952,11 +992,14 @@ Imported dependencies must be included in the
 Go `build` compiles the packages - binaries are saved, but libraries are
 discarded by default. However, this behavior can be changed with various flags.
 ```shell
-# save library after build
+# Save library after build
 $ go build -a package_name.a package_name
 
-# save intermediate dependecies (pkg directory)
+# Save intermediate dependecies (pkg directory)
 $ go build -i binary_name
+
+# See escape analysis and other memory related stuff
+$ go build -gcflags="-m" main.go
 ```
 
 # IDE
