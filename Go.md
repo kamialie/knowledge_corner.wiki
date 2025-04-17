@@ -23,6 +23,7 @@
 + [Concurrency](#concurrency)
 + [Standard library](#standard-library)
 + [CLI](#cli)
+    + [doc](#doc)
 + [IDE](#ide)
 + [Frameworks](#frameworks)
 + [Resources](#resources)
@@ -1056,6 +1057,8 @@ func main() {
 # CLI
 
 ```golang
+$ go version
+
 # initialise project
 $ go mod init
 
@@ -1063,14 +1066,27 @@ $ go mod init
 $ go run main.go
 ```
 
-go env - prints available env vars, can also modify, unset and add more
-go fmt (calls gofmt standalone) - applies best practices for formatting source
-code.
 
-go get - get (download and install) packages (also modifies go.mod)
-go list -m all - list all packages
+Most go subcommands accept package identifier, both local and from standard
+library.
 
-go doc - prints the documentation of the package or symbols inside it
++ `env` prints available env vars; can also modify, unset and add more
++ `fmt` (calls `gofmt`) applies a predetermined layout; just like `vet` usually
+  ran before commit or even on save. More info with `go doc cmd/gofmt`.
++ `get` downloads and installs (by default) packages (also modifies go.mod)
++ `generate` looks for `//go:generate ...` directive in source code and invokes
+  specified command line commands. Check [impl](https://github.com/josharian/impl)
+  for examples.
++ `list` lists packages, `-f` flags accepts a template to output additional
+  info (check with `go help list`), e.g. `go list -f {{.Deps}} net/http`. Use
+  `-e` flag to force command to succeed (output empty array) if some error
+  occurred, e.g. package was not found.
++ `vet` checks for common errors and best practices; a good check to run before
+  commit. More info with `go doc cmd/vet`. Some common checks:
+  + Bad parameters to in Printf-style function calls
+  + Method signature errors for common method definitions
+  + Bad struct args
+  + Unkeyed composite literals
 
 ## Build and run
 
@@ -1089,7 +1105,46 @@ $ go build -i binary_name
 
 # See escape analysis and other memory related stuff
 $ go build -gcflags="-m" main.go
+
+$ go build main.go # binary will be called main
+$ go build . # binary will be called the name of the module
+# Package identifier can be ommitted, which default to current package
+$ go build <package_identifier>
+
+$ go clean # remove all build artifacts
 ```
+
+Name of the binary is the name of the directory where `main` package is
+declared.
+
+## doc
+
+```shell
+# Pull docs in terminal
+$ go install golang.org/x/tools/cmd/godoc@latest
+$ go doc <package_name>
+$ go doc <package_name>.<symbol>
+$ go doc cmd/<cli_subcommand>
+
+# Start browsable session locally. Provides documentation for std library
+# functions and source code under GOPATH.
+$ godoc -http=:6060
+```
+
+Custom that follows specific conventions will also be included in generated
+documentation. For example, comments directly above identifiers such as
+packages, functions, types, and global variables. Both slashes and
+slash-asterisk style work.
+```go
+// Some helpful description
+func Example() (foo, bar) {
+// ...
+}
+```
+
+For a large block of text to document a package a separate `doc.go` file, which
+declares same package, can be added. Package into needs to be placed above
+package declaration in that file.
 
 # IDE
 
@@ -1097,8 +1152,6 @@ VSCode
 
 Shift + CMD + P -> Go: Install/Update Tools (needs gopls first - language
 server)
-
-1. go mod init <name>
 
 ## Debugging
 
