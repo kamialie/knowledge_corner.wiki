@@ -83,8 +83,8 @@ BP is limitting visibility as much as possible.
 
 ## Dependency graph
 
-Bazel query is used to show depenencies between targets. Depending on the build
-phase (load, analize, build) different graphs are used.
+Bazel query is used to show dependencies between targets. Depending on the build
+phase (load, analyze, build) different graphs are used.
 + query - after loading phase; assumes all branches from the select
 + cquery - after analysis phase (preferred, but doesn't have all the
   features; resolves select statements based on configurations
