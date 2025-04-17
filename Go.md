@@ -331,6 +331,9 @@ u2 := user{ID: 1, firstName: "Alex", lastName: "Dot"}
 All `init` functions in any source file that are part of a program will be called
 before the `main` functions.
 
+[embed](https://pkg.go.dev/embed) allows to natively make external files
+available in the program by including them in the binary.
+
 ## Function
 
 ```
@@ -406,23 +409,17 @@ func function_name(param1, param2 int) (result int, status error) {
 A _package_ is a directory located in the same space as `go.mod`, which
 contains collection of source files that are compiled together (at least one
 file). Packages can also be nested - another directory within a package that
-also has at least one source file is also a package (subpackage).
+has at least one source file is also a package (subpackage).
 
 Any source file starts with a `package <value>` statement, _package
 declaration_. All source files in a directory must use the same package name; by
-convention that is either `main` or name of the directory.
+convention that is either `main` or name of the directory. Should be short,
+concise, and lowercase; prefer single word nouns, for multi-word names chain
+names without spaces or underscores all in lowercase.
 
-Blank identifier before a package listing in an import block allows
-initialization (`init` functions) from a package to occur, even if no
-identifiers are used.
-```go
-import(
-  _ "github.com/sample"
-)
-```
-
-The compiler will always looks for the imported packages at the locations
-referenced by the `GOROOT` and `GOPATH` environment variables.
+`main` package signals to Go command that it should be compiled into
+executable; an executable must have a `main` package, which in turn must have a
+`main()` function.
 
 ### Visibility mode
 
@@ -447,9 +444,102 @@ Fully Qualified Package Name is used for imports; check also [identifiers](https
 To import a `bar` package in the root package in a module named `foo` (look in
 `go.mod` file) the following identified is used - `foo/bar`.
 
+---
+
+### Imports
+
+Standard library functions are located where Go is installed, `GOROOT`; custom
+packages are located inside `GOPATH`, path to your workspace. Given `GOPATH` is
+set to `/home/project:/home/libraries`, and Go is installed under `foo/bar` the
+lookup order for `net/http` package would be:
+```
+/foo/bar/src/pkg/net/http
+/home/project/src/net/http
+/home/libraries/src/net/http
+```
+
+Remote imports can fetch packages from DVCS like GitHub. `go build` command
+would still search packages under `GOPATH`, while `go get` fetches remote
+package and places it on local disk.
+```go
+import "github.com/spf13/viper"
+```
+
+_Named import_ gives a package a new name; useful if there is more than one
+packages with the same name (last folder name).
+```go
+import (
+    "fmt"
+    myfmt "mylib/fmt"
+)
+```
+
+Blank identifier before a package listing in an import block allows
+initialization (`init` functions) from a package to occur, even if no
+identifiers are used.
+```go
+import(
+  _ "github.com/sample"
+)
+```
+
+---
+
+### Init
+
+Each package can define one or multiple `init()` function that are executed
+before `main` function; good way to initialize variables, setup packages,
+perform other bootstrapping. This function doesn't take any arguments, and
+doesn't return any values. Multiple init functions with a single file are
+executed in the same order as they are defined, across multiple files - based
+on file name (alphabetically).
+
+init function can work with other packages and variables, which means those are
+executed before init function.
+
+To enforce init function execution from a package that is not being referenced,
+a blank identifier can be used.
+
+---
+
+### Internal package
+
+Members are only accessible by parent and its children. Allows better
+organization without leaking details. Declared by creating a `internal`
+directory within a package.
+
 ## Module
 
 A _module_ is a collection of related Go packages that are released together.
+
+```shell
+# Create go.mod file
+$ go mod init <name>
+
+# Add dependencies. Also creates go.sum file, if it didn't exist and updates
+# go.mod. Version is optional.
+$ go get <package_name>@<version>
+# Upgrade all dependencies
+$ go get -u
+
+# Remove no longer used packages
+# go mod tidy
+```
+
+Module versioning follows `v<major>.<minor>.<patch>-<pre_release>` model.
++ `v0.x.x` denotes module in development
+
+### Vendoring
+
+Basically managing all dependencies within the project instead of downloading
+them to shared location. This means entire code can be built in isolated
+environment.
+
+```shell
+# Enable vendoring. Creates "vendor" directory, where external dependencies
+will be stored. "vendor/modules.txt" lists all dependencies.
+$ go mod vendor -v
+```
 
 ## Documentation
 
@@ -480,7 +570,6 @@ const MaxUsers = 100
 // GetByID searches for users using their employee ID.
 func GetByID(id int) (User, bool) {}
 ```
-
 
 # Program flow
 
@@ -1097,17 +1186,15 @@ $ docker run --security-opt="seccomp=unconfined" \
 
 # Frameworks
 
-## Network services
+### Network services
 
-[Go kit](https://gokit.io) - comprehensive microservice framework
++ [Go kit](https://gokit.io) - comprehensive microservice framework
++ [Gin](gin-gonic.com) - fast, lightweight web framework
++ [Gorilla Toolkit](https://gorillatoolkit.org) - collection of useful tools
 
-[Gin](gin-gonic.com) - fast, lightweight web framework
+### Command Line
 
-[Gorilla Toolkit](https://gorillatoolkit.org) - collection of useful tools
-
-## CLI
-
-[Cobra](https://github.com/spf13/cobra) - framework for building CLI apps
++ [Cobra](https://github.com/spf13/cobra) - framework for building CLI apps
 
 # Resources
 
