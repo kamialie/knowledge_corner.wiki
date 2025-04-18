@@ -351,17 +351,25 @@ slice[0] = append(slice[0], 4)
 ### Map
 
 Similar to slice, map is a reference type - actual data is stored elsewhere. 2
-maps can not be compared.
+maps can not be compared. Map key can be any built-in or struct type as long as
+it can be used with `==` operator. Slices, functions, and struct types that
+contain slices can not be used as keys.
 ```golang
-# Key of type string, value of type int
-# All keys and all values should be of the same type as defined
+m := make(map[string]int)
+// Map literal
 m := map[string]int{"foo": 42}
-fmt.Println(m["foo"])
 
 // Update existing item or create new
 m["bar"] = 21
 
+// Remove key/value pair
 delete(m, "foo")
+
+// nil map. Can not be used to store data.
+var m map[string]int
+
+// Get map size
+len(m)
 ```
 
 Queries always return a result; for non-existing key the default value for the
