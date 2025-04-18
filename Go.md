@@ -225,52 +225,125 @@ const(
 
 ### Array
 
-Fixed sized collection. All items must be of the same type. 2 arrays can be
-compared, using `==` operator, - first, length and type are compared, then each
-item is compared for equality.
+Fixed sized collection (value type). All items must be of the same type. 2
+arrays can be compared, using `==` operator, - first, length and type are
+compared, then each item is compared for equality; when passed to a function
+entire array is copied over (prefer passing pointer to array in such case).
 ```go
-var arr [3]int
-arr[0] = 1
+var array [3]int
+array[0] = 1
 
-implicit_arr := [3]int{1, 2, 3}
+// Array literal - provide values on the same line
+array := [3]int{1, 2, 3}
+// Let Go automatically determine the length needed
+array := [...]int{1, 2, 3}
+// Initialize specific elemenets, the rest will be initialized to zero value
+// for the type
+array := [3]int{1: 5, 2: 10}
 
-fmt.Println(len(arr))
+fmt.Println(len(array))
 
-// Arrays are copied by value
-// arr2 is a distinct array with exactly same value
-arr2 := arr
+// Arrays are copied by value. array2 is a distinct array with exactly same
+// value. Type must be the same, which is both the element's type and array
+// length. For pointer arrays the pointer value itself is copied, not what it
+// points to.
+array2 := array
+
+// Access pointer element
+array := [5]*int{0: new(int), 1: new(int)}
+*array[0] = 1
+
+
+// Multidimensional array. For Comparison and assignment to work both total
+// length and element length must match.
+array := [3][2]int{{1, 2}, {3, 4}, {5, 6}}
 ```
 
 ---
 
 ### Slice
 
-Dynamically sized collection (reference type). Doesn't actually hold its own
-data, but rather refers to underlying array (if data changes in that array, it
-is also reflected in the slice as well). 2 slices can not be compared.
+Dynamically sized collection (reference type); acts as abstraction to
+underlying array providing same benefits of contiguous block (indexing,
+iteration) and garbage collection. Slice itself holds 3 pieces of data: pointer
+to underlying array, current length (what slice has access to at the moment) and
+total size of the array (capacity). For slices `len` function return the length,
+`cap` function returns the capacity. Passing a slice to a function copies only
+3 values: pointer to array, length, and capacity.
 ```go
-// As opposed to array, no need to specify size
-slice := []int{1, 2, 3}
+// Second argument - length, third - capacity.
+slice := make([]int, 3, 5)
+// If capacity is ommitted, it is same as length.
+slice := make([]int, 3)
 
-// Add elements to the slice, put slice itself as first argument
-slice = append(slice, 4)
+// Slice literal - initial size and length are determined by Go.
+slice := []int{1, 2, 3}
+// The following would create a slice with length and capacity of 10
+slice := []int{9: 9}
+
+// nil slice - there is no underlying array, length and capacity are 0
+var slice []int
+// empty slice behaves almost identical to nil slice. Both work the same with
+// len, append and cap functions.
+slice := make([]int, 0)
+slice := []int{}
+```
+
+`append` function increases the length of a slice. Capacity may increase,
+depending on available capacity of source slice. Accepts source slice, and item
+to append, returns a new slice. If no capacity is available, `append` creates
+new array and copies existing values. Capacity is always doubled when the
+existing capacity of the slice is under 1,000 elements. For elements over 1000,
+the capacity is grown by a factor of 25% (algorythm may change).
+```go
+slice := append(slice, 4)
+
+// Append all elemenets from second slice
+s1 := []int{1, 2}
+s2 := []int{3, 4}
+s3 := append(s1, s2...)
+
 // Remove elements from the slice; remove indices 1 and 2
 // Requires experimental slices package as of 1.19
 slice = slices.Delete(slice, 1, 3)
+```
 
-# starting from 1st element
+New slices can be created to share same underlying array using any existing capacity.
+2 slices can not be compared.
+```go
+// Starting from 1st element
 s2 := slice[1:]
-# up to but not including
+// Up to but not including
 s3 := slice[:2]
-# starting and ending indexes
+// Starting and ending indexes
 s4 := slice[1:2]
 
-arr := [3]int{1, 2, 3}
+arr := [3]int{1, 2, 3, 4}
 
-# slice operator
-# any changes to array are reflected in a slice and vice versa
-# slice is sort of pointing to the array
+// Slice operator. Any changes to array are reflected in a slice and vice versa.
+// Slice is sort of pointing to the array.
 slice := arr[:]
+// Length of 2, capacity of 3.
+slice := arr[1:3]
+```
+
+Calculate the length and capacity for new slice; `slice[i:j]` of capacity k:
++ Length: j - i
++ Capacity: k - i
+
+Third index (k from formula above) in slice operation determines the capacity of
+new slice. This gives more control over slice creation process, e.g.
+restricting new slice length to be the same as capacity would force next append
+to create separate underlying array with same values.
+```go
+source := []int{1, 2, 3, 4}
+slice := source[1:2:2]
+```
+
+Slices can be nested. Same apply rules work.
+```go
+slice := [][]int{{1}, {2,3}}
+slice[0] = append(slice[0], 4)
 ```
 
 ---
@@ -625,20 +698,6 @@ default:
 }
 ```
 
-`defer` keyword schedules an instruction to be executed after the function
-returns; gets executed even if the function panics or terminates unexpectedly.
-Commonly used when working with files:
-```go
-func reaFile() {
-    file, err := os.Open("example.txt")
-    if err != nil {
-        return nil, err
-    }
-
-    defer file.Close()
-}
-```
-
 ## Loops
 
 Basic loops:
@@ -675,7 +734,8 @@ Basic loops:
 
 Looping over collections structure follows the form
 `for key, value := range collection { ... }`. For slice and array a key is an
-index.
+index. For a slice the value is a copy from a slice, not a reference to it;
+basically its a local variable.
 ```go
 slice := []int{1, 2, 3}
 // range keyword tells that the following identifier represents
@@ -700,9 +760,10 @@ for _, v := range m {
 
 ## Deferred function
 
-Perform additional statements after function exit and before returning focus to
-the called. _Deferred statements_ are identified by `defer` keyword, and are
-executed in the opposite order - last one registered is executed first.
+`defer` keyword schedules an instruction to be executed after the function
+returns; gets executed even if the function panics or terminates unexpectedly.
+Commonly used when working with files. _Deferred statements_ are executed in the
+opposite order - last one registered is executed first.
 ```go
 func main() {
     println("main 1")
@@ -717,6 +778,18 @@ main 1
 defer 2
 defer 1
 */
+```
+
+Practical example:
+```go
+func reaFile() {
+    file, err := os.Open("example.txt")
+    if err != nil {
+        return nil, err
+    }
+
+    defer file.Close()
+}
 ```
 
 ## Panic
