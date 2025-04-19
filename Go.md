@@ -6,6 +6,12 @@
 	+ [Constant](#constant)
         + [iota](#iota)
     + [Aggregate data types](#aggregate-data-types)
+        + [Array](#array)
+        + [Slice](#slice)
+        + [Map](#map)
+    + [User-defined](#user-defined)
+        + [Struct](#struct)
+        + [Method](#method)
 + [Code structure](#code-structure)
 	+ [Function](#function)
 	+ [Package](#package)
@@ -17,7 +23,6 @@
 	+ [Panic](#panic)
 	+ [Goto](#gopo)
 + [Object orientation and polymorphism](#object-orientation-and-polymorphism)
-    + [Method](#method)
     + [Interface](#interface)
     + [Generic](#generic)
 + [Concurrency](#concurrency)
@@ -380,11 +385,30 @@ variable in this context; is of type boolean.
 v, ok := m["foo"]
 ```
 
----
+# User-defined
 
-### Struct
+`type` keyword is used to defined custom [structure](#struct), which is
+basically defining a new type. It can also be used to declare a new type that
+can be represented by already existing type; can be built-in or reference type.
+As Go does not implicitly convert types, new and _backing_ types are not
+compatible and are completely distinct.
+```go
+type Duration int64
 
-Fields can be any of types, but are fixed at compile time. Declaration and
+// Code below will not work
+var dur Duration
+dur = int64(10)
+```
+
+Since compiler allows to add methods only to user-defined named types, it is
+also possible to declare a new type based on already existing type.
+```go
+type IP []byte
+```
+
+## Struct
+
+Fields can be of any types, but are fixed at compile time. Declaration and
 definition must be separate. Each field is initialized to _zero value_.
 Struct is a value type, like arrays, which means assignment operation creates a
 separate value copy.
@@ -400,13 +424,85 @@ type user struct {
 	firstName string
 	lastName string
 }
+```
 
+`var` keyword is a good way to indicate that the variable is being set to its
+"zero" value. Otherwise, use short variable declaration operator.
+```go
 var u user
 u.ID = 1
 u.firstName = "Alex"
 
-u2 := user{ID: 1, firstName: "Alex", lastName: "Dot"}
+// With field name: order of the fields does not matter. Trailing comma on each
+// line.
+u2 := user{
+    firstName: "Alex",
+    ID: 1,
+    lastName: "Dot",
+}
+// Without field names, must follow order in the type declaration. Traditionally
+// put on the same line; no trailing comma.
+u3 := user{2, "John", "Comma"}
 ```
+
+Initializing nested types:
+```go
+// user type from above
+type admin struct {
+    person user
+    level string
+}
+
+u := admin {
+    person: user{
+        ID: 1,
+        firstName: "Alex",
+        lastName: "Dot",
+    },
+    level: "super",
+}
+
+```
+
+## Method
+
+Provides a way to add behavior to user-defined types. A _method receiver_
+(defined between `func` keyword and the name of the function) binds a function
+to specific type (a function with a receiver becomes a _method_). Now this
+_method_ only works in the context of a specific type.
+```go
+type someStruct struct {}
+
+func (ss someStruct) func_name(param1 int, param2 string) {}
+
+var newStruct someStruct
+result = newStruct.func_name(35, "string")
+```
+
+### Method receiver
+
+Receiver could be of type value or pointer. When data has to be shared between
+the caller and a method, a pointer should be used.
+```go
+type user struct {
+  id    int
+  name  string
+}
+
+// Method operates against a copy of a value that was used to make the call.
+func (u user) String() string {
+  return fmt.Sprintf(..)
+}
+
+// The value that was used to make the call is shared with the method.
+func (u *user) UpdateName(n name) {
+    u.name = name
+}
+```
+
+For reference type values use value type received, since reference type value
+should not be shared - copy of the value will point to the same underlying data
+strcture, thus, sharing is done intrinsically.
 
 # Code structure
 
@@ -418,7 +514,7 @@ available in the program by including them in the binary.
 
 ## Function
 
-```
+```go
 func functiona_name(parameters)(return values) {
   function_body
 }
@@ -858,40 +954,6 @@ my_label:
    as the block that was left.
 
 # Object orientation and polymorphism
-
-## Method
-
-Multiple functions can be grouped via struct, thus, becoming _methods_. Method
-needs a type to bind to. A _method receiver_ is between `func` and name of the
-method. Thus, methods represents a tight coupling between a function and a
-type - method only works in the context of a specific type.
-```go
-type someStruct struct {}
-
-func (ss someStruct) func_name(param1 int, param2 string) {}
-
-var newStruct someStruct
-result = newStruct.func_name(35, "string")
-```
-
-### Method receiver
-
-Receiver could be of type value or pointer. When data has to be shared between
-the caller and a method, a pointer should be used.
-```go
-type user struct {
-  id    int
-  name  string
-}
-
-func (u user) String() string {
-  return fmt.Sprintf(..)
-}
-
-func (u *user) UpdateName(n name) {
-    u.name = name
-}
-```
 
 ## Interface
 
