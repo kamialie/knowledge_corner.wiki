@@ -12,6 +12,7 @@
     + [User-defined](#user-defined)
         + [Struct](#struct)
         + [Method](#method)
+        + [Interface](#interface)
 + [Code structure](#code-structure)
 	+ [Function](#function)
 	+ [Package](#package)
@@ -23,7 +24,6 @@
 	+ [Panic](#panic)
 	+ [Goto](#gopo)
 + [Object orientation and polymorphism](#object-orientation-and-polymorphism)
-    + [Interface](#interface)
     + [Generic](#generic)
 + [Concurrency](#concurrency)
 + [Standard library](#standard-library)
@@ -466,10 +466,7 @@ u := admin {
 
 ## Method
 
-Provides a way to add behavior to user-defined types. A _method receiver_
-(defined between `func` keyword and the name of the function) binds a function
-to specific type (a function with a receiver becomes a _method_). Now this
-_method_ only works in the context of a specific type.
+Provides a way to add behavior to user-defined types.
 ```go
 type someStruct struct {}
 
@@ -479,10 +476,15 @@ var newStruct someStruct
 result = newStruct.func_name(35, "string")
 ```
 
-### Method receiver
+A _method receiver_ (defined between `func` keyword and the name of the
+function) binds a function to specific type (a function with a receiver becomes
+a _method_). Now this _method_ only works in the context of a specific type.
 
 Receiver could be of type value or pointer. When data has to be shared between
-the caller and a method, a pointer should be used.
+the caller and a method, a pointer should be used. Best practice is to declare
+pointer receiver, since the method most likely will need to manipulate the
+state; value receiver can be declared if no manipulation is needed.
+
 ```go
 type user struct {
   id    int
@@ -500,9 +502,83 @@ func (u *user) UpdateName(n name) {
 }
 ```
 
-For reference type values use value type received, since reference type value
+For reference type values use value type receiver, since reference type value
 should not be shared - copy of the value will point to the same underlying data
 strcture, thus, sharing is done intrinsically.
+
+## Interface
+
+A type that declares a behavior, but never implements it. This takes a form of
+methods. When user-defined (_concrete_) type impements given methods a value of
+this type can be assigned to value of interface type; only interface methods
+will be visible.
+
+Internally an interface type variable consists of 2 parts: first one is pointer
+to internal table, _iTable_, which contains type information about stored
+value, second one is pointer to stored value. Weither value or pointer type has
+been assigned to an interface value will be reflected in _iTable_.
+
+_Method sets_ define rules around interface compliance. In short it reads as:
+values can have only value type receivers, while pointers can have both value
+and pointer type receivers. In other words, methods declared with value receiver
+can be called by interface type values that contain both values and pointers,
+with pointer receiver - values that contain only pointers. Restriction is based
+on the fact that it is not always possible to fetch an address of a value, e.g.
+`some_function(value)`.
+
+```go
+type Reader interface {
+  Read([]byte) (int, error)
+}
+
+type File struct {...}
+func (f File) Read(b []byte) (n int, err error)
+
+type TCPConn struct {...}
+func (t TCPConn) Read(b []byte) (n int, err error)
+
+var f File
+var t TCPConn
+
+var r Reader
+r = f
+r.Read(...)
+
+r = t
+r.Read(...)
+```
+
+```go
+var f File
+var r Reader = f
+// A compile time error, since Go doesn't know the underlying type of an
+// interface in general.
+var f2 File = r
+
+// Type assertion - tell explicitly what type does the variable contain. If
+wrong, a runtime panic occurs.
+f2 = r.(File)
+// Safe type assertion
+f2, ok := r.(File)
+```
+
+To test an interface for multiple underlying types use _type switch_:
+```go
+var f File
+var r Reader = f
+
+switch v := r.(type) {
+case File:
+  // v is now a File object
+case TCPConn:
+  // v is now a TCPConn object
+default:
+  // if v is none of the objects types above
+}
+```
+
+Naming convention for interfaces: if there is only one method, the name should
+end with _er_, otherwise name should relate to generic behavior.
 
 # Code structure
 
@@ -954,73 +1030,6 @@ my_label:
    as the block that was left.
 
 # Object orientation and polymorphism
-
-## Interface
-
-Similar to struct, but contains methods that must be implemented. Once an
-interface variable is created, and particular type is assigned to it, only
-interface methods are visible.
-
-_Value receiver_ (between `func` and function name) binds the function to
-specified receiver type, thus, it can only be called from values and pointers of
-that type. Best practice is to declare pointer receiver, since the method most
-likely will need to manipulate the state; value receiver can be declared if no
-manipulation is needed. Methods declared with value receiver can be called by
-interface type values that contain both values and pointers, with pointer
-receiver - values that contain only pointers.
-```go
-type Reader interface {
-  Read([]byte) (int, error)
-}
-
-type File struct {...}
-func (f File) Read(b []byte) (n int, err error)
-
-type TCPConn struct {...}
-func (t TCPConn) Read(b []byte) (n int, err error)
-
-var f File
-var t TCPConn
-
-var r Reader
-r = f
-r.Read(...)
-
-r = t
-r.Read(...)
-```
-
-```go
-var f File
-var r Reader = f
-// A compile time error, since Go doesn't know the underlying type of an
-// interface in general.
-var f2 File = r
-
-// Type assertion - tell explicitly what type does the variable contain. If
-wrong, a runtime panic occurs.
-f2 = r.(File)
-// Safe type assertion
-f2, ok := r.(File)
-```
-
-To test an interface for multiple underlying types use _type switch_:
-```go
-var f File
-var r Reader = f
-
-switch v := r.(type) {
-case File:
-  // v is now a File object
-case TCPConn:
-  // v is now a TCPConn object
-default:
-  // if v is none of the objects types above
-}
-```
-
-Naming convention for interfaces: if there is only one method, the name should
-end with _er_, otherwise name should relate to generic behavior.
 
 ## Generic
 
