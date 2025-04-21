@@ -9,17 +9,18 @@
         + [Array](#array)
         + [Slice](#slice)
         + [Map](#map)
-    + [User-defined](#user-defined)
-        + [Struct](#struct)
-        + [Method](#method)
-        + [Interface](#interface)
++ [User-defined types](#user-defined-types)
+    + [Struct](#struct)
+    + [Method](#method)
+    + [Interface](#interface)
     + [Type embedding](#type-embedding)
+    + [Comparing types](#comparing-types)
 + [Code structure](#code-structure)
 	+ [Function](#function)
 	+ [Package](#package)
 	+ [Documentation](#documentation)
 + [Program flow](#program-flow)
-	+ [Conditionals](#conditionals)
+	+ [Switch](#switch)
 	+ [Loops](#loops)
 	+ [Deferred function](#deferred-function)
 	+ [Panic](#panic)
@@ -386,7 +387,7 @@ variable in this context; is of type boolean.
 v, ok := m["foo"]
 ```
 
-# User-defined
+# User-defined types
 
 `type` keyword is used to defined custom [structure](#struct), which is
 basically defining a new type. It can also be used to declare a new type that
@@ -402,9 +403,19 @@ dur = int64(10)
 ```
 
 Since compiler allows to add methods only to user-defined named types, it is
-also possible to declare a new type based on already existing type.
+also possible to declare a new type based on already existing type. __Copies
+type fields over to a new type__.
 ```go
 type IP []byte
+```
+
+Simpler version of above is _type alias_. New type behaves exactly as the
+backing type and can be used interchangeably. However, it isn't possible to
+extend this type, as it would be same as extending built-in, which is not
+possible. For that use type declaration above. __Copies fields and method sets
+of a type__.
+```go
+type UserID = string
 ```
 
 ## Struct
@@ -620,11 +631,79 @@ func main() {
 }
 ```
 
-Outer type still can declare its own behavior if needed, thus, overwritting
-promoted method. Inner method will still be accessible directly via inner type.
+Outer type still can declare its own behavior and fields if needed, thus,
+overwriting promoted method and fields. Inner members will still be accessible
+directly via inner type.
 
 Promoted method also works with interfaces: outer type will be considered as
 matching the interface, even if the latter is declared with inner type.
+
+If a struct embeds 2 interfaces that declare same methods, that will result in
+a conflict, as compiler would not know, which one to execute, when an object
+calls such method from outer type. In such case a wrapper method should be
+created, where either one of interfaces are explicitly used.
+
+### Interface embedding
+
+Similarly to struct embedding, interfaces can be embedded into structs, thus,
+directly exposing methods that it declares. These methods can be overwritten by
+struct, simply by defining it's own method.
+
+Interfaces can also be embedded into other interfaces. Outer interface would
+have direct access to methods inner interface declares.
+```go
+type Identifiable interface {
+    ID() string
+}
+
+type Citizen interface {
+    Identifiable
+    Country() string
+}
+
+type euIdentifier struct {
+	id string
+	country string
+}
+
+func (eui euIdentifier) ID() string {
+	return eui.id
+}
+
+func (eui euIdentifier) Country() string {
+	return fmt.Sprintf("EU: %s", eui.country)
+}
+
+func NewEuIdentifier(id, country string) Citizen {
+	return euIdentifier{
+		id:      id,
+		country: country,
+	}
+}
+
+type Name struct {
+	First string
+	last string
+}
+
+type Person struct {
+    Name
+    Citizen
+}
+```
+
+## Comparing types
+
+Struct objects can be comparable (`==`, `!=`):
++ both have to be of the same type
++ type has to have predictable memory layout, no slices, maps or functions.
+  This also makes this type hashable (can be used as key in maps)
+
+Objects of the same interface can also be compared. This actually allows
+structs of different types to be compared (field by field), even though direct
+comparison of structs of different types is now possible. If underlying struct
+does have incomparable type, compiler will not catch this, as it compares
+interface signatures (methods, return types, etc), but it will fail on runtime.
 
 # Code structure
 
@@ -643,7 +722,9 @@ func functiona_name(parameters)(return values) {
 ```
 
 Factory functions (create and return a value of specific type) in Go are called
-`New` by convention.
+`New` by convention. Common practice is to declare fields as private and provide
+functions (with parameters if needed) that either create and return an object
+(`NewSmth`), modify fields or simpy output them.
 
 ### Parameters
 
@@ -982,6 +1063,8 @@ if k := 1, k == 1 {
 }
 ```
 
+## Switch
+
 Switch statements. _Break_ is implicit. Multiple case expression can be
 specified, in which case OR logic is applied. _Initializer_ syntax can be used
 here as well, similarly to if statements.
@@ -1011,6 +1094,24 @@ case i < 10:
     println("i is less that 10")
 default:
     println("i is greater or equal to 10")
+}
+```
+
+Switch statement can also work with types; store result of casting in a
+variable to be able to reuse it later. Structs are accepted as well.
+```go
+// id basically matches anything, in real code use specific interface or
+// generic.
+func example(id interface{}) {
+    switch v := id.(type) {
+    case string:
+        println("It is a string")
+    case int:
+        println("It is a string")
+        println(strconv.Itoa(v)
+    default:
+        panic("Unsupported type")
+    }
 }
 ```
 
