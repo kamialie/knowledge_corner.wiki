@@ -13,6 +13,7 @@
         + [Struct](#struct)
         + [Method](#method)
         + [Interface](#interface)
+    + [Type embedding](#type-embedding)
 + [Code structure](#code-structure)
 	+ [Function](#function)
 	+ [Package](#package)
@@ -580,6 +581,51 @@ default:
 Naming convention for interfaces: if there is only one method, the name should
 end with _er_, otherwise name should relate to generic behavior.
 
+## Type embedding
+
+Builds on top of [stuct](#struct) and [method](#method) notions. Allows
+declaring a given type inside another type, thus, creating _inner_ and _outer_
+type relationship. To ember a type simply declare it inside another. Outer type
+has all components of inner type, fields and methods; inner type methods are
+promoted to outer type - can be called both directly by outer type or through
+inner type by accessing it first.
+```go
+type user struct {
+    name string
+    email string
+}
+
+type admin struct {
+    user
+    level string
+}
+
+func (u *user) notify() {
+    fmt.Println("Sending message to %s", u.name)
+}
+
+func main() {
+    ad := admin{
+        user: user{
+            name: "John",
+            email: "john@example.com"
+        },
+        level: "super",
+    }
+
+    // Access inner method
+    ad.user.notify()
+    // Access promoted method
+    ad.notify()
+}
+```
+
+Outer type still can declare its own behavior if needed, thus, overwritting
+promoted method. Inner method will still be accessible directly via inner type.
+
+Promoted method also works with interfaces: outer type will be considered as
+matching the interface, even if the latter is declared with inner type.
+
 # Code structure
 
 All `init` functions in any source file that are part of a program will be called
@@ -595,6 +641,9 @@ func functiona_name(parameters)(return values) {
   function_body
 }
 ```
+
+Factory functions (create and return a value of specific type) in Go are called
+`New` by convention.
 
 ### Parameters
 
@@ -686,6 +735,93 @@ visible within a package by default. Capitalized members, e.g. `type User
 struct` have a public visibility, become part of public API of a package.
 Public members are visible in imported packages. Same applies to structure
 members.
+
+Private members can still be utilized via public function. Even though variable
+of private type can not be created explicitly, short variable declaration
+operator can do that.
+```go
+// ./foo
+package foo
+
+type bar int
+
+func New(value int) bar {
+    return bar(value)
+}
+
+// .
+package main
+
+import project/foo
+
+func main() {
+    v := foo.New(10)
+    println(v)
+}
+```
+
+Inside a struct each field can be declared as public or private. Private fields
+will not be accessible outside the package. The code below will not compile as
+main function can not reference `email` field.
+```go
+// ./foo
+package foo
+
+type User struct {
+    Name string
+    email string
+}
+
+// ./
+package main
+
+import (
+    "fmt"
+    "project/foo"
+)
+
+func main() {
+    u := foo.User{
+        Name: "John",
+        email: "john@example.com",
+    }
+    fmt.Printf("User: %v\n", u)
+}
+```
+
+Embedded type (inner) type can declare fields as public, which makes them
+accessible if outer type is public.
+```go
+// ./foo
+package foo
+
+type user struct {
+    Name string
+    Email string
+}
+
+type Admin struct {
+    user
+    level string
+}
+
+// ./
+package main
+
+import (
+    "fmt"
+    "project/foo"
+)
+
+func main() {
+    ad := foo.Admin{
+        level: "super",
+    }
+    ad.User = "John"
+    ad.Email: "john@example.com",
+    fmt.Printf("Admin: %v\n", ad)
+}
+```
 
 ---
 
