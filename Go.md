@@ -118,6 +118,11 @@ func main() {
 Dividing integers always is performed as integer division (remainder is
 dropped); the result of a floating number division is a decimal number.
 
+`rune` (`type rune = int32`) is a special type for characters. It was
+specifically designed to cover Unicode characters, which vary in size from 1 to
+4 bytes. Thus, rune is treated as a logical block, instead of raw bytes.
+Looping over strings yields runes.
+
 ### Strings
 
 String types:
@@ -516,18 +521,18 @@ func (u *user) UpdateName(n name) {
 
 For reference type values use value type receiver, since reference type value
 should not be shared - copy of the value will point to the same underlying data
-strcture, thus, sharing is done intrinsically.
+structure, thus, sharing is done intrinsically.
 
 ## Interface
 
 A type that declares a behavior, but never implements it. This takes a form of
-methods. When user-defined (_concrete_) type impements given methods a value of
+methods. When user-defined (_concrete_) type implements given methods a value of
 this type can be assigned to value of interface type; only interface methods
 will be visible.
 
 Internally an interface type variable consists of 2 parts: first one is pointer
 to internal table, _iTable_, which contains type information about stored
-value, second one is pointer to stored value. Weither value or pointer type has
+value, second one is pointer to stored value. Whether value or pointer type has
 been assigned to an interface value will be reflected in _iTable_.
 
 _Method sets_ define rules around interface compliance. In short it reads as:
@@ -1261,7 +1266,7 @@ my_label:
 `goto` statement in Go follows 4 rules:
 1. Can leave a block, e.g. if statement, for loop
 2. Can jump to a containing block, e.g. function
-3. Can no jump after variable declaration - if variable was not declared as
+3. Can not jump after variable declaration - if variable was not declared as
    part of normal sequential execution, it will not be known.
 4. Can not jump directly into another block, e.g. any block at the same level
    as the block that was left.
@@ -1651,3 +1656,10 @@ $ docker run --security-opt="seccomp=unconfined" \
 ---
 
 + [Gophercon Europe](https://gophercon.eu/)
+
+---
+
++ [Go in Action](https://www.manning.com/books/go-in-action)
++ Pluralsight paths:
+    + [Go Core Language](https://app.pluralsight.com/paths/skills/go-core-language)
+    + [Go](https://app.pluralsight.com/paths/skills/go)
