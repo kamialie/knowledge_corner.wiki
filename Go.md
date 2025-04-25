@@ -1318,27 +1318,42 @@ more types that are not built-in.
 
 # Concurrency
 
-Once the `main` function returns, the program terminates. Go runtime also
-terminates remaining goroutines. Thus, its best to cleanly terminate all
-goroutines before letting `main` function return.
+Communicating sequential processes (CSP) paradigm provides concurrency
+synchronization. CSP is a message-passing model that works by communicating data
+between goroutines instead of locking data to synchronize access. Go uses a
+[_channel_](#channel) for synchronizing and passing messages between goroutines.
 
-`sync.WaitGroup` is one way to track when goroutine is finished, making it act
-as a counting semaphore - each goroutine decrements its value as it finishes
-its work.
-```go
-var waitGroup sync.waitGroup
-
-waitGroup.Add(count) // count represents number of goroutines
-waitGroup.Done() // decrement
-waitGroup.Wait() // block execution until value is 0
-```
+Operating System schedules threads to run against physical processors, Go
+runtime schedules goroutines (potentially millions) to run against _logical
+processors_; each logical unit is individually bound to single OS thread.
+Default is logical processor per physical processor.
 
 ## Goroutine
 
 Goroutine is a function that runs concurrently with other goroutines, including
-entry point of the program. Multiple goroutines run on a single thread; use
-less memory than thread. Go runtime automatically schedules the execution of
-goroutines on configured logical processors (OS thread).
+entry point of the program. Multiple goroutines can run on a single thread;
+thus, use less memory than thread. Go runtime automatically schedules the
+execution of goroutines on configured logical processors (OS thread).
+
+`runtime` package provides support for changing Go runtime configuration.
+Can also be set as environment variable, e.g. `GOMAXPROCS`, which sets number
+of logical processors.
+```go
+runtime.GOMAXPROCS(1)
+
+// NumCPU returns number of available physical processors
+runtime.GOMAXPROCS(runtime.NumCPU())
+```
+
+Scheduler can also stop a running goroutine and reschedule it to run again; that
+makes sure other goroutines can run as well, and that no goroutine blocks
+logical processor.
+
+Once the `main` function returns, the program terminates. Go runtime also
+terminates remaining goroutines. Thus, its best to cleanly terminate all
+goroutines before letting `main` function return.
+
+Return values are not available when goroutine terminates.
 
 ```go
 func log(msg string) {
@@ -1347,6 +1362,17 @@ func log(msg string) {
 
 // Elsewhere in our code after we've discovered an error.
 go log("something dire happened")
+```
+
+`sync.WaitGroup` is a counting semaphore that can be used to maintain a record of
+running goroutines. When the value is more than 1, `Wait()` method is blocking.
+`Done()` method decrements the value (do in goroutines).
+```go
+var waitGroup sync.waitGroup
+
+waitGroup.Add(count) // count represents number of goroutines
+waitGroup.Done() // decrement
+waitGroup.Wait() // block execution until value is 0
 ```
 
 ## Channel
@@ -1459,7 +1485,6 @@ $ go mod init
 # run single file
 $ go run main.go
 ```
-
 
 Most go subcommands accept package identifier, both local and from standard
 library.
