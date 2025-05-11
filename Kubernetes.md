@@ -64,6 +64,7 @@
 		+ [Certificates](#certificates)
 	+ [Service account](#service-account)
 	+ [Pod Security Standards](#pod-security-standards)
+	+ [Security automation tools](#security-automation-tools)
 + [kubectl](#kubectl)
 	+ [Access objects](#access-objects)
 	+ [kubeconfig](#kubeconfig)
@@ -105,6 +106,7 @@ Kubernetes).
 + [Networking](https://kubernetes.io/docs/concepts/cluster-administration/networking/)
 + [Kubernetes networking model](https://sookocheff.com/post/kubernetes/understanding-kubernetes-networking-model/)
 + [Components version skew](https://kubernetes.io/releases/version-skew-policy/)
++ [Communication between nodes and control plane](https://kubernetes.io/docs/concepts/architecture/control-plane-node-communication/)
 
 Cluster Add-on Pods provide special services in the cluster, e.g. DNS, Ingress
 (HTTP load balancer), dashboard. Popular option for logging - Fluentd, metrics -
@@ -3106,6 +3108,9 @@ which is used to create certificates for system components and signed user
 certificates. `kubernetes-admin` user is also created, which has all access
 across the cluster.
 
++ [Kubernetes thread model](https://cloudsecdocs.com/containers/theory/threats/k8s_threat_model/)
++ [Supply chain security](https://www.cncf.io/blog/2022/04/12/a-map-for-kubernetes-supply-chain-security/)
+
 ## Authentication
 
 Authentication validation is performed by authentication plugin. Multiple
@@ -3272,7 +3277,8 @@ If a request is trying to create, modify, or delete a resource, it is sent to
 Multiple controllers can be configured; a request goes through all of them.
 Admission controller has access to the content of the request, is able to
 modify (mutate) and/or validate it, and potentially can even deny the request.
-Does not and cannot block read requests.
+First request is mutated, then validated.  Does not and cannot block read
+requests.
 
 Controllers are compiled into `apiserver` binary, can be enabled or disabled
 during startup (multiple controllers can be enabled by providing a comma
@@ -3303,9 +3309,11 @@ $ kube-apiserver --disable-admission-plugins=NamespaceAutoProvision
 ```
 
 [Open Policy Agent Gatekeeper](https://github.com/open-policy-agent/gatekeeper)
-is a generalized external tool that can be used in Kubernetes to enforece
+is a generalized external tool that can be used in Kubernetes to enforce
 security policies. For example, ensure all images are from approved
-repositories, or all pods have resource limits set.
+repositories, or all pods have resource limits set. As it worked with various
+other systems, and an organization might not have expertise to write custom
+admission controllers in Go, OPA is a good alternative/complement.
 
 ## Certificate authority
 
@@ -3432,6 +3440,20 @@ metadata:
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/enforce-version: latest
 ```
+
+Admission controller can work in 3 modes:
++ enforce - pod is rejected if policies are violated
++ audit - policy violations cause an audit annotation to be added to the event
+  log; otherwise such pod is allowed
++ warn - policy violations trigger user-facing warnings, but otherwise are
+  allowed
+
+## Security automation tools
+
+- Kubescape can scan everything, e.g. cluster, pods, manifests (against CIS
+  standards). Also has RBAC visualization, and automated remediation.
+- Checkov is a static code analyzer, which scans Kubernetes manifests.
+- kube-bench (by Aqua Security) focuses on the cluster.
 
 # kubectl
 
