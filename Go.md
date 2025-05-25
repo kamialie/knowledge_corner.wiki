@@ -28,6 +28,10 @@
 + [Object orientation and polymorphism](#object-orientation-and-polymorphism)
     + [Generic](#generic)
 + [Concurrency](#concurrency)
+    + [Goroutine](#goroutine)
+    + [Shared resources](#shared-resources)
+    + [Channel](#channel)
+    + [Patterns](#patterns)
 + [Standard library](#standard-library)
 + [CLI](#cli)
     + [doc](#doc)
@@ -306,13 +310,14 @@ depending on available capacity of source slice. Accepts source slice, and item
 to append, returns a new slice. If no capacity is available, `append` creates
 new array and copies existing values. Capacity is always doubled when the
 existing capacity of the slice is under 1,000 elements. For elements over 1000,
-the capacity is grown by a factor of 25% (algorythm may change).
+the capacity is grown by a factor of 25% (algorithm may change).
 ```go
 slice := append(slice, 4)
 
 // Append all elemenets from second slice
 s1 := []int{1, 2}
 s2 := []int{3, 4}
+// Spread operator
 s3 := append(s1, s2...)
 
 // Remove elements from the slice; remove indices 1 and 2
@@ -749,8 +754,9 @@ func function_name(param1, param2 int) bool {
 ```
 
 Variadic parameter transforms the type to a collection. Within a function acts
-as a slice. Only one variadic parameter can be specified, and it must be
-specified last. Function call accepts multiple values separated by comma.
+as a slice of specified type. Only one variadic parameter can be specified, and
+it must be specified last. Function call accepts multiple values separated by
+comma.
 ```go
 func print_names(names ...string) {
     for _, n : range names {
@@ -1050,7 +1056,7 @@ func GetByID(id int) (User, bool) {}
 # Program flow
 
 If statements. _Initilizer_ can also be optionally specified; valid only on
-first if clause, if multiple branches are also specified.
+first if clause, if multiple branches are specified.
 ```go
 i := 1
 j := 2
@@ -1063,15 +1069,15 @@ if i == j {
 	println("more")
 }
 
-if k := 1, k == 1 {
+if k := 1; k == 1 {
     println("if with initializer")
 }
 ```
 
 ## Switch
 
-Switch statements. _Break_ is implicit. Multiple case expression can be
-specified, in which case OR logic is applied. _Initializer_ syntax can be used
+_Break_ is implicit. Multiple case expression can be specified for a single
+branch, in which case OR logic is applied. _Initializer_ syntax can be used
 here as well, similarly to if statements.
 ```go
 method := "POST"
@@ -1103,7 +1109,7 @@ default:
 ```
 
 Switch statement can also work with types; store result of casting in a
-variable to be able to reuse it later. Structs are accepted as well.
+variable to be able to reuse it later. Struct are accepted as well.
 ```go
 // id basically matches anything, in real code use specific interface or
 // generic.
@@ -1328,12 +1334,22 @@ runtime schedules goroutines (potentially millions) to run against _logical
 processors_; each logical unit is individually bound to single OS thread.
 Default is logical processor per physical processor.
 
+Include the special tool to detect race conditions in the code (only detect
+race conditions that did occur).
+```shell
+// Also works with go run
+$ go build --race
+```
+
 ## Goroutine
 
 Goroutine is a function that runs concurrently with other goroutines, including
-entry point of the program. Multiple goroutines can run on a single thread;
-thus, use less memory than thread. Go runtime automatically schedules the
-execution of goroutines on configured logical processors (OS thread).
+entry point of the program. Multiple goroutines can run on a single thread.
+Both thread and goroutines have their own execution stack; while thread is
+typically around 1MB, goroutine stack size varies from 2KB to about 2GB
+(typically much lightweight than thread stack, but also can cover special use
+cases). Go runtime automatically schedules the execution of goroutines on
+configured logical processors (OS thread).
 
 `runtime` package provides support for changing Go runtime configuration.
 Can also be set as environment variable, e.g. `GOMAXPROCS`, which sets number
@@ -1347,7 +1363,8 @@ runtime.GOMAXPROCS(runtime.NumCPU())
 
 Scheduler can also stop a running goroutine and reschedule it to run again; that
 makes sure other goroutines can run as well, and that no goroutine blocks
-logical processor.
+logical processor, e.g. syscall, sleeping, network, blocking (channel
+operation), etc.
 
 Once the `main` function returns, the program terminates. Go runtime also
 terminates remaining goroutines. Thus, its best to cleanly terminate all
@@ -1366,14 +1383,115 @@ go log("something dire happened")
 
 `sync.WaitGroup` is a counting semaphore that can be used to maintain a record of
 running goroutines. When the value is more than 1, `Wait()` method is blocking.
-`Done()` method decrements the value (do in goroutines).
+`Done()` method decrements the value (do in goroutines). To pass around/share
+WaitGroup, create/pass a pointer to it, as it has an internal counter.
 ```go
-var waitGroup sync.waitGroup
+var waitGroup sync.WaitGroup
 
 waitGroup.Add(count) // count represents number of goroutines
 waitGroup.Done() // decrement
 waitGroup.Wait() // block execution until value is 0
 ```
+
+`runtime.Gosched()` yields the thread and gives other goroutine(s) chance to
+run.
+
+## Shared resources
+
+Go provides several ways to safely work with shared resources across
+goroutines.
+
+### Atomic
+
+Atomic functions from `sync/atomic` package provide low-level locking mechanism
+to safely work with integers and pointers. Goroutines using atomic functions
+are automatically synchronized.
+```go
+import "sync/atomic"
+
+var counter int64
+
+func increment() {
+    atomic.AddInt64(&counter, 1)
+}
+```
+
+`LoadInt64` and `StoreInt64` functions provide a safe read and write operations;
+can be used to set up synchronous flag, e.g. to signal that it's time to
+terminate:
+```go
+import(
+    "time"
+    "sync/atomic"
+)
+
+var(
+    flag int64
+    ws sync.WaitGroup
+)
+
+func main() {
+   wg.Add(2)
+
+   go foo("A")
+   go foo("B")
+
+   time.Sleep(1 * time.Second)
+
+   atomic.StoreInt64(&flag, 1)
+}
+
+func foo() {
+    defer wg.Done()
+
+    for {
+        time.Sleep(250 * time.Millisecond)
+
+        if atomic.LoadInt64(&flag) == 1 {
+            break
+        }
+    }
+}
+```
+
+### Mutex
+
+Mutex (mutual exclusion) is used to create a section in code that can only be
+accessed (executed) by a single goroutine. Brackets can be optionally used to
+clearly mark protected part of code.
+```go
+import "sync"
+
+var mutex sync.Mutex
+
+func incCounter(id int) {
+    defer wg.Done()
+
+    mutex.Lock()
+    {
+       // access shared resource
+    }
+    mutex.Unlock()
+}
+```
+
+Common pattern is to lock at the start of the function and defer unlocking.
+```go
+var m sync.Mutex
+
+int main() {
+    go func() {
+        m.Lock()
+        defer m.Unlock()
+        // do smth
+    }()
+}
+```
+
+`sync.RWMutex` is a special Read/Write type mutex that allows multiple read
+access. Regular `Lock()` and `Unlock()` method lock for both write and read
+operations, `RLock()` and `RUnlock()` allow concurrent read operations, but
+would lock if `Lock` is used elsewhere.
 
 ## Channel
 
@@ -1381,8 +1499,168 @@ Channel is a data structure that enables safe data communication between
 goroutines. In principal one goroutine passes data through a channel, while
 another goroutine is waiting; the exchange is synchronized and both goroutines
 know that exchange has been made. Doesn't provide Data access protection:
-pointers to data are passed, each goroutine still needs to be synchronized if
-reads and writes will be performed.
+if pointers to data are passed, each goroutine still needs to be synchronized,
+if reads and writes will be performed.
+
+### Working with channels
+
+`make` function is required to create a channel. First keyword has to be `chan`
+followed by data type to be exchanged; optional second argument specifies the
+size for _buffered_ channel.
+```go
+// Unbuffered channel of integers.
+unbuffered := make(chan int)
+// Buffered channel of strings.
+buffered := make(chan string, 10)
+```
+
+`<-` operator is used to send/receive value or pointer:
+```go
+// Send a string
+buffered <- "Gopher"
+
+// Receive a string from the channel.
+value := <-buffered
+
+// Check if channel is closed
+value, ok := <-buffered
+if !ok {
+   println("Channel was closed")
+   return
+}
+```
+
+`close` function closes a channel (basically signals that no more messages are
+going to arrive to the channel, doesn't free resources) . There is no mechanism
+to check if channel is _closed_, but a comma okay syntax can be used - if second
+parameter is false, then the channel is empty and closed. An attempt to send a
+message to a closed channel will trigger a panic.
+
+For loop can be used with a channel (using `range` keyword). Loop will
+run until `close(ch)` is called on the sending end, without it a deadlock condition
+will arise:
+```go
+for msg := range ch {
+    fmt.Println(msg)
+}
+```
+
+A special control flow construct, `select`, can only be used with channels;
+works similar to switch. If any of the channels are available for specified
+operator, then corresponding block will execute; if more than 1 is available,
+one is randomly selected. Optional `default` block can be added to make select
+non-blocking, otherwise goroutine is blocked until one of the cases match.
+```go
+ch1 := make(chan int)
+ch2 := make(chan string)
+select {
+    case i := <-ch1:
+        ...
+    case ch2 <- "example":
+        ...
+}
+```
+
+### Channel types
+
+_Unbuffered_ channel doesn't have capacity to hold any value before it's
+received, thus, both sending and received goroutines should be ready at the same
+time to send/receive operation to happen. If both goroutines aren't ready,
+channel makes _faster_ goroutine wait.
+
+_Buffered_ channel has a capacity to hold one or more values before they are
+received, thus, 2 goroutines don't have to be ready at the same time. A receive
+will block only if there are not values present in the channel; send will block
+only if there is no available channel. Receives are still possible after
+closing a channel (send is not). Both empty and closed channel would receive
+immediately with an empty value.
+```go
+int main() {
+    tasks := make(chan string, taskLoad)
+    wg.Add(2)
+    for gr := 1; gr <= 2; gr++ {
+        go worker(tasks, gr)
+    }
+
+    for post := 1; post <= taskLoad; post++ {
+        tasks <- fmt.Sprintf("Task : %d", post)
+    }
+
+    // Close the channel so the goroutines will quit
+    // when all the work is done.
+    close(tasks)
+
+    wg.Wait()
+}
+
+func worker(tasks chan string, worker int) {
+    defer wg.Done()
+
+    for {
+        task, ok := <-tasks
+        if !ok {
+            // This means channel is closed, no work left
+            fmt.Printf("Worker: %d : Shutting Down\n", worker)
+            return
+    }
+}
+```
+
+Channels can also be restricted on what operations can be applied to it.
+Thus, channel can be bidirectional, send-only, or receive-only. By default,
+any newly created channel is bidirectional. Channel type can be updated in the
+function signature (when channel is passed in):
+```go
+func example(ch chan int) {...} // bidirectional
+func example(ch chan<- int) {...} // send-only
+func example(ch <-chan int) {...} // receive-only
+```
+
+## Patterns
+
+At a core all concurrency patterns consist of one or multiple of the following
+_messaging_ cases:
++ single producer - single consumer
++ single producer - multiple consumers
++ multiple producers - single consumer
++ multiple producers - multiple consumers
+
+Multiple consumers pattern is implemented simply by spawning multiple
+goroutines on the receiving end (buffered or unbuffered channel), and closing
+the channel on the sending end. _Receiving_ for loop would safely exit, as the
+channel would close.
+
+Multiple producers pattern requires additional _managing_ goroutine that would
+ensure that all producers are done, and only then close the channel that was
+used. Ensuring that the _work_ is done can be synchronized via `WaitGroup`.
+
+### Runner
+
+_Runner_ pattern can be used to monitor amount of time a program is running and
+terminate it, if it runs to long; useful for program that is scheduled to run
+in the background, e.g. cron job.
+
+Track goroutine execution:
+` time.Time` is sent to the channel after specified duration has elapsed.
+```go
+timeout <-chan time.Time
+
+time.After(d)
+```
+
+### Pooling
+
+_Pooling_ pattern can be used when there is a static set of resources to share,
+e.g. database connections or memory buffers. A goroutine uses shared resource
+on-demand: acquires it, uses it, then returns back to the pool, which is backed
+by buffered channel.
+
+### Work
+
+General idea is to create unbuffered channel to distribute work between
+goroutines - this blocks goroutines that submit work until it is received by
+_worker_ goroutine, and exactly what is needed, as it ensures that work is
+indeed picked up.
 
 # Standard library
 
@@ -1443,6 +1721,102 @@ func writeLog() {
   log.Println("sample log entry")
 }
 ```
+
+## fmt
+
+Implementing Stringer interface in fmt package allows printing out customized
+message for custom types:
+```go
+import "fmt"
+
+type foo struct {
+	x int
+	y string
+}
+
+func (f foo) String () string {
+	return fmt.Sprintf("Custom message: %v, %v\n", f.x, f.y)
+}
+
+func main() {
+	f := foo{1, "bar"}
+	fmt.Print(f)
+}
+```
+
+## sync
+
+`sync.Once` object guarantees that a piece of code is only executed once in
+case it is called twice. `sync.Once.Do()` take a function with no arguments and
+doesn't return any values.
+```go
+import "sync"
+
+var once sync.Once
+
+int main() {
+    Run()
+    Run()
+}
+
+func Run() {
+    once.Do(func() {
+        //initialize database connection
+    })
+}
+```
+
+## context
+
+Was designed to cover a case when goroutines spawn more goroutine and original
+caller needs to cancel all _subgoroutines_. Context encapsulates a single
+goroutine with all goroutines it spawns, immediate and nested.
+
+Context is an interface; the intend is that user can _derive_ contexts to
+replicate nested goroutines structure. `context` package contains 2 functions
+that provide _parent_ context and are the same, but differ in use case:
+`context.Background()` represents a context that exists throughout program
+execution (it is cancelled when the program stops), `context.TODO()` represents
+a placeholder, indicating that a parent context should be provided.
+
+By convention context variable is either names `ctx` (if there is only one), or
+prefixed with `ctx_`, and those are passed in to goroutines (should be first
+parameter of a function).
+
+```go
+import "time"
+
+int main() {
+    ctx, cancel := context.Cancel(context.Background())
+    // Takes second argument, duration, and cancels context after it expires.
+    // cancel() should be called at least once, in this case we simply call it
+    // last. time.Sleep() and cancel() at the end won't be needed anymore.
+    // ctx, cancel := context.WithTimeout(context.Background(), 2 * time.Second)
+    // defer cancel()
+    var wg sync.WaitGroup
+    wg.Add(1)
+    go func(ctx context.Context) {
+        defer wg.Done()
+        // Interval example
+        for range time.Tick(500 * time.Millisecond) {
+            if ctx.Err() != nil {
+                log.println(ctx.Err())
+                return
+            }
+            fmt.Println("tick")
+        }
+        wg.Done()
+    }(ctx)
+
+    time.Sleep(2 * time.Second)
+    cancel() // it is a second return value from context.Cancel()
+    wg.Wait()
+}
+```
+
+`cancel()` (second return value from `context.Cancel()`) doesn't immediately
+stop all goroutines, as they might be in the middle of a critical part (allow
+clean exit, etc), _subgoroutines_ need to check, if the context is cancelled.
 
 
 # Sort out
