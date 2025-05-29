@@ -1,6 +1,9 @@
 # Contents
 
 + [Assessment](#assessment)
++ [Prevention](#prevention)
++ [Detection](#detection)
++ [Reaction](#reaction)
 + [Tools](#tools)
 + [Logging](#logging)
 + [Resources](#resources)
@@ -14,42 +17,95 @@ Security is about protecting data. Specifically it is about 3 aspects of data
   can calculate and compare)
 + availability - protecting systems that store, process, and deliver data
 
+4Cs of security in the cloud: Code, Container, Cluster, Cloud (datacenter).
+
 # Assessment
 
-5 types of assessments
+Assessment is the operation of determining the value of assets and the cost of
+implementing security to protect those assets; due to limited resources,
+priorities are assigned based on asset value.
+
+5 types of assessments:
 1. [risk](#risk-assessment)
 2. [security control](#security-control-assessment)
 3. [compliance](#compliance-assessment)
-4. [vulnarability](#vulnarability)
+4. [vulnerability](#vulnarability)
 5. [penetration test](#penetration-assessment)
 
 + [Penetration Testing Execution Standard](http://www.pentest-standard.org/)
-+ [Opne Source Security Testing Methodology Manual](https://isecom.org/)
++ [Open Source Security Testing Methodology Manual](https://isecom.org/)
+
+Classes of attackers:
++ white hat - ethical hacking, breaking security system for non-malicious
+  reasons - testing security system, performing penetration tests, etc.
++ black hat - breaking computer security for malicious or personal gain, e.g.
+  destroying data, making network inaccessible for authorized users, etc.
++ script kiddie (aka skid or skiddie) - non-expert breaking into system using
+  tools written by others, often with little understanding of underlying
+  concepts
++ hacktivist - using technology to announce social, ideological, political, or
+  religious message; mostly website defacement or dos attacks
++ nation state - intelligence agencies or cyber warfare operatives
++ organized crime - criminal activities for profit
++ bots - automated software used by any type of hacker
+
+### Attack types
+
+_Active_ attacks attempt to alter or affect operations of resources (integrity
+or availability).
++ Denial of service
++ Spoofing
++ Port scanning (nmap)
+
+_Passive_ attacks attempt to learn or make use of information from the system,
+but do not affect system resources (compromises confidentiality).
++ wiretapping via tcpdump or wireshark
++ wardriving - wiretapping signals or sounds on physical locations, e.g. window
+  vibrations
+
+STRIDE:
++ Spoofing - pretending to be someone else; ARP, DNS, IP address, MAC are
+  susceptible to spoofing.
++ Tampering - modifying data or code
++ Repudiation - denying actions
++ Information Disclosure - exposing sensitive information to unauthorized users
++ Denial of Service - flooding a service or network with more requests that it
+  can handle.
++ Elevation of Privileges - gaining unauthorized access rights
 
 ## Risk assessment
 
-Determine where an organization may be exposed to attack. Gauge lidership risk
+Determine where an organization may be exposed to attack. Gauge leadership risk
 appetite and identify likelihood and impact.
 
 [National Institute of Standards and Technology](https://www.nist.gov/) - good
-place to find definitions.
+place to find definitions. It also hosts [National Vulnerability Database](https://ncp.nist.gov/repository),
+which includes checklists for compliance, vulnerability, specialized issues for
+various software. [Vulnerability search](https://nvd.nist.gov/vuln/search),
+e.g. Kubernetes.
+
+Federal Information Processing Standards, [FIPS](https://csrc.nist.gov/publications/fips),
+provide guidelines across various topics, such as
+[Minimum Security Requirements for Federal Information and Information
+Systems](https://csrc.nist.gov/pubs/fips/200/final) and [Personal Identity
+Verification (PIV) of Federal Employees and Contractors](https://csrc.nist.gov/pubs/fips/201-3/final).
 
 Threat is a circumstance or event that could damage the confidentiality,
 integrity, and availability of information or information systems (f.e.
 possibility to take application offline or make changes without proper
 approvals).
 
-Vulnarability is a weakness that enables the threat to be successful (f.e.
+Vulnerability is a weakness that enables the threat to be successful (f.e.
 missing security patch or default admin password).
 
-NIST SP 800-30 Rev.1 (more qualitive approach) and
+NIST SP 800-30 Rev.1 (more qualitative approach) and
 [FAIR](https://www.fairinstitute.org/), Factor Analysis of Information Risk
-(more quantitive approach), are good places to start.
+(more quantitative approach), are good places to start.
 
 ### Calculating risk score
 
 + likelihood - the probability that a threat might actually succeed in exploiting
-the vulnarability
+the vulnerability
 + impact - the amount of damage inflicted by a threat
 
 [Information Sharing and Analysis Centers](https://www.nationalisacs.org/).
@@ -80,29 +136,29 @@ NIST Cybersecurity framework. NIST 800-53 Rev. 4 is similar to ISO
 
 Use ISO for organizing security program and NIST for technical implementation.
 
-## Comlpiance assessment
+## Compliance assessment
 
-Determine weither your security program meets specific requirements outlines by
+Determine whether your security program meets specific requirements outlines by
 external authority. One of most well known is [Payment Card Industry Data
 Security Standard](https://www.pcisecuritystandards.org/) (PCI DSS).
 
-## Vulnarability assessment
+## Vulnerability assessment
 
-Validate that technical vulnarabilities are being identified and remediated on
-a regular basis. End result are prioritized vulnarabilities, information
+Validate that technical vulnerabilities are being identified and remediated on
+a regular basis. End result are prioritized vulnerabilities, information
 regarding potential exploits, remediation recommendations.
 
-Differents scanning tools based on objects 
+Different scanning tools based on objects
 + hosts - Nessus
 + databases - Scuba
 + applications - OWASP ZAP
 
 NISP SP 800-15 provides guidance on manual assessments.
 
-+ [Common Vulnarability Scoring System](https://www.first.org/cvss/) - focuses on
-OS vulnarabilities
++ [Common Vulnerability Scoring System](https://www.first.org/cvss/) - focuses on
+OS vulnerabilities
 + [Common Weakness Enumeration](http://cwe.mitre.org/) - focuses on software
-vulnarabilities
+vulnerabilities
 
 ## Penetration assessment
 
@@ -111,8 +167,8 @@ Exploit weaknesses identified by previous assessments.
 Types of testing
 | Type	| Description	|
 |-------|---------------|
-| White box	| full knowledge (insider) - network diagrams, internal vulnarability reports, firewall rule sets; focus on exploiting known weaknesses	|
-| Black box	| perspective on unauthorized outsider; focus on finding and expliting weaknesses	|
+| White box	| full knowledge (insider) - network diagrams, internal vulnerability reports, firewall rule sets; focus on exploiting known weaknesses	|
+| Black box	| perspective on unauthorized outsider; focus on finding and exploiting weaknesses	|
 | Grey box	| Some internal knowledge; test known weaknesses from a perspective of unauthorized outsider	|
 
 Goals of tests:
@@ -120,6 +176,35 @@ Goals of tests:
 + email access
 + intellectual property
 + customer information
+
+# Prevention
+
+Prevention is the implementation of security measures, called controls, to
+protect assets identified during the assessment stage. Types of controls:
++ technical - software and hardware
++ procedural - policies and procedures
++ physical - facilities, staff, locks, etc
+
+# Detection
+
+Detection is often the most expensive, and difficult to execute effectively
+part. It involves involves monitoring through remote logging, system statistics,
+and performance metrics. Intrusion Detection and Prevention Systems (IDPS) are
+used to identify possible incidents, create a consistent audit trail, and report
+attempted intrusions.
+
+Current incident detection methods include signature-based, statistical
+anomaly-based (creating a baseline and monitoring for anomalies), and stateful
+protocol analysis, which includes system monitoring.
+
+# Reaction
+
+Often overlooked (poorly planned) principle. Examples are adding firewall rules,
+shutting down certain component, etc.
+
+Part of the reaction is ensuring business continuity, which requires the
+knowledge of most important part for the business (identified in assessment
+phase).
 
 # Tooling
 
@@ -153,7 +238,7 @@ Interesting areas:
 
 ## Nessus
 
-[Technical vulnarability scanner](https://www.tenable.com/products/nessus)
+[Technical vulnerability scanner](https://www.tenable.com/products/nessus)
 
 ## Wireshark
 
@@ -168,9 +253,14 @@ Scan report is saved to `/var/log/lynis-report.dat`. Preferences are stored in
 `default.prf`. [Center for Internet Security](https://www.cisecurity.org/) can
 be used to interpret results.
 
-## CIS-CAT Lite
+## CIS
 
-[Security configuration benchmark](https://www.cisecurity.org/cis-benchmarks/)
+[Center for Internet Security](https://www.cisecurity.org/) is a non-profit
+organization working to share cybersecurity best practices, information, and
+tools. Some information is free, other tools require a membership, such as
+[CIS-CAT Pro](https://www.cisecurity.org/cybersecurity-tools/cis-cat-pro).
+[Security configuration benchmarks](https://www.cisecurity.org/cis-benchmarks/),
+which are free, can be used to evaluate your systems on your own.
 
 [Configuration Assessment Tool Lite](https://learn.cisecurity.org/cis-cat-lite)
 (requires java) can only scan the following technologies (Pro version supports
@@ -223,8 +313,8 @@ $ hashcat -m 0 -a 0 -o output.txt captured.txt output.txt
 
 [Open Web Application Security Project](https://owasp.org/) hosts multiple
 multiple open source projects. [Zep Attack Proxy](https://owasp.org/www-project-zap/)
-scans for basic web application security vulnarabilities. OWASP also includes
-intentionally vulnarable web apps to practice assessors -
+scans for basic web application security vulnerabilities. OWASP also includes
+intentionally vulnerable web apps to practice assessors -
 [Juice Shop](https://owasp.org/www-project-juice-shop/).
 
 [cli wrapper](https://github.com/Grunny/zap-cli), needs ZAP to be installed.
@@ -242,7 +332,7 @@ other resources)
 6. Security misconfiguration
 7. Cross-Site scripting
 8. Insecure deserialization
-9. Using components with known vulnarabilities
+9. Using components with known vulnerabilities
 10. Insufficient logging and monitoring
 
 ## Nipper
@@ -270,4 +360,10 @@ Open source
 + Red Team Field Manual
 + Blue Team Field Manual
 + [Social Engineer Toolkit](https://www.trustedsec.com/tools/the-social-engineer-toolkit-set/)
-+ [Intentionally vulnarable linux virtual machines](https://www.vulnhub.com/)
++ [Intentionally vulnerable linux virtual machines](https://www.vulnhub.com/)
++ [Platform Abstraction for Security](https://github.com/parallaxsecond/parsec)
+
+[Cybersecurity Directives](https://www.cisa.gov/news-events/directives) are
+Binding Operational Directives (BODs) and Emergency Directives (EDs) for
+federal agencies. [Securing High Value Assets](https://www.cisa.gov/news-events/directives/bod-18-02-securing-high-value-assets)
+BOD.
