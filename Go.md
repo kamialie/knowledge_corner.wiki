@@ -33,6 +33,13 @@
     + [Channel](#channel)
     + [Patterns](#patterns)
 + [Standard library](#standard-library)
+    + [bufio](#bufio)
+    + [context](#context)
+    + [flag](#flag)
+    + [fmt](#fmt)
+    + [log](#log)
+    + [os](#os)
+    + [sync](#sync)
 + [CLI](#cli)
     + [doc](#doc)
 + [IDE](#ide)
@@ -218,6 +225,8 @@ func main() {
 Used only in the context of constant variables. Represents an expression, not a
 literal value, which gets incremented on position within a block. Can also be
 used in expressions. The value of `iota` resets with a new constant block.
+Expression is duplicated for every constant in the block until the block ends
+or new assignment statement is found.
 ```golang
 package main
 
@@ -1664,6 +1673,11 @@ indeed picked up.
 
 # Standard library
 
+[Standard library](https://pkg.go.dev/std) contains over 100 packages organized
+into categories (some categories are packages themselves). Source code for
+standard library is located at `$GOROOT/src`; packages are compiled on demand
+and stored under `$GOCACHE`.
+
 net and net/http
 
 ```go
@@ -1686,83 +1700,57 @@ func main() {
 }
 ```
 
-os, fmt, bufio
 
+## bufio
+
+Read string from user:
 ```go
 package main
 
 import(
     "bufio"
     "fmt"
+    "os"
 )
 
 func main() {
     fmt.Println("Enter text")
 
     // Wrap raw Stdin with reader decorator
-    in := bufio.NewReader(os.Stdin)
+    reader := bufio.NewReader(os.Stdin)
+    // Accepts a delimiter, but also includes it in the text
+    text, _ := reader.ReadString('\n')
 }
 ```
 
-log (supports concurrency). By default is set to write logs to `stderr` device.
+Read one line at a time from file. `scanner.Scan()` returns `true` if it was
+able to read next _token_ (by default a line, as new line is a delimiter), and
+`false` if it encountered an error or it has reached end of file. The actual
+content can be retrieved by `scanner.Text()`.
 ```go
+package main
+
 import(
-  "log"
-  "os"
+    "bufio"
+    "fmt"
+    "os"
 )
 
-func writeLog() {
-  file, err := os.OpenFile("logs.txt", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
-  if err != nil {
-    log.Fatal(err)
-  }
-  log.SetOutput(file)
-
-  log.Println("sample log entry")
-}
-```
-
-## fmt
-
-Implementing Stringer interface in fmt package allows printing out customized
-message for custom types:
-```go
-import "fmt"
-
-type foo struct {
-	x int
-	y string
-}
-
-func (f foo) String () string {
-	return fmt.Sprintf("Custom message: %v, %v\n", f.x, f.y)
-}
-
 func main() {
-	f := foo{1, "bar"}
-	fmt.Print(f)
-}
-```
+    file, err := os.Open("file.txt"
+    if err != nil {
+        fmt.Println(err)
+    }
+    defer file.Close()
 
-## sync
+    scanner := bufio.NewScanner(file)
+    for scanner.Scan() {
+        fmt.Println(scanner.Text())
+    }
 
-`sync.Once` object guarantees that a piece of code is only executed once in
-case it is called twice. `sync.Once.Do()` take a function with no arguments and
-doesn't return any values.
-```go
-import "sync"
-
-var once sync.Once
-
-int main() {
-    Run()
-    Run()
-}
-
-func Run() {
-    once.Do(func() {
-        //initialize database connection
-    })
+    if err := scanner.Err(); err != nil {
+        fmt.Println(err)
+    }
 }
 ```
 
@@ -1818,14 +1806,213 @@ int main() {
 stop all goroutines, as they might be in the middle of a critical part (allow
 clean exit, etc), _subgoroutines_ need to check, if the context is cancelled.
 
-
-# Sort out
+## flag
 
 ```go
-var = flag.String(name, default_value, description)
+import(
+    "fmt"
+    "flag"
+)
 
-flag.Parse()
+func main() {
+    // 1 - name of the flag
+    // 2 - default value
+    // 3 - description
+    choice = flag.String("fruit", "apple", "Provide fruit name") 
+
+    flag.Parse()
+
+    switch *choice {
+        case "apple":
+            fmt.Println("Favorite fruit is apple")
+        case "peach":
+            fmt.Println("Favorite fruit is peach")
+    }
+}
 ```
+
+`-h` is automatically generated.
+
+## fmt
+
+Implementing Stringer interface in fmt package allows printing out customized
+message for custom types:
+```go
+import "fmt"
+
+type foo struct {
+	x int
+	y string
+}
+
+func (f foo) String () string {
+	return fmt.Sprintf("Custom message: %v, %v\n", f.x, f.y)
+}
+
+func main() {
+	f := foo{1, "bar"}
+	fmt.Print(f)
+}
+```
+
+`Printf` method works like a printf function in C: accepts format specifier
+string, and variable number of parameters to apply (which can also be an
+interface); return number of bytes written and errors if encountered during
+write. `%v` placeholder can be used to tell Go to infer the type from the
+variable. Other common format specifiers:
++ `%s` - string, `%q` - quoted string
++ `%d` - decimal integers
++ `%g` - floating-point numbers
++ `%b` - base 2 numbers
++ `%o` - base 8 numbers
++ `%x` - base 16 numbers
++ `%t` - boolean
++ `%T` - type of variable
+
+`Sprintf` is same as `Printf`, but returns the strings instead of printing it
+out.
+
+Color output:
+```go
+const(
+    blue = "\033[1;34m%s\033[0m"
+    yellow = "\033[1;33m%s\033[0m"
+    red = "\033[1;31m%s\033[0m"
+)
+
+func main() {
+   fmt.Printf(blue, "sample text")
+}
+```
+
+## log
+
+In general, if a program writes both output and logs, common practice is to
+write all logs to `stderr`, and outputs to `stdout`. If a program only writes
+logs, then general logs go to `stdout`, while errors and warnings go to
+`stderr`.
+
+`log` package supports concurrency, and by default writes logs to `stderr`
+device. Simple example:
+```go
+import(
+  "log"
+  "os"
+)
+
+func writeLog() {
+  file, err := os.OpenFile("logs.txt", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+  if err != nil {
+    log.Fatal(err)
+  }
+  // Accepts anything with Writer interface
+  log.SetOutput(file)
+
+  log.Println("sample log entry")
+}
+```
+
+Methods to write logs; all have `*ln` and `*f` versions as well:
++ `Print` - write a log
++ `Fatal` - `Print` followed by `os.Exit(1)`
++ `Panic` - `Print` followed by `panic()`
+
+`init()` is a common place to configure logger.
+```go
+func init() {
+    // Prefix to apply to every log entry. Commonly used to distinguish logs
+    // from outputs, traditionally in capital letters.
+    log.setPrefix("TRACE: ")
+    // Configure logger behavior, see log package for available flags
+    log.setFlags(log.Ldata | log.Lmicroseconds)
+}
+```
+
+### Custom logger
+
+To create a custom logger, e.g. to support different logging levels, one has to
+create own __Logger__ type values. Each logger can be configured with a
+different destination, flags, and prefix.
+```go
+import(
+    "io"
+    "log"
+    "os"
+)
+
+func main() {
+    file, err := os.OpenFile("errors.txt", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+    if err != nil {
+        log.Fatalln("Failed to open error log file:", err)
+    }
+
+    Info *log.Logger
+    Error *log.Logger
+
+    Info = log.New(os.StdOut, "INFO: ", log.Ldate|log.Ltime)
+    // MultiWrite accepts variadic number of values that imlement Writer
+    // interface, and returns a single one that bundles all together.
+    Error = log.New(io.MutliWriter(file, os.StdErr), "ERROR: ", log.Ldate|log.Ltime)
+
+    Info.Println("Sample log entry")
+    Error.Println("Sample error message")
+}
+```
+
+To temporary disable a logger a `Discard` variable from `io/ioutil` can be
+used. It is backed by an _empty_ `Write` interface implementation, which does
+nothing.
+```go
+import(
+    "io/ioutil"
+    "log"
+)
+
+func main() {
+    Info = log.New(ioutil.Discard, "INFO: ", log.Ldate|log.Ltime)
+}
+```
+
+## os
+
+```go
+import(
+    "fmt"
+    "os"
+)
+
+int main() {
+    // Slice of command line arguments
+    args = os.Args
+
+    // index 0 is the name of executable
+    fmt.Println(args)
+}
+```
+
+## sync
+
+`sync.Once` object guarantees that a piece of code is only executed once in
+case it is called twice. `sync.Once.Do()` take a function with no arguments and
+doesn't return any values.
+```go
+import "sync"
+
+var once sync.Once
+
+int main() {
+    Run()
+    Run()
+}
+
+func Run() {
+    once.Do(func() {
+        //initialize database connection
+    })
+}
+```
+
+# Sort out
 
 ```go
 package main
