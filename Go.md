@@ -37,9 +37,16 @@
     + [context](#context)
     + [flag](#flag)
     + [fmt](#fmt)
+    + [http](#http)
+    + [io](#io)
+    + [json](#json)
     + [log](#log)
     + [os](#os)
+    + [reflect](#reflect)
+    + [regexp](#regexp)
+    + [string](#string)
     + [sync](#sync)
+    + [time](#time)
 + [CLI](#cli)
     + [doc](#doc)
 + [IDE](#ide)
@@ -1885,6 +1892,125 @@ func main() {
 }
 ```
 
+## http
+
+```go
+package main
+
+import (
+    "log"
+    "net/http"
+)
+
+func main() {
+    http.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+        w.Write([]byte("Hello, world!"))
+    })
+
+    err := http.ListenAndServe(":3000", nil)
+
+    if err != nil {
+        log.Fatal(err)
+    }
+}
+```
+
+## io
+
+`io` package works around values that implement `io.Writer` and `io.Reader`
+interface. By doing so it enables simple single purpose components where input
+of one components can be an output of another, while the knowledge of data
+types or how data is written or read is not needed, as long as these data types
+implement `io` interfaces.
+
+Implementation of `io.Writer` must accept byte slice, and write it to underlying
+data stream, return number of bytes written (can not be more than length of
+byte slice), and a non-nil error, if bytes written is less that length of byte
+slice passed in. Byte slice should never be modified.
+
+Implementation of `io.Reader` must accept a byte slice where data should be
+placed, and return number of bytes read and error value.
++ Must read up to byte slice length; even if less than length is returned, all
+  of slice space may be used; if less than length is read, Reader should return
+  what is available, instead of waiting for more.
++ if error of EOF is met after reading more than 0 bytes, number of bytes read
+  is returned. non-nill error (EOF) may be returned on the same call, subsequent
+  call should return 0 bytes read and EOF.
++ callers must process returned bytes (before checking the error value)
++ may not return 0 bytes and nil error, should be treated as no-op
+
+`io.Copy(dest, source)` can be used to copy data from source to destination
+(both implementing respective interfaces from `io` package.
+
+`io.MultiWriter` accepts variadic number of values that implement Writer
+interface, and returns a single one that bundles all together. This combined
+object can be used by all other methods that accept Writer interface value.
+```go
+file, _ := os.OpenFile("sample.txt", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+io.MultiWriter(file, os.StdOut)
+```
+
+## json
+
+_Tags_ (strings declared at the end of each field) provide necessary metadata
+between JSON document and Go struct. Without tags decoding and encoding is
+matched against case-insensitive fields names directly.
+```go
+type Contact struct {
+    Name string `json:"name"`
+    LastName string `json:"last_name"`
+    Address struct {
+        Street string `json:"home"`
+        Number string `json:"cell"`
+    } `json:"address"`
+}
+```
+
+`json` package provides `NewDecoder` method, which accepts Writer interface
+values and returns `Decoder`, which in turn accepts value of any type and
+performs value initialization (reflection is used to inspect type information of
+the value passed in).
+```go
+resp, _ := http.Get(uri)
+var contact *Contact
+err = json.NewDecoder(resp.Body).Decode(&contact)
+```
+
+`Unmarshal` method works with strings, which first need to be converted into
+byte slice.
+```go
+var JSON = `{
+    "name": "John",
+    "last_name": "Smith",
+    "address": {
+        "streen": "1st Avenue",
+        "number": "5"
+    }
+}`
+
+var contact Contact
+json.Unmarshal([]byte(JSON), &contact)
+fmt.Println(contact)
+```
+
+`MarshalIndent` can be used to do the opposite, to transform data into JSON
+string, _marshaling_. `Marshal` is an identical function, which doesn't have
+additional 2 parameters.
+```go
+contact := make(map[string]interface{})
+contact["name"] = "John"
+contact["last_name"] = "Smith"
+contact["address"] = map[string]interface{}{
+    "street": "1st Avenue",
+    "number": "5",
+}
+
+// Return byte slice and error.
+// Accepts value of any type, prefix, indent sequence
+data, _ := json.MarshalIndent(contact, "", " ")
+fmt.Println(string(data))
+```
+
 ## log
 
 In general, if a program writes both output and logs, common practice is to
@@ -1950,9 +2076,7 @@ func main() {
     Error *log.Logger
 
     Info = log.New(os.StdOut, "INFO: ", log.Ldate|log.Ltime)
-    // MultiWrite accepts variadic number of values that imlement Writer
-    // interface, and returns a single one that bundles all together.
-    Error = log.New(io.MutliWriter(file, os.StdErr), "ERROR: ", log.Ldate|log.Ltime)
+    Error = log.New(io.MultiWriter(file, os.StdErr), "ERROR: ", log.Ldate|log.Ltime)
 
     Info.Println("Sample log entry")
     Error.Println("Sample error message")
@@ -1990,6 +2114,106 @@ int main() {
 }
 ```
 
+## reflect
+
+Reflection is the ability of application to examine and modify its own
+structure and behavior (look at own data and modify it at runtime).
+
+Examine types:
+```go
+import(
+    "fmt"
+    "reflect"
+)
+
+func main() {
+    type foo struct {
+        ...
+    }
+
+    f := foo(...)
+
+    // Prints main.foo
+    fmt.Printf("Type is %v\n", reflect.TypeOf(f))
+    // Prints foo, works with structs, slice would have no name printed
+    fmt.Printf("Type name is %v\n", reflect.TypeOf(f).Name())
+    // Prints struct, which is reflect.Struct
+    fmt.Printf("Kind is %v\n", reflect.TypeOf(f).Kind())
+    // Print value of each field
+    fmt.Printf("Value is %v\n", reflect.ValueOf(f))
+}
+```
+
+Create types:
+```go
+// Create slice
+names := make([]string, 3)
+
+nType = reflect.TypeOf(names)
+newNames := reflect.MakeSlice(nType, 0, 0) // type, length, capacity
+newNames = reflect.Append(newNames, reflect.ValueOf("John"))
+```
+
+Empty interface is one way to accept any type of parameter, thus, creating an
+abstract function:
+```go
+func example(t interface{}) {
+    switch reflect.TypeOf(t).Name() {
+        ...
+    }
+}
+```
+
+[Learning to Use Go Reflection](https://medium.com/capital-one-tech/learning-to-use-go-reflection-822a0aed74b7).
+
+## regexp
+
+```go
+s := "..."
+r, _ = regexp.Compile(`([a-z]+)`)
+
+r.MatchString(s) // returns boolean
+r.FindAllString(s, count) // returns a slice of matching terms, count -1 means return all
+r.FindStringIndex(s) // returns a slice with 2 items: starting index, ending index
+r.ReplaceAllString(s, replaceTerm)` returns a new string
+```
+
+## string
+
+String is a read-only slice of bytes (not some character set). When a
+modification is made a new slice is created, and the string variable value is
+updated to point to it.
+
+Debug non-printable characters:
+```go
+str := "..."
+for i := 0; i < len(str); i++ {
+    fmt.Println("%q\n", str[i])
+}
+```
+
+Strings are indexed, but based on bytes (simple index operation returns integer
+value); to extract characters use range `str[0:1]`.
+
+Subset of useful methods in `string` package:
++ `Compare(str1, str2)` returns integer (may sometimes be faster than
+  comparison operator):
+    + 0 - identical
+    + 1 - do no match
+    + -1 - do not match, also str2 is less in lexicographic order
++ `Split(sampleString, delimiter)` returns a slice; `SplitAfter(sampleString,
+  delimiter)` also returns a slice, where items include delimiter as well
++ `Contains(sampleString, searchTerm)`, `HasPrefix(sampleString, searchTerm)`
+  `HasSuffix(...)` return boolean.
++ `Replace(sampleString, searchTerm, replaceTerm, count)` returns a new string,
+  count specifies how many times replacement should take place, `-1` means
+  replace all.
++ `TrimSpace(sampleString)` return a new string with spaces removed;
+  `TrimLeft(sampleString, trimCharaceter)` does the same from left side only;
+  `TrimPrefix(sampleString, trimTerm)` accepts a string instead of character as
+  second argument.
++ `Fields(sampleString)` returns a slice of words
+
 ## sync
 
 `sync.Once` object guarantees that a piece of code is only executed once in
@@ -2012,27 +2236,76 @@ func Run() {
 }
 ```
 
-# Sort out
+## time
+
+_Wall clock_ is the time provided by OS to keep track of the current time of
+day. Can be set to anything (NTP can keep it accurate). Great for telling what
+time it is, but not for measuring it.
+
+_Monotonic clock_ is like a stopwatch. Isn't affected by adjustments, time zone
+changes and so on, but is only meaningful within a scope of a process that
+called it.
+
+`time.Now()` returns both wall clock and monotonic time.
+```go
+t := time.Now()
+// t.Year()
+// t.Month()
+// t.Day()
+```
+
+`time` package also provides some standard formats:
+```go
+t := time.Now()
+fmt.Println(t.Format(time.ANSIC))
+fmt.Println(t.Format(time.RFC3339))
+fmt.Println(t.Format(time.UnixDate))
+fmt.Println(t.Format(time.Kitchen))
+```
+
+To create a custom time format a specific time must be used as a template:
+```go
+t := time.Now()
+// Mon Jan 2 15:04:05 MST 2006
+fmt.Println(t.Format("Monday, January 2 in the year 2006"))
+```
+
+Create an object with custom date:
+```go
+start := time.Date(year, month, day, hours, minute, seconds, nanoseconds, time_format)
+start := time.Date(2010, 02, 03, 4, 05, 06, 00, time.UTC)
+```
+
+### Time spans
 
 ```go
-package main
+// Hault execution of a program for the specified duration
+time.Sleep(nanoseconds)
+time.Sleep(time.Second * 2)
+```
 
-import (
-    "log"
-    "net/http"
-)
+Calculate elapsed time:
+```go
+start := time.Date(...)
+elapsed := time.Since(start)
 
-func main() {
-    http.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
-        w.Write([]byte("Hello, world!"))
-    })
+fmt.Printf("H: %v, M: %v, S: %v\n", elapsed.Hours(), elapsed.Minutes(), elapsed.Seconds())
+```
 
-    err := http.ListenAndServe(":3000", nil)
+Calculate future date:
+```go
+today := time.Now()
+future := today.AddDate(0, 2, 0) // Arguments: years, months, days
+past := today.AddDate(0, -2, 0)
 
-    if err != nil {
-        log.Fatal(err)
-    }
-}
+// More granular version
+future = today.Add(time.Hour * 2)
+```
+
+Find out how much time left:
+```go
+date := time.Date(...)
+time_remaning := time.Until(date).Hours()
 ```
 
 # CLI
