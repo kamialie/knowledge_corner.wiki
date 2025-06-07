@@ -170,6 +170,20 @@ Conventional interface for representing an error condition, with the nil value
 representing no error. Represents almost any type or data type that has an error
 method, meaning it can report what the actual error was.
 
+Idiomatic error handling; most common pattern is to return a value along an error
+from a function or simply an error, if no value needs to be returned, so that
+error value can indicate if function was successful:
+```go
+func main() {
+    value, err := someFunction()
+    if err != nil {
+        fmt.Printf("An error occured: %s\n", err)
+        return
+    }
+    println(value)
+}
+```
+
 ## Pointer
 
 Uninitialized pointer equals `nil`. Value can not be assigned through
@@ -544,6 +558,35 @@ For reference type values use value type receiver, since reference type value
 should not be shared - copy of the value will point to the same underlying data
 structure, thus, sharing is done intrinsically.
 
+Go automatically takes the address of a value when calling a method with pointer
+receiver, `user.UpdateName()` is implicitly converted to
+`(&user).UpdateName()`. However, it does not do it for interfaces:
+```go
+ype Printer interface {
+    Print()
+}
+
+type MyStruct struct{}
+
+func (m *MyStruct) Print() {
+    fmt.Println("Hello from pointer receiver")
+}
+
+func main() {
+    var p Printer
+
+    p = MyStruct{} // Breaks, as user should do it explicitly, p = &MyStruct{}
+	p.Print()
+
+    k := MyStruct{}
+	k.Print()
+}
+```
+
+If one or more methods are defined with pointer receivers, it is common to
+transform all methods to pointer receiver type for consistency, even though it
+is not required.
+
 ## Interface
 
 A type that declares a behavior, but never implements it. This takes a form of
@@ -750,7 +793,7 @@ func functiona_name(parameters)(return values) {
 Factory functions (create and return a value of specific type) in Go are called
 `New` by convention. Common practice is to declare fields as private and provide
 functions (with parameters if needed) that either create and return an object
-(`NewSmth`), modify fields or simpy output them.
+(`NewSmth`), modify fields or simply output them.
 
 ### Parameters
 
@@ -779,7 +822,12 @@ func print_names(names ...string) {
         println(n)
     }
 }
-// print_names("Alex", "Max", "Sam")
+int main() {
+    print_names("Alex", "Max", "Sam")
+
+    // Unpack slice to match function signature
+    names := []string{"John", "Luke"}
+    print_names(names...)
 ```
 
 ---
@@ -807,11 +855,80 @@ _, err = function_name()
 Return values can also be _named_; in this case also a _naked_ return statement
 can be used, _normal_ return statement can still be used as well (rarely used):
 ```go
-func function_name(param1, param2 int) (result int, status error) {
-    result := 1
-    var status error = nil
+func function_name(param1, param2 int) (result int, err error) {
+    result = 1
+    error = nil
 	return // naked return, values can be optionally specified
-    // return result, status
+    // return result, err
+}
+
+// Once err variable is set, function automatically returns right after
+func divide(x, y float64) (result float64, err error) {
+    if y == 0 {
+        err = errors.New("Can't divide by 0")
+    }
+    result = x / y
+    return
+}
+```
+
+### Anonymous function
+
+Can accept and return values just like regular functions:
+```go
+func main() {
+    func() {
+        println("Inside anonymous function!")
+    }()
+
+    a := func(str string) {
+        fmt.Println("Inside anonymous function assigned to a variable!")
+        fmt.Printf("Passed in parameter: %s\n", str)
+    }
+
+    a("foo")
+}
+```
+
+This also allows functions to be return from a function and passed in as
+parameters:
+```go
+func main() {
+    f := getFunction()
+    println(f(3, 5))
+    acceptFunction(1, 2, f)
+}
+
+func getFunction() func(int, int) int {
+    return func(a int, b int) int {
+        return a + b
+    }
+}
+
+func acceptFunction(a int, b int, f func(int, int) int) {
+    println("Accepted a function!")
+    result := f(a, b)
+    println(result)
+}
+```
+
+_Stateful_ function can store information between function invocations, which
+is similar to static variable:
+```go
+func main() {
+    f := getFunc()
+    value := f()
+    println(value)
+    value := f()
+    println(value)
+}
+
+func getFunc() func() int64 {
+    x := 1
+    return func() int64 {
+        x += 1
+        return x
+    }
 }
 ```
 
@@ -1240,8 +1357,9 @@ func reaFile() {
 
 `panic` keyword immediately stops the execution of the current function and
 returns focus to the called. If no recovery steps are present, this repeats
-until program ultimately exits. Any type of data can be passed to a `panic`
-function, e.g. string, slice, object.
+until program ultimately exits. Deferred functions still get called after
+_panic_ has occurred. Any type of data can be passed to a `panic` function,
+e.g. string, slice, object.
 ```go
 func example() {
     println("One")
@@ -1250,14 +1368,18 @@ func example() {
 }
 ```
 
-Recover is done with `defer` concept and `recover` function. The latter
+Recovery is done with `defer` concept and `recover` function. The latter
 returns everything that was passed to `panic`. Once `recover` function is
 called, Go assumes that _panic_ was handled and continues normal execution
-of the calling function.
+of the calling function. `panic()` can be used again in recovery logic, if
+_unexpected_ panic has occurred.
 ```go
 func example() {
     defer func() {
-        fmt.Prinln(recover())
+        // Standard recovery pattern
+        if p := recover(); p != nil {
+            println(p)
+        }
     }()
     fmt.Prinln("One")
     panic("Error message")
@@ -1266,7 +1388,7 @@ func example() {
 ```
 
 Anonymous function executes even if no _panic_ occurred. `return` function
-return `nil`, if _panic_ has no occurred, which can be used in an if statement
+return `nil`, if _panic_ has not occurred, which can be used in an if statement
 to perform recovery steps or not.
 
 ## Goto
