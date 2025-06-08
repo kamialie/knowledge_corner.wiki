@@ -47,6 +47,7 @@
     + [string](#string)
     + [sync](#sync)
     + [time](#time)
++ [Testing](#testing)
 + [CLI](#cli)
     + [doc](#doc)
 + [IDE](#ide)
@@ -2016,24 +2017,40 @@ func main() {
 
 ## http
 
+Simple web server:
 ```go
 package main
 
-import (
+import(
     "log"
     "net/http"
 )
 
 func main() {
-    http.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+    http.HandleFunc("/foo", Foo)
+
+    http.HandleFunc("/bar", func(w http.ResponseWriter, r *http.Request) {
         w.Write([]byte("Hello, world!"))
     })
 
-    err := http.ListenAndServe(":3000", nil)
-
+    http.ListenAndServer(":3000", nil)
     if err != nil {
         log.Fatal(err)
     }
+}
+
+func Foo(rw http.ResponseWriter, r *http.Request) {
+    data := {
+        FieldOne string,
+        FieldTwo string,
+    }{
+        FieldOne: "foo",
+        FieldTwo: "bar",
+    }
+
+    rw.Header().Set("Content-Type", "application/json")
+    rw.WriteHeader(200)
+    json.NewEncoder(rw).Encode(&data)
 }
 ```
 
@@ -2430,6 +2447,119 @@ date := time.Date(...)
 time_remaning := time.Until(date).Hours()
 ```
 
+# Testing
+
+_Basic tests_ test a specific part of code for a single set of parameters and result.
+
+_Table tests_ test a specific part of code for multiple parameters and results.
+
+Ideally test output should document why test exists, what is being tested, and
+the result in clear complete sentences. `testing.T.Log` and `testing.T.Logf`
+functions provide a way to write message to test output. It is seen if test
+fails, also if `-v` flag is passed to `go test`.
+
+`testing.T.Fatal` (and format version of it) report that the test has failed,
+write message to test output and stop the execution of current function. Other
+function that haven't yet run are not affected, and will run. `testing.T.Error`
+does the same, except it doesn't stop the execution of current function. If
+neither Fatal nor Error function aren't called, the test is considered as
+passing.
+
+## Mocking calls
+
+`net/http/httptest` helps mock HTTP-based web calls so that tests can run in an
+environment with no internet access.
+
+Below is a mock server that is able to simulate a response from a real
+server.
+```go
+var data = `{
+    "foo": "bar"
+}`
+
+func mockServer() *httptest.Server {
+    // Same signature as http.HanderlFunc
+    f := func(w http.ResponseWriter, r *http.Request) {
+        w.WriteHeader(200)
+        w.Header().Set("Content-Type", "application/json")
+        fmt.Fprintln(w, data)
+    }
+
+    return httptest.NewServer(http.HandlerFunc(f))
+}
+```
+
+Here is how a mock server is used with unit test. Mock server URL is a
+localhost with a random high number port - provided by `httptest` package. 
+```go
+func TestDownload(t *testing.T) {
+    statusCode = http.StatusOK
+
+    server := mockServer()
+    defer server.Close()
+
+    // http.Get thinks it makes a web call, instead anonymous function from
+    // above is executed
+    resp, err := http.Get(server.URL)
+    if err != nil {
+        ...
+    }
+
+    defer resp.Body.Close()
+    if resp.Body.StatusCode != statusCode {
+        ...
+    }
+}
+```
+
+## Endpoint testing
+
+When package name ends with `_test` the test code can only access exported
+identifiers, even if test code and the code to be tested are in the same
+folder.
+
+```go
+// Testing endpoint for simple webserver example in http section
+package endpoint_test
+
+func init() {
+    http.HandleFunc("/foo", Foo)
+}
+
+func TestSendJSON(t *testing.T) {
+    req, err := http.NewRequest("GET", "/foo", nil)
+    if err != nil {
+        ...
+    }
+
+    // Create new http.ResponseRecorder and http.Request (above) are passed to
+    // the default server multiplexer, which mocks a call to server as if it
+    // was made from external source.
+    rw := httptest.NewRecorder()
+    http.DefaultServeMux.ServeHTTP(rw, req)
+
+    if rw.Code != 200 {
+        ...
+    }
+
+    data := struct {
+        FieldOne string
+        FieldTwo string
+    }
+
+    if err := json.NewDecoder(rw.Body).Decode(&u); err != nil {
+       ...
+    }
+
+    if data.FieldOne != "foo" {
+        ...
+    }
+    if data.FieldTwo != "bar" {
+        ...
+    }
+}
+```
+
 # CLI
 
 ```golang
@@ -2520,6 +2650,30 @@ func Example() (foo, bar) {
 For a large block of text to document a package a separate `doc.go` file, which
 declares same package, can be added. Package into needs to be placed above
 package declaration in that file.
+
+Functions with `Example` prefix are shown as part of documentation, as example
+code. It must also be based on exported function or method, e.g. `SendData`
+with `ExampleSendData`. `go test` command can also verify is example is valid -
+`go test -v -run=ExampleSendData` (`-run` accepts a regular expression for both
+test functions and example functions to run). `Output` marker designates
+expected output of the function and also documents it; if it doesn't match, test
+fails:
+```go
+func ExampleSendData() {
+    var some_variable string
+    ...
+    // Use fmt to write to stdout to check the output.
+    fmt.Println(some_variable)
+    // Output:
+    // "foo"
+}
+```
+
+## test
+
+Go testing tool only looks for files that end with `_test.go`, and for testing
+functions within these files - function name must start with `Test` and accept
+a pointer of `testing.T` type and return no value.
 
 # IDE
 
