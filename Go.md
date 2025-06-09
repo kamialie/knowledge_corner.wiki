@@ -48,6 +48,7 @@
     + [sync](#sync)
     + [time](#time)
 + [Testing](#testing)
++ [Benchmarking](#Benchmarking)
 + [CLI](#cli)
     + [doc](#doc)
 + [IDE](#ide)
@@ -2559,6 +2560,42 @@ func TestSendJSON(t *testing.T) {
     }
 }
 ```
+
+# Benchmarking
+
+Benchmarking is testing code performance, for instance compare different
+solutions for a given problem, identify CPU or memory issues, test concurrency
+patterns for the best configuration, etc.
+
+Similarly to testing setup benchmarking functions must be defined in
+`*_test.go` files. Functions start with `Benchmark` and accept `testing.B`
+pointer as a single parameter. Since same code must run multiple times for
+accurate benchmark results a for loop is used - all benchmark code must be
+inside for loop body, while loop should be based on `testing.B.N` (that's the
+number of times benchmarking framework will run the code).
+```go
+func BenchmarkFoo(b *testing.B) {
+    number := 10
+
+    // Use after some initialization code to have accurate benchmark results
+    b.ResetTimer()
+
+    for i := 0; i < b.N; i++ {
+        Foo()
+    }
+}
+```
+
+To run benchmarking exclusively add `-bench` option. Benchmarking runs by
+default for at least one second; `-benchtime` option can be specified to extend
+it (more than 3 seconds tends not to increase accuracy in most cases).
+```shell
+// -run="none" turns off unit tests
+$ go test -v -run="none" -bench"BenchmarkFoo"
+```
+
+`-benchmem` option will also display additional information on number and size
+of memory allocations.
 
 # CLI
 
