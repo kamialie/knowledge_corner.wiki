@@ -3311,7 +3311,7 @@ $ kube-apiserver --disable-admission-plugins=NamespaceAutoProvision
 [Open Policy Agent Gatekeeper](https://github.com/open-policy-agent/gatekeeper)
 is a generalized external tool that can be used in Kubernetes to enforce
 security policies. For example, ensure all images are from approved
-repositories, or all pods have resource limits set. As it worked with various
+repositories, or all pods have resource limits set. As it works with various
 other systems, and an organization might not have expertise to write custom
 admission controllers in Go, OPA is a good alternative/complement.
 
@@ -3422,7 +3422,7 @@ Create Service Account:
 Introduces 3 different _policies_ that broadly cover what Pods are allowed to
 do. Policies are cumulative, and are applied at a namespace level (give
 appropriate label). Existing Pods are not affected. Rules are enforced via
-built-in [admission controller](https://kubernetes.io/docs/concepts/security/pod-security-admission/).
+built-in admission controller, [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/)
 
 1. Privileged - unrestricted, also known as privilege escalations
 2. Baseline - minimally restrictive, which prevents known privilege
@@ -3453,7 +3453,9 @@ Admission controller can work in 3 modes:
 - Kubescape can scan everything, e.g. cluster, pods, manifests (against CIS
   standards). Also has RBAC visualization, and automated remediation.
 - Checkov is a static code analyzer, which scans Kubernetes manifests.
-- kube-bench (by Aqua Security) focuses on the cluster.
+- [kube-bench](https://github.com/aquasecurity/kube-bench) (by Aqua Security)
+  focuses on the cluster; makes best effort to follow issues from CIS, may not
+  include all tests.
 
 # kubectl
 
