@@ -8,9 +8,9 @@
     + [Network flow](#network-flow)
 + [BGP](#bgp)
 + [External Gateway](#external-gateway)
++ [Service mesh](#service-mesh)
++ [Cluster mesh](#cluster-mesh)
 + [Features](#features)
-    + [Service mesh](#service-mesh)
-    + [Cluster mesh](#cluster-mesh)
     + [Encryption](#encryption)
     + [Load balancing](#load-balancing)
 + [Installation](#installation)
@@ -24,7 +24,7 @@ Open-source and cloud native solution for providing, securing, and observing
 network connectivity between workloads. Works on top of eBPF. Was created to
 solve [these challenges](https://cilium.io/blog/2018/04/24/cilium-security-for-age-of-microservices/).
 Main advantage is the ability to define network, observability and security
-features directly into the kernel.
+features directly in the kernel.
 
 Cilium implements a simple flat Layer 3 network. By default an _overlay_
 networking model is used; requires minimal effort for deployment, only IP
@@ -55,7 +55,7 @@ creation timestamp. User has to provide list of string prefixes of meaningful
 label prefixes; standard behavior is `id` prefix - `id.service1`, `id.service2`.
 
 Each agent is responsible to update eBPF maps with numeric identities relevant
-to endpoints running locally bye watching relevant Kubernetes resources.
+to endpoints running locally by watching relevant Kubernetes resources.
 
 [Docs](https://docs.cilium.io/en/stable/gettingstarted/terminology/).
 
@@ -81,8 +81,8 @@ the state of agent (client communicates via agent's REST API).
 
 Cilium CNI plugin - installed by agent on node's filesystem and invoked by
 Kubernetes when a pod is scheduled or terminated on a node; agent also
-reconfigures node's CNI to make use of newly installed plugin. When required
-plugin can communicate with agent via filesystem socket.
+reconfigures node's CNI to make use of newly installed plugin. Plugin
+communicates with agent via filesystem socket.
 
 ---
 
@@ -99,9 +99,9 @@ and Hubble Peer service are added alongside. Peer service allows relay to
 detect new Hubble-enabled Cilium agents. Users interact with Observer via UI and
 CLI.
 
-Cilium Mesh API server (optional, when service mesh is enabled) - allows
+Cilium Mesh API server (optional, when cluster mesh is enabled) - allows
 Kubernetes services to be shared amongst multiple clusters. Deploys an etcd
-key-value store in each cluster, to hold information about Cilium identities.
+key-value store in each cluster to hold information about Cilium identities.
 Also exposes a proxy service for each of these etcd stores. Cilium agents running
 in any member of the same Cluster Mesh can use this service to read information
 about Cilium identity state globally across the mesh. This allows to create and
@@ -350,9 +350,9 @@ mode. This is needed as BGP peering requires direct connectivity between peers.
 Once BGP control plane is enabled, Cilium watches for CiliumBGPPeeringPolicy
 CRDs, and implements them via CiliumBGPVirtualRouter. `nodeSelector` allows to
 assign specific set of nodes as edge nodes, e.g. those that have better network
-hardware for example. `exportPodCIDR` advertises CIDRs in the cluster and the
-node to external networks. `serviceSelector` also advertises any Kubernetes
-Services, e.g. ClusterIP, Loadbalancer.
+hardware. `exportPodCIDR` advertises CIDRs in the cluster and the node to
+external networks. `serviceSelector` also advertises any Kubernetes Services,
+e.g. ClusterIP, Loadbalancer.
 ```yaml
 apiVersion: cilium.io/v2alpha1
 kind: CiliumBGPPeeringPolicy
@@ -380,12 +380,12 @@ cluster-external CIDR through particular nodes, _gateway nodes_. Both BPF
 masquerading and kube-proxy replacement must be enabled.
 
 Incompatibilities:
-- kubernetes should be used as identity store, set to `crd`  instead of
++ kubernetes should be used as identity store, set to `crd` instead of
   `kvstore`
-- gateway selected by policy must be in the same cluster as selected pods;
++ gateway selected by policy must be in the same cluster as selected pods;
   thus, isn't compatible with Cluster Mesh feature
-- does not work with CiliumEndpointSlice
-- only IPv4
++ does not work with CiliumEndpointSlice
++ only IPv4 is supported
 
 ```yaml
 apiVersion: cilium.io/v2
@@ -424,14 +424,29 @@ spec:
     # interface: enp0s8
 ```
 
-# Features
-
-Other features that are enabled/provided by Cilium.
-
-## Service mesh
+# Service mesh
 
 TODO:
 + https://isovalent.com/blog/post/cilium-service-mesh/
+
+Use cases:
++ Resilience - survive varying network conditions
++ L7 traffic management - route based on HTTP attributes
++ Identity-based security
++ Observability and tracing - logs, metrics, traces, latency
++ Transparency
+
+Sidecar-less mode:
++ traffic management - L3/L4 forwarding and load balancing, canary, topology
+  aware routing, multi-cluster
++ security - mTLS, network policy
++ observability - tracing, OTEL, metrics
+
+Sidecar mode uses Envoy as proxy (in datapath), offers all that sidecar-less
+does, plus:
++ traffic management - L7 load balancing and ingress
++ resilience - retries, rate limits
++ security - TLS termination
 
 ## Cluster mesh
 
@@ -447,7 +462,6 @@ Common use cases:
   agile, simple to scale and migrate, it is easier to also manage it
   separately, thus, isolating dependency complexity of stateful applications to
   a smaller number of cluster.
-
 
 Cilium supports both Kubernetes Ingress and Gateway API to provide fully
 functional [service mesh](https://isovalent.com/blog/post/cilium-service-mesh/).
@@ -489,7 +503,7 @@ services:
   load-balancing. Setting to `false` excludes it, if `global` annotation from
   above was set to true.
 + `service.cilium.io/affinity` can be set to `local`, `remote`, or `none`. With
-  `local` setting remote endpoint are used only if local ones are unavailable
+  `local` setting remote endpoints are used only if local ones are unavailable
   or not healthy (effectively fail-over from local to remote). `remote` is the
   opposite, useful during maintenance or other expected disruptions. `none` is
   implied default.
@@ -516,6 +530,10 @@ $ cilium clustermesh enable --service-type NodePort --context $CLUSTER2
 ```
 
 + [Topology Aware Routing and Service Mesh across Clusters with Cluster Mesh](https://isovalent.com/blog/post/topology-aware-routing-and-service-mesh-across-clusters-with-cluster-mesh/)
+
+# Features
+
+Other features that are enabled/provided by Cilium.
 
 ## Encryption
 
@@ -656,3 +674,198 @@ hubble:
     + [Arcitecture and Installation](https://www.youtube.com/watch?v=kI1kpDrVw5I)
     + [Network policy and observability](https://www.youtube.com/watch?v=lUxI_7iWPXo)
     + [BGP, Service mesh and Cluster mesh](https://www.youtube.com/watch?v=eNx2wqSB7rY)
+
+
+The Cilium Ingress Controller requires the ability to create LoadBalancer Kubernetes services.
+
+Since we are using Kind on a Virtual Machine, we do not benefit from an underlying Cloud Provider's load balancer integration.
+
+For this lab, we will use Cilium's own LoadBalancer capabilities to provide IP
+Address Management (IPAM) and Layer 2 announcement of IP addresses assigned to
+LoadBalancer services.
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: basic-ingress
+  namespace: default
+spec:
+  ingressClassName: cilium
+  rules:
+  - http:
+      paths:
+      - backend:
+          service:
+            name: details
+            port:
+              number: 9080
+        path: /details
+        pathType: Prefix
+      - backend:
+          service:
+            name: productpage
+            port:
+              number: 9080
+        path: /
+        pathType: Prefix
+```
+
+One of the biggest differences between Cilium’s Ingress and other Ingress controllers is how closely tied the Ingress implementation is to the CNI.
+
+For Cilium, Ingress is part of the networking stack, and so behaves in a different way to other Ingress controllers, even when they're running in a Cilium cluster.
+
+Other Ingress controllers are generally installed as a Deployment or DaemonSet in the cluster, and exposed via a LoadBalancer Service or similar.
+
+Cilium’s Ingress is exposed with a LoadBalancer or NodePort service, or optionally can be exposed on the Host network as well. But in all of these cases, when traffic arrives at the Service’s port, eBPF code intercepts the traffic and transparently forwards it to Envoy.
+
+However, for ingress config, there’s also an additional step. Traffic that arrives at Envoy for Ingress is assigned the special ingress identity in Cilium’s Policy engine.
+
+grpcurl -plaintext -proto ./demo.proto $INGRESS_IP:80 hipstershop.CurrencyService/GetSupportedCurrencies
+
+
+Traffic coming from outside the cluster is usually assigned the world identity (unless there are IP CIDR policies in the cluster). This means that there are actually two logical Policy enforcement points in Cilium Ingress - before traffic arrives at the ingress identity, and after, when it is about to exit the per-node Envoy.
+This means that, when applying Network Policy to a cluster, it’s important to ensure that both steps are allowed, and that traffic is allowed from world to ingress, and from ingress to identities in the cluster (like the productpage identity in the image above).
+
+
+```yaml
+apiVersion: "cilium.io/v2"
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: "external-lockdown"
+spec:
+  description: "Block all the traffic originating from outside of the cluster"
+  endpointSelector: {}
+  ingress:
+    - fromEntities:
+        - cluster
+```
+
+```yaml
+apiVersion: "cilium.io/v2"
+kind: CiliumNetworkPolicy
+metadata:
+  name: "hubble-world"
+  namespace: "kube-system"
+spec:
+  description: "Allow access to Hubble from outside"
+  endpointSelector:
+    matchLabels:
+      k8s-app: hubble-relay
+  ingress:
+    - fromEntities:
+        - world
+    - toPorts:
+        - ports:
+            - port: '4245'
+              protocol: TCP
+```
+
+The ingress identity is targeted by using the special reserved:ingress label without a value.
+```
+apiVersion: "cilium.io/v2"
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: "allow-cidr"
+spec:
+  description: "Allow all the traffic originating from a specific CIDR"
+  endpointSelector:
+    matchExpressions:
+      - key: reserved:ingress
+        operator: Exists
+  ingress:
+    - fromCIDRSet:
+        - cidr: A.B.C.D/32
+```
+
+```
+ip -4 -br address
+```
+
+
+```
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: "default-deny"
+spec:
+  description: "Block all the traffic (except DNS) by default"
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: '53'
+              protocol: UDP
+          rules:
+            dns:
+              - matchPattern: '*'
+  endpointSelector:
+    matchExpressions:
+      - key: io.kubernetes.pod.namespace
+        operator: NotIn
+        values:
+          - kube-system
+```
+
+Ingress Limitations
+
+Development of the Gateway API stemmed from the realization that the Kubernetes Ingress API has some limitations.
+- Limited support for advanced routing
+
+The Ingress API supports basic routing based on path and host rules, but it lacks native support for more advanced routing features such as traffic splitting, header modification, and URL rewriting.
+- Limited protocol support
+
+The Ingress API only supports HTTP and HTTPS traffic, and does not natively support other protocols like TCP or UDP. The Ingress API specification was too limited and not extensible enough. To address these technical limitations, software vendors and developers created vendor-specific annotations. However, using annotations created inconsistencies from one Ingress Controller to another.
+
+For example, issues often arise when switching from one Ingress Controller to another because annotations are often vendor-specific.
+- Operational constraints
+
+Finally, the Ingress API suffers from operational constraints: it is not well suited for multi-team clusters with shared load-balancing infrastructure.
+
+
+Gateway API is a Kubernetes SIG-Network subproject to design a successor for the Ingress object.
+
+It is a set of resources that model service networking in Kubernetes, and is designed to be role-oriented, portable, expressive, and extensible.
+
+Gateway API addresses some the Ingress limitations by providing an extensible, role-based and generic model to configure advanced L7 traffic routing capabilities into a Kubernetes cluster.
+
+https://github.com/kubernetes-sigs/ingress2gateway
+
+
+```
+kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/v1.2.0/config/crd/standard/gateway.networking.k8s.io_gatewayclasses.yaml
+kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/v1.2.0/config/crd/standard/gateway.networking.k8s.io_gateways.yaml
+kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/v1.2.0/config/crd/standard/gateway.networking.k8s.io_httproutes.yaml
+kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/v1.2.0/config/crd/standard/gateway.networking.k8s.io_referencegrants.yaml
+kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/v1.2.0/config/crd/standard/gateway.networking.k8s.io_grpcroutes.yaml
+kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/gateway-api/v1.2.0/config/crd/experimental/gateway.networking.k8s.io_tlsroutes.yaml
+cilium upgrade \
+  --version 1.17.1 \
+  --reuse-values \
+  --set gatewayAPI.enabled=true
+cilium status --wait
+```
+
+
+
+
+---------------------------------
+Since these two programs aren't able to directly communicate with each other (by design), they need a buffer to exchange data. In the case of eBPF that's implemented via different kind of BPF maps.
+
+Let's build the executable, this takes roughly 15 seconds:
+shell
+
+make opensnoop
+
+To actually run the compiled opensnoop binary, the CAP_BPF Linux capability is required. That's mandatory because our logic uses privileged BPF operations (e.g. loading the eBPF code into the kernel) and at the same time many Linux distributions anyway don't allow unprivileged eBPF. CAP_BPF is available since Linux kernel 5.8 and allows loading all types of BPF programs, create most map types, load BTF, iterate programs and maps. It was introduced to separate out BPF functionality from the overloaded CAP_SYS_ADMIN capability.
+
+
+In the >_ Terminal on the left, use readelf to examine the BPF object file we built earlier as part of the make command:
+shell
+
+readelf --section-details --headers .output/opensnoop.bpf.o
+
+The object file is in ELF format. ELF stands for "Executable and Linkable Format" and it represents a common standard file format for executable files, object code, shared libraries, and core dumps. It's also the standard file format for binary files on x86 processors.

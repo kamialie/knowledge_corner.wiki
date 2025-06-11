@@ -124,7 +124,7 @@ Builds specified targets. `bazel help build` - get all available options;
 add `--long` to also include explanations.
 
 Popular options:
-+ `--keep_going` - build commands builds all depencies that are needed
++ `--keep_going` - build commands builds all dependencies that are needed
   for the target as well; this options changes the default behavior to stop
   on the first error, so that it tries to build as many targets as possible.
   None-zero exit code is returned, if error was found.
@@ -159,7 +159,7 @@ file are applied to _run_ command automatically.
 Popular options:
 + `--run_under=<path>` - run target through another program, e.g.
   analyzers; `--run_under=/usr/bin/valgrind --quite`. Any command that
-  accepts a program can be specified (including scrpits).
+  accepts a program can be specified (including scripts).
 
 ## Test
 
@@ -169,7 +169,7 @@ test that has passed before; in the summary it is marked as _cached_.
 
 Popular options:
 + `test_output` - change test output behaviour
-    + summary (default) - list of failed and succedeed test without logs
+    + summary (default) - list of failed and succeeded test without logs
     + streamed - real time test logs, but tests won't run in parallel
     + errors - print logs of failed tests
     + all - logs of all tests
@@ -338,7 +338,9 @@ buildifier --mode=fix --lint=fix -v -r .
 buildifier --mode=fix --lint=warn -v -r .
 ```
 
-To enable bazel completions, run bazel build //scripts:fish_completion and copy the resulting script from bazel-bin/scripts/bazel.fish to ~/.config/fish/completions/bazel.fish.
+To enable bazel completions, run bazel build `//scripts:fish_completion` and
+copy the resulting script from `bazel-bin/scripts/bazel.fish` to
+`~/.config/fish/completions/bazel.fish`.
 
 ### VSCode extention
 
@@ -459,7 +461,8 @@ Simple rule:
     )
     ```
 
-More complex rule. Common parameters can always be provides, so `name` doesn't have to be defined in the attribute.
+More complex rule. Common parameters can always be provided, so `name` doesn't
+have to be defined in the attribute.
 + .bzl
     ```bazel
     def _configure_file_impl(ctx):
@@ -658,3 +661,102 @@ Communications:
 Hands on:
 + [Bazel examples](https://github.com/bazelbuild/examples)
 + [Community rules](https://bazel.build/community/recommended-rules)
+
+---
+
+bazel query caches results, so subsequent bazel build command doesn't need to
+execute it again.
+
+```python
+# declare file generation
+ctx.actions.declare_file(ctx.label.name)
+
+# declare how to generate the file. This won't actually generate it, unless
+# explicitly requestsed
+out = ctx.actions.declare_file(ctx.label.name)
+ctx.actions.write(
+    output = out,
+    content = "Hello!\n",
+)
+
+# roughly set outputs of the rule
+return [DefaultInfo(files = depset([out]))]
+```
+
+
+attr.label or attr.label_list declare a dependency from another target. In the
+BUILD file that is a string, such as `//pkg:name`, in the implementation
+function it is accessible as `Target` object (view files returned by the target
+via `Target.files`. By default only files created by rules may appear as
+dependencies. To accept  standalone files in the workspace use `allow_files`
+with a list of accepted file extensions or `True` to accept all.
+```python
+foo_binary = rule(
+    implementation = _foo_binary_impl,
+    attrs = {
+        "username": attr.string(),
+        "srcs": attr.label_list(allow_files = [".java"]),
+    },
+)
+```
+
+Access list of files with `ctx.files.<name_of_attribute`. `allow_single_file`
+same with a single file.
+
+### Generate file based on a template
+
+```python
+def _hello_world_impl(ctx):
+    out = ctx.actions.declare_file(ctx.label.name + ".cc")
+    ctx.actions.expand_template(
+        output = out,
+        template = ctx.file.template,
+        substitutions = {"{NAME}": ctx.attr.username},
+    )
+    return [DefaultInfo(files = depset([out]))]
+
+hello_world = rule(
+    implementation = _hello_world_impl,
+    attrs = {
+        "username": attr.string(default = "unknown person"),
+        "template": attr.label(
+            allow_single_file = [".cc.tpl"],
+            mandatory = True,
+            # Hide away template
+            # allow_single_file = True,
+            # default = "file.cc.tpl",
+        ),
+    },
+)
+```
+
+BUILD file:
+```python
+hello_world(
+    name = "hello",
+    username = "Alice",
+    template = "file.cc.tpl",
+)
+
+cc_binary(
+    name = "hello_bin",
+    srcs = [":hello"],
+)
+```
+
+To hide away the template prefix the attribute with underscore. Since this
+makes an implicit dependency on the file that all rules would need, it needs to
+be exported in BUILD file to make it visible.
+
+
+```python
+"_template": attr.label(
+    allow_single_file = True,
+    default = "file.cc.tpl",
+),
+```
+
+BUILD:
+```python
+exports_files(["file.cc.tpl"])
+```
