@@ -50,7 +50,9 @@
 + [Testing](#testing)
 + [Benchmarking](#Benchmarking)
 + [CLI](#cli)
+    + [Build and run](#build-and-run)
     + [doc](#doc)
+    + [test](#test)
 + [IDE](#ide)
 + [Frameworks](#frameworks)
 + [Resources](#resources)
@@ -2465,6 +2467,31 @@ function that haven't yet run are not affected, and will run. `testing.T.Error`
 does the same, except it doesn't stop the execution of current function. If
 neither Fatal nor Error function aren't called, the test is considered as
 passing.
+
+Test types in Go:
++ (regular) test - typical unit test, integration, end-to-end
++ benchmark - performance profiling, testing part of code where efficiency is
+  crucial
++ example - documentation extension
+
+Simple example:
+```go
+package main_test
+
+import "testing"
+
+func TestAddition(t testing.T) {
+    result := 2 + 2
+    expected := 4
+    if result != 4 {
+        t.Errorf("Result did not match")
+    }
+}
+```
+
+Related standard library packages:
++ testing
++ testing/quick - for testing packages with unknown internals
 
 ## Mocking calls
 
