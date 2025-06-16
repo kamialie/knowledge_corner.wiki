@@ -2452,21 +2452,8 @@ time_remaning := time.Until(date).Hours()
 
 # Testing
 
-_Basic tests_ test a specific part of code for a single set of parameters and result.
-
-_Table tests_ test a specific part of code for multiple parameters and results.
-
 Ideally test output should document why test exists, what is being tested, and
-the result in clear complete sentences. `testing.T.Log` and `testing.T.Logf`
-functions provide a way to write message to test output. It is seen if test
-fails, also if `-v` flag is passed to `go test`.
-
-`testing.T.Fatal` (and format version of it) report that the test has failed,
-write message to test output and stop the execution of current function. Other
-function that haven't yet run are not affected, and will run. `testing.T.Error`
-does the same, except it doesn't stop the execution of current function. If
-neither Fatal nor Error function aren't called, the test is considered as
-passing.
+the result in clear complete sentences.
 
 Test types in Go:
 + (regular) test - typical unit test, integration, end-to-end
@@ -2474,13 +2461,28 @@ Test types in Go:
   crucial
 + example - documentation extension
 
+A test must receive `testing.T` object, which provides useful methods, such as
+reporting errors. Methods are split into 2 categories: ones that stop the
+execution of the current test function, and the ones that report an error, but
+continue. If no function from below is called, the test is considered as passing.
+| Immediate failure | Just error reporting  |
+|:-----------------:|:---------------------:|
+| FailNow()         | Fail()                |
+| Fatal(), Fatalf() | Error(), Errorf()     |
+
+`Log()` (`Logf()`) functions provide a way to write message to test output. These
+are seen if test fails, also if `-v` flag is passed to `go test`.
+
+`Skip()`, `Skipf()`, `SkipNow()` methods allow to temporary skip some tests -
+simply add execute them inside test function to mark it as skipped.
+
 Simple example:
 ```go
 package main_test
 
 import "testing"
 
-func TestAddition(t testing.T) {
+func TestAddition(t *testing.T) {
     result := 2 + 2
     expected := 4
     if result != 4 {
@@ -2489,9 +2491,74 @@ func TestAddition(t testing.T) {
 }
 ```
 
+_Basic test_ tests a specific part of code for a single set of parameters and
+result. _Table test_ tests a specific part of code for multiple parameters and
+results, basically a pattern to evaluate a part of code for multiple inputs and
+check each of them for expected output.
+```go
+func TestExclamationTable (t *testing.T) {
+    scenarious := []struct{
+        input string,
+        output string
+    }{
+        {input: "foo", output: "foo!"}
+        {input: "bar", output: "bar!"}
+    }
+    for _, s := range scenarios {
+         result := Exclamation(s.input)
+         if result != s.output {
+             # It's important to provide more verbose error message, as test
+             # runner doesn't provide information on which scenario has failed
+             t.Errorf("Input: %v, Expected: %v, Received: %v\n", s.input, s.output, result)
+         }
+    }
+}
+```
+
+Tests can be nested for organizational purposes, e.g. to put together related
+preparation code. In that case execute test via `Run()` method, which accepts a
+name for subtest and lambda function implementing the test. Can be nested
+multiple levels.
+```go
+func TestMyFunction(t *testing.T) {
+    t.Run("WithValidInput", func (t *testing.T) {
+        result := MyFunction("valid input")
+        // Check results
+    })
+}
+```
+
 Related standard library packages:
 + testing
 + testing/quick - for testing packages with unknown internals
++ testing/iotest - provides simple Readers and Writers to test common scenarios
+  working within inputs and outputs
++ net/http/httptest - API to simulate requires, response recorders, test
+  servers
+
+Community frameworks:
++ [Ginkgo](https://github.com/onsi/ginkgo)
++ [httpexpect](https://github.com/gavv/httpexpect)
++ [gomock](https://github.com/uber-go/mock)
+
+If same package name is used, e.g. `package main` for `main_test.go`, then
+tests have access to all members, therefore, perform _whitebox_ testing. If a
+package name is different, e.g. `package main_test`, then only public members
+are available, _blackbox_ testing.
+
+If `TestMain` is defined all other functions are ignored, and this functions
+becomes an entrypoint for testing. This pattern helps to isolate/separate common
+preparation.
+```go
+func TestMain(m *testing.M) {
+    log.Println("Preparation")
+    // Executes all tests
+    exitVal := m.Run()
+    log.Println("Cleanup")
+
+    os.Exit(exitVal) // Required to indicate whether the test run passed or failed
+}
+```
 
 ## Mocking calls
 
@@ -2613,12 +2680,19 @@ func BenchmarkFoo(b *testing.B) {
 }
 ```
 
-To run benchmarking exclusively add `-bench` option. Benchmarking runs by
-default for at least one second; `-benchtime` option can be specified to extend
-it (more than 3 seconds tends not to increase accuracy in most cases).
+`testing.B` also has `StartTimer`, `StopTimer`, `ResetTimer` methods, which
+help to establish correct time framework for the test, e.g. eliminate database
+connection setup from test results; by default the timer starts and ends as the
+benchmark function.
+
+By default `go test` does not run benchmark tests; user needs to specify
+`-bench <pattern>` option to include those. Benchmarking runs by default for at
+least one second; `-benchtime <duration>` option can be specified to extend
+total duration (more than 3 seconds tends not to increase accuracy in most
+cases).
 ```shell
 // -run="none" turns off unit tests
-$ go test -v -run="none" -bench"BenchmarkFoo"
+$ go test -v -run="none" -bench .
 ```
 
 `-benchmem` option will also display additional information on number and size
@@ -2736,8 +2810,67 @@ func ExampleSendData() {
 ## test
 
 Go testing tool only looks for files that end with `_test.go`, and for testing
-functions within these files - function name must start with `Test` and accept
-a pointer of `testing.T` type and return no value.
+functions within these files - function name must start with `Test` (typically
+followed by capital letter, e.g. `TestFoo`) and accept a pointer of `testing.T`
+type and return no value.
+
+```shell
+# By default only current directory tests are executed
+$ go test
+$ go test <pkg1> <pkg2>
+# Current and all descendant directories
+$ go test ./...
+# Run specific tests - match test names (function name) with a regular
+# expression; replace -run with -list to simply list those
+$ go test -run <regex>
+# See docs on all flags for test command
+$ go help testflags
+
+# Record execution trace to specified file
+$ go test -trace <trace.out>
+$ go tool trace <trace.out>
+```
+
+### Coverage report
+
+Coverage tool modifies source code, so in case of failures line reporting might
+be off. Also because of these modifications general performance is also
+affected, thus, do not combine `-cover` option with benchmarking tests.
+
+```shell
+# Simple terminal summary
+$ go test -cover
+# Implicitly enabled -cover option, also generates a report file (provide a path)
+$ go test -coverprofile <report_path>
+# Read coverage report generated in the previous step
+$ go tool cover -func <report_path>
+# Starts a browser page and outlines coverage in the code
+$ go tool cover -htlm <report_path>
+```
+
+### Profiling
+
+```go
+# Generate requested type of profile - block, cover, cpu, mem, mutex
+$ go test -<type>profile <profile.out>
+# Supply report to performance profiling tool, svg command can generate a graph
+$ go tool pprof <profile.out>
+```
+
+For memory profiling there could be a case that a test runs too fast for
+profiling tool to be able to capture any meaningful information. In such case
+increase profiling rate, `-memprofilerate 1` being the most granular.
+```go
+# For memory profiling Go also generates compiled version of tests, which needs
+# to be passed to pprof
+$ go test -memprofile mem.out
+$ go tool pprof -web <package>.test mem.out
+
+$ go test -memprofile mem.out -memprofilerate 1
+```
+
+For CPU profiling in case the function runs too fast supply `-count <n>` option
+(about a million) to give enough time for profiling tool to capture data.
 
 # IDE
 
