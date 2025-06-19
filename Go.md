@@ -1476,7 +1476,7 @@ runtime schedules goroutines (potentially millions) to run against _logical
 processors_; each logical unit is individually bound to single OS thread.
 Default is logical processor per physical processor.
 
-Include the special tool to detect race conditions in the code (only detect
+Include the special tool to detect race conditions in the code (only detects
 race conditions that did occur).
 ```shell
 // Also works with go run
@@ -2759,6 +2759,16 @@ $ go clean # remove all build artifacts
 
 Name of the binary is the name of the directory where `main` package is
 declared.
+
+### buildmod
+
+```go
+$ go help buildmod
+```
+
+Default for non-executable package (doesn't contain main) is archive, `.a`
+file. Mode `shared` creates a library that can be linked dynamically with a
+binary.
 
 ## doc
 
