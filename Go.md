@@ -2094,17 +2094,14 @@ io.MultiWriter(file, os.StdOut)
 
 ## json
 
-_Tags_ (strings declared at the end of each field) provide necessary metadata
-between JSON document and Go struct. Without tags decoding and encoding is
-matched against case-insensitive fields names directly.
 ```go
 type Contact struct {
-    Name string `json:"name"`
-    LastName string `json:"last_name"`
+    Name string
+    LastName string
     Address struct {
-        Street string `json:"home"`
-        Number string `json:"cell"`
-    } `json:"address"`
+        Street string
+        Number string
+    }
 }
 ```
 
@@ -2122,11 +2119,11 @@ err = json.NewDecoder(resp.Body).Decode(&contact)
 byte slice.
 ```go
 var JSON = `{
-    "name": "John",
-    "last_name": "Smith",
-    "address": {
-        "streen": "1st Avenue",
-        "number": "5"
+    "Name": "John",
+    "LastName": "Smith",
+    "Address": {
+        "Street": "1st Avenue",
+        "Number": "5"
     }
 }`
 
@@ -2136,21 +2133,41 @@ fmt.Println(contact)
 ```
 
 `MarshalIndent` can be used to do the opposite, to transform data into JSON
-string, _marshaling_. `Marshal` is an identical function, which doesn't have
-additional 2 parameters.
+string, _marshaling_.
 ```go
 contact := make(map[string]interface{})
-contact["name"] = "John"
-contact["last_name"] = "Smith"
-contact["address"] = map[string]interface{}{
-    "street": "1st Avenue",
-    "number": "5",
+contact["Name"] = "John"
+contact["LastName"] = "Smith"
+contact["Address"] = map[string]interface{}{
+    "Street": "1st Avenue",
+    "Number": "5",
 }
 
 // Return byte slice and error.
 // Accepts value of any type, prefix, indent sequence
 data, _ := json.MarshalIndent(contact, "", " ")
 fmt.Println(string(data))
+```
+
+`Marshal` is an identical function, which doesn't have additional 2 parameters.
+If object passed to `Marshal*` functions is a struct, only exported (starting
+from capital letter) fields are encoded.
+
+If struct field name don't match JSON document field name, _tags_ (strings
+declared at the end of each field) can be used to provide necessary metadata
+to establish a mapping. Without tags decoding and encoding is matched against
+case-insensitive fields names directly. Go performs loose matching - both
+`Marshal` and `Unmarchal` do not report errors if fields don't match or
+missing.
+```go
+type Contact struct {
+    Name string `json:"name"`
+    LastName string `json:"last_name"`
+    Address struct {
+        Street string `json:"home"`
+        Number string `json:"cell"`
+    } `json:"address"`
+}
 ```
 
 ## log
