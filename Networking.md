@@ -1,12 +1,6 @@
 Kerberos is a network authentication protocol that uses secret key cryptography
 to provide authentication of credentials sent over the network.
 
-CORS (Cross-Origin Resource Sharing)
-Origin in a scheme (protocol), host (domain) and port
-Web browser block different origin requests unless required headers are
-provided
-Access-Control-Allow-Origin
-
 Origin is the website that the client is visiting, while Cross Origin is an
 address that the Origin asked client to request for some resources (backend,
 images, etc). Client makes a preflight request to Cross Origin (OPTIONS on root
@@ -35,6 +29,7 @@ server will find the correct certificate or return the default one.
 
 + [Standards](#standards)
 + [VLAN](#vlan)
++ [Web](#web)
 + [Tools](#tools)
 + [Certification](#certification)
 + [Learning resources](#learning-resources)
@@ -50,7 +45,7 @@ IEEE - professional association, which amoing other things created many standard
 ## Cables
 
 UTP cables:
-+ straigh through - connecting device to a switch (other end reverses logic for transmitting and receiving)
++ straight through - connecting device to a switch (other end reverses logic for transmitting and receiving)
 + crossover - (old way) connecting switch to a switch or device to device
 
 Auto-MDIX detects the cable type, and adapts if needed
@@ -431,6 +426,16 @@ Flavours:
 + Rapid ST: RSTP (802.1W)
 + Rapid Per-VLAN ST: RPVST+ (Cisco)
 + Multiple ST: MST (802.1S)
+
+# Web
+
+CORS (Cross-Origin Resource Sharing). Origin is defined by combination of a
+scheme (protocol, e.g. http or https), host (domain, subdomain is also a
+different domain) and port; if any part differs, that means that the origin is
+different. To avoid cross origin attacks web browsers block different origin
+requests by default, unless specific headers are provided by the server,
+`Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`,
+`Access-Control-Allow-Headers`. [More info](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS).
 
 # Tools
 
