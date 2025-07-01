@@ -1889,9 +1889,9 @@ func main() {
 
 ## context
 
-Was designed to cover a case when goroutines spawn more goroutine and original
-caller needs to cancel all _subgoroutines_. Context encapsulates a single
-goroutine with all goroutines it spawns, immediate and nested.
+Context is designed to cover a case when goroutines spawn more goroutine and
+original caller needs to cancel all _subgoroutines_. Context encapsulates a
+single goroutine with all goroutines it spawns, immediate and nested.
 
 Context is an interface; the intend is that user can _derive_ contexts to
 replicate nested goroutines structure. `context` package contains 2 functions
@@ -1908,12 +1908,12 @@ parameter of a function).
 import "time"
 
 int main() {
-    ctx, cancel := context.Cancel(context.Background())
     // Takes second argument, duration, and cancels context after it expires.
     // cancel() should be called at least once, in this case we simply call it
     // last. time.Sleep() and cancel() at the end won't be needed anymore.
     // ctx, cancel := context.WithTimeout(context.Background(), 2 * time.Second)
     // defer cancel()
+    ctx, cancel := context.Cancel(context.Background())
     var wg sync.WaitGroup
     wg.Add(1)
     go func(ctx context.Context) {
@@ -2714,6 +2714,215 @@ $ go test -v -run="none" -bench .
 
 `-benchmem` option will also display additional information on number and size
 of memory allocations.
+
+# Web
+
+`http.Handle` registers a handler to handle requests matching a pattern;
+`http.HandleFunc` assigns a function to handle requests.
+
+`http.ListenAndServe` accepts ServMux as a second argument; _nil_ means use the
+default one. `Handle*` methods are actually added to ServMux as handlers.
+`http.ListenAndServeTLS` supports also configuring encrypted traffic.
+```go
+import(
+    "http"
+    "log"
+)
+
+type fooHandler struct {
+    Message string
+}
+
+// Satisfies Handler interface (second argument of htt.Handle)
+func (f *fooHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+    w.Write([]byte(f.Message))
+}
+
+func main() {
+    http.Handle("/foo", &fooHandler{Message: "Hello world! (foo)"})
+
+    http.HandleFunc("/bar", Bar)
+    // Satisfies function signature that HandleFunc accepts
+    func Bar(w http.ResponseWriter, r *http.Request) {
+        w.Write([]byte("Hello world! (bar)"))
+    }
+
+    err := http.ListenAndServe(":3000", nil)
+    if err != nil {
+        log.Fatal(err)
+    }
+}
+```
+
+Some of `Request` object properties:
++ `Method` - string
++ `Header` - `map[string][]string`, also contains several methods to
+  add, update, delete, get items.
++ `Body` - `io.ReadCloser`, returns EOF if body is no present
++ `URL` - contains all different parts, e.g. Path, RawQuery, etc.
+
+Simple Get and Post examples:
+```go
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/ioutil"
+	"log"
+	"net/http"
+)
+
+type fooHandler struct {
+    Message string
+}
+
+// Satisfies Handler interface (second argument of htt.Handle)
+func (f *fooHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+    w.Write([]byte(f.Message))
+}
+
+type user struct {
+	Name string
+	Age int
+}
+
+func userHandler(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		data, err := json.Marshal(user{Name: "John", Age: 30})
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+        w.Header().Set("Content-Type", "application/json")
+		w.Write(data)
+	case http.MethodPost:
+		var user user
+		bodyBytes, err := ioutil.ReadAll(r.Body)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		err = json.Unmarshal(bodyBytes, &user)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		fmt.Printf("Received object: %v\n", user)
+		//...
+		w.WriteHeader(http.StatusCreated)
+	}
+}
+
+func main() {
+    http.Handle("/foo", &fooHandler{Message: "Hello world!"})
+    http.HandleFunc("/user", userHandler)
+	log.Fatal(http.ListenAndServe(":3000", nil))
+}
+```
+
+## Middleware
+
+Middleware is a code that is executed immediately before or after handler
+functions. The goal is to implement common functionality once, and avoid
+duplication, e.g. authentication, session management, logging.
+
+`http.HandlerFunc` accepts and returns the `http.Handler` type, which allows
+executing code before or after the intended handler.
+```go
+func middlewareHandler(handler http.Handler) http.Handler {
+    return http.HandleFunc(func(w http.ResponseWriter, r *http.Request) {
+        // before intended handler
+        handler.ServeHttp(w, r)
+        // after intended handler
+    }
+}
+
+func intendedFunction(w http.ResponseWriter, r *http.Request) {
+    // Business logic
+}
+
+func main() {
+    intendedHandler := http.HandlerFunc(intendedFunction)
+    http.Handle("/foo", middlewareHandler(intendedHandler))
+    http.ListenAndServe(":3000", nil)
+}
+```
+
+## Websocket
+
+Websocket flow:
+1. Client sends HTTP GET request with headers `Connection: Upgrade`,
+   `Upgrade: websocket`, and `Sec-Websocket-Key: key` (ensures connection is
+   not broken or tampered with).
+2. Server responds with HTTP status 101, which indicates that further
+   communication is switching protocols; this response includes same
+   `Connection` and `Upgrade` headers that client had sent before; server also
+   modifies the key sent by the client in the `Sec-Websocker-Accept: key` header
+
+Subrepository of standard Go library contains [websocket package](https://pkg.go.dev/golang.org/x/net/websocket).
+
+```go
+// Custom data structure to unmarshal incoming request from client...
+type message struct {
+    Data string `json:"data"`
+    Type string `json:"type"`
+}
+
+// Custom data structure to send data to client...
+type items struct {
+}
+
+func socket(ws *websocket.Conn) {
+    done := make(chan struct{})
+    fmt.Println("New websocket connection is establised")
+
+    // Separate goroutine with an infinite for loop will be listening to incoming
+    // websocket requests.
+    go func(c *websocket.Conn) {
+        for {
+             var msg message
+             if err := websocket.JSON.Receive(c, &msg); err != nil {
+                 log.Println(err)
+                 break
+             }
+             fmt.Printf("Received message: %s\n", msg
+        }
+        // Will break out of loop if EOF is received
+        close(done)
+    }(ws)
+loop:
+    for {
+        select {
+        case <-done:
+            fmt.Println("Connection was closed")
+            break loop
+        default:
+            // Send some data to client periodically
+            items, err := GetItems()
+            if err := websocket.JSON.Send(ws, items); err != nil {
+                log.Println(err)
+                break
+            }
+            time.Sleep(10 * time.Second)
+
+        }
+    }
+    fmt.Println("Closing websocket connection")
+    defer ws.Close()
+}
+
+func main() {
+    http.Handle("/websocket", websocket.Handler(socket))
+}
+```
+
+Simple Javascript to test websocket from browser:
+```javascript
+let ws = new WebSocket("ws://localhost:3000/websocket")
+ws.send(JSON.stringify({data: "test message from client", type: "test"})
+```
 
 # CLI
 
