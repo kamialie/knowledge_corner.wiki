@@ -44,7 +44,7 @@
     + [os](#os)
     + [reflect](#reflect)
     + [regexp](#regexp)
-    + [string](#string)
+    + [strings](#strings)
     + [sync](#sync)
     + [time](#time)
 + [Testing](#testing)
@@ -83,11 +83,11 @@ Sample program:
 package main
 
 import (
-	"fmt"
+    "fmt"
 )
 
 func main() {
-	fmt.Println("Hello world!")
+    fmt.Println("Hello world!")
 }
 ```
 For build tool to produce an executable there must be a `main` function, which
@@ -126,7 +126,7 @@ func main() {
     // Complex type
     c := complex(3, 4)
     // Split real and imaginary parts; similarly declare multiple variables at
-    // once
+    // once.
     r, i := real(c), imag(c)
     a, b := 3, 5
 
@@ -137,7 +137,7 @@ func main() {
 }
 ```
 
-Dividing integers always is performed as integer division (remainder is
+Dividing integers is always performed as integer division (remainder is
 dropped); the result of a floating number division is a decimal number.
 
 `rune` (`type rune = int32`) is a special type for characters. It was
@@ -145,7 +145,7 @@ specifically designed to cover Unicode characters, which vary in size from 1 to
 4 bytes. Thus, rune is treated as a logical block, instead of raw bytes.
 Looping over strings yields runes.
 
-### Strings
+### String
 
 String types:
 + "example" (with quotes) - interpreted string, handles escape characters as
@@ -192,7 +192,7 @@ func main() {
 
 Uninitialized pointer equals `nil`. Value can not be assigned through
 uninitialized pointer, thus, it should be initialize with `new()` function
-or getting an address of a pre-existing variable.
+or get an address of a pre-existing variable.
 ```go
 package main
 
@@ -476,9 +476,9 @@ var s struct {
 
 // Custom structure
 type user struct {
-	ID int
-	firstName string
-	lastName string
+    ID int
+    firstName string
+    lastName string
 }
 ```
 
@@ -1968,23 +1968,23 @@ func main() {
 
 ## fmt
 
-Implementing Stringer interface in fmt package allows printing out customized
+Implementing String interface in fmt package allows printing out customized
 message for custom types:
 ```go
 import "fmt"
 
 type foo struct {
-	x int
-	y string
+    x int
+    y string
 }
 
 func (f foo) String () string {
-	return fmt.Sprintf("Custom message: %v, %v\n", f.x, f.y)
+    return fmt.Sprintf("Custom message: %v, %v\n", f.x, f.y)
 }
 
 func main() {
-	f := foo{1, "bar"}
-	fmt.Print(f)
+    f := foo{1, "bar"}
+    fmt.Print(f)
 }
 ```
 
@@ -2273,6 +2273,15 @@ int main() {
 }
 ```
 
+Execute other programs with `os/exec` package:
+```go
+import "os/exec"
+
+int main() {
+
+}
+```
+
 ## reflect
 
 Reflection is the ability of application to examine and modify its own
@@ -2337,7 +2346,7 @@ r.FindStringIndex(s) // returns a slice with 2 items: starting index, ending ind
 r.ReplaceAllString(s, replaceTerm)` returns a new string
 ```
 
-## string
+## strings
 
 String is a read-only slice of bytes (not some character set). When a
 modification is made a new slice is created, and the string variable value is
@@ -2466,6 +2475,52 @@ Find out how much time left:
 date := time.Date(...)
 time_remaning := time.Until(date).Hours()
 ```
+
+## template
+
+There are 2 packages in standard library - `text/template` and `html/template`,
+latter adds some security (e.g. against injection attacks) for HTML.
+
+Simple example:
+```go
+import "html/template"
+
+type SimplePage struct {
+     Header string
+     Message string
+}
+
+func main() {
+     page := SimplePage{"This is a simple Page", "Hello, world!"}
+     tmpl, _ := template.New("page").Parse(`<h1>{{.Header}}</h1><p>{{.Message}}</p>`)
+     tmpl.Execute(os.Stdout, page)
+}
+```
+
+_Pipeline_ is a command or sequence of commands, e.g. simple argument, Go function
+call or methods (with arguments) - `{{ println "Hi" }}`, `{{ .SomeFunction
+"Foo"}}`. Commands can also be piped - `{{ "Foo" | .SomeFunction | printf "%s
+%s" "World"}}`.
+
+Loops generally have a form `{{ range pipeline }} foo {{ else }} bar {{ end
+}}`, where `range` is a keyword. Else clause is executed if pipeline has 0
+length. Index and element can be accessed in the following form -
+`{{ range $index, $element := pipeline}}`.
+
+Template functions provide more complex logical structures. [Entire
+list](https://pkg.go.dev/text/template#hdr-Functions), some examples:
+| Function  | Example   |
+|-----------|-----------|
+| and       | `{{ if and true true true }} {{ end }}`   |
+| or        | `{{ if or true false true }} {{ end }}`   |
+| index     | `{{ index .1}}`   |
+| len       | `{{ len . }}`     |
+| not       | `{{ if not false` |
+| print, printf, println    | `{{ println "hi" }}`  |
+
+In addition to functions there are also operators, which evaluate true/false
+expressions, e.g. eq (equal to), ne, lt (less than), le, gt, ge.
+
 
 # Testing
 
