@@ -437,6 +437,16 @@ requests by default, unless specific headers are provided by the server,
 `Access-Control-Allow-Origin`, `Access-Control-Allow-Methods`,
 `Access-Control-Allow-Headers`. [More info](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS).
 
+# Security
+
+## TLS
+
+1. Client accesses a server
+2. Server sends a public key with signed certificate that confirms its identity
+3. Client generates a key and encrypts it with server's public key
+4. Server decrypts client's key with its own private key
+5. Communication continues with client's key (symmetric encryption)
+
 # Tools
 
 `ifconfig.co`, `ifconfig.me` return IP address of the calling host.
@@ -472,6 +482,30 @@ $ curl https://<custom_host>:$PORT/ --resolve <custom_host>:$PORT:$IP --insecure
 Find out your public IP:
 ```shell
 $ curl ifconfig.io
+```
+
+## openssl
+
+Output certificate in human readable form:
+```shell
+$ openssl <certificate_type> -in <certificate_file> -text -noout
+$ openssl x509 -in admin.crt -text -noout
+```
+
+CSR (Certificate Signing Request) can be signed by CA or self-signed (to
+create CA):
+
+Create private key, CSR and certificate:
+```shell
+$ openssl genrsa -out ca.key 2048
+# Create certificate signing request with metadata about the client requesting it
+$ openssl req -new -key ca.key -out ca.csr -subj /CN=example.com
+
+# Sign CSR (self-signed)
+$ openssl x509 -req -in ca.csr -signkey ca.key -out ca.crt -days 360
+
+# Sign other CSRs with CA
+$ openssl x509 -req -in foo.csr -CA ca.crt  -CAkey ca.key -CAcreateserial -out foo.crt
 ```
 
 # Certification
