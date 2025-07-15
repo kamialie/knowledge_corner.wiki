@@ -3324,13 +3324,39 @@ users and cluster components.
 
 ### Certificates
 
+Kubernetes components communicate via REST API. TLS encryption can be
+configured to encrypt communication between cluster components and external
+clients. CA (certificate authority) certificate is usually self-signed. Both
+clients and server would need a copy of this self-signed certificate in order to
+establish a connection (trust); `kube-apiserver` acts as a client for kubelets.
+CSRs for system components, e.g. scheduler, need to include specific common name
+attribute in the form `<namespace>:<component_name` - `system:kube-scheduler`. For
+kubelets - `<namespace>:node:<name_name>`.
+
+`kube-apiserver` certificate should include all names that may be used to
+connect to it, such as `kube-apiserver`, `Kubernetes`, `kubernetes.default`,
+`kubernetes.default.svc`, `kubernetes.default.svc.local` and IP address(es).
+This information can be specified in openssl config file:
+```toml
+[ alt_names ]
+DNS.1 = kubernetes
+DNS.2 = kubernetes.default
+...
+IP.1 = 192.168.0.10
+```
+
+This file is then passed when creating CSR:
+```shell
+$ openssl req -new -key apiserver.key -subj "/CN=system:kube-apiserver" -out apiserver.crt -config openssl.conf
+```
+
 CA and core cluster component certificates and keys, etcd cert setup and more
-are located at `etc/kubernetes/pki`. Service Account tokens are seeded from
-`sa.key` and `sa.pub` also located there.
+are located at `etc/kubernetes/pki` (during `kubeadm` installation). Service
+Account tokens that  are seeded from `sa.key` and `sa.pub` also located there.
 
 `ca.crt` is a CA certificate that is used by clients to trust certificates
-issued by this CA (presented by `apiserver` to encrypt communication). It is
-distributed to:
+issued by this CA (presented by `apiserver` to encrypt communication). During
+`kubeadm` installation it is distributed to:
 + nodes during bootstrapping
 + clients, users, to interact with the cluster (e.g. `kubeconfig`)
 + included in the Secret that is created as part of Service Account
@@ -3388,6 +3414,10 @@ Create a user certificate:
 
 CSR objects are garbage collected from the `apiserver` in 1 hour - CSR approval
 and certificate retrieval must be done within that 1 hour.
+
+Certificate signing operations are performed by `kube-controller-manager`
+component, and are configured by `--cluster-signing-cert-file=ca.crt` and
+`--cluster-signing-key-file=ca.key` options.
 
 ## Service account
 
@@ -3450,12 +3480,14 @@ Admission controller can work in 3 modes:
 
 ## Security automation tools
 
-- Kubescape can scan everything, e.g. cluster, pods, manifests (against CIS
++ Kubescape can scan everything, e.g. cluster, pods, manifests (against CIS
   standards). Also has RBAC visualization, and automated remediation.
-- Checkov is a static code analyzer, which scans Kubernetes manifests.
-- [kube-bench](https://github.com/aquasecurity/kube-bench) (by Aqua Security)
++ Checkov is a static code analyzer, which scans Kubernetes manifests.
++ [kube-bench](https://github.com/aquasecurity/kube-bench) (by Aqua Security)
   focuses on the cluster; makes best effort to follow issues from CIS, may not
   include all tests.
++ [falco](https://falco.org/)
++ [trivy](https://github.com/aquasecurity/trivy)
 
 # kubectl
 
