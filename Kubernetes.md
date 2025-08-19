@@ -60,6 +60,7 @@
 	+ [Authorization](#authorization)
 		+ [RBAC](#rbac)
 	+ [Admission controller](#admission-controller)
+    + [Audit](#audit)
 	+ [Certificate authority](#certificate-authority)
 		+ [Certificates](#certificates)
 	+ [Service account](#service-account)
@@ -3319,6 +3320,54 @@ security policies. For example, ensure all images are from approved
 repositories, or all pods have resource limits set. As it works with various
 other systems, and an organization might not have expertise to write custom
 admission controllers in Go, OPA is a good alternative/complement.
+
+## Audit
+
+`kube-apiserver` logs all requests/responses that go through it.
+`--audit-policy-file` defines a path where audit settings reside;
+`--audit-log-path` defines a path where log file should be generated.
+
+Example audit policy settings file:
+```yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+omitStages:
+  - "RequestReceived"
+rules:
+  - level: RequestResponse
+    resources:
+      - group: ""
+        resources: ["pods", "secrets"]
+    verbs: ["create", "delete", "update"]
+  - level: Metadata
+    resources:
+      - group: ""
+        resources: ["pods/logs", "pods/status"]
+  - level: None
+    users: ["system:kube-proxy"]
+    verbs: ["watch"]
+    resources:
+      - group: ""
+        resources: ["endpoints", "services"]
+```
+
+`level: None` essentially disables logging. Good idea is to disable any logging
+that may expose secret data, such as hardcoded secrets within manifests, and
+`kubectl create secret` commands, which pass in secret data via command
+argument. The rule below disables any logging for `Secrets` resource.
+```yaml
+rules:
+  - level: None
+    resouces:
+      - group: ""
+        resouces: ["secrets"]
+```
+
+Securing audit log file:
++ Tight file system permissions
++ Encryption
++ Controlling overall volume (only necessary data is captured)
++ Version control 
 
 ## Certificate authority
 
