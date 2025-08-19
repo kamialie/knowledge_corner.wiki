@@ -492,6 +492,9 @@ $ openssl <certificate_type> -in <certificate_file> -text -noout
 $ openssl x509 -in admin.crt -text -noout
 ```
 
+PEM format contains raw certificates, starts with `-----BEGIN
+CERTIFICATE-----`.
+
 CSR (Certificate Signing Request) can be signed by CA or self-signed (to
 create CA):
 
@@ -507,6 +510,18 @@ $ openssl x509 -req -in ca.csr -signkey ca.key -out ca.crt -days 360
 # Sign other CSRs with CA
 $ openssl x509 -req -in foo.csr -CA ca.crt  -CAkey ca.key -CAcreateserial -out foo.crt
 ```
+
+Change certificate file format:
+```shell
+# Certificate (.cer) format is likely DER encoded
+$ openssl x509 -in foo.cer -inform DER -outform PEM -out foo.pem
+```
+
+echo | openssl s_client -showcerts -servername gnupg.org -connect gnupg.org:443 2>/dev/null | openssl x509 -inform pem -noout -text
+
+openssl s_client -showcerts -connect auth.docker.io:443 </dev/null 2>/dev/null \
+  | awk '/BEGIN CERTIFICATE/,/END CERTIFICATE/' > ~/intercepting-ca.pem
+
 
 # Certification
 
