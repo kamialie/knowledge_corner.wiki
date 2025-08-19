@@ -256,8 +256,8 @@ be used to interpret results.
 ## CIS
 
 [Center for Internet Security](https://www.cisecurity.org/) is a non-profit
-organization working to share cybersecurity best practices, information, and
-tools. Some information is free, other tools require a membership, such as
+organization that provides cybersecurity best practices, information, and tools.
+Some information is free, other tools require a membership, such as
 [CIS-CAT Pro](https://www.cisecurity.org/cybersecurity-tools/cis-cat-pro).
 [Security configuration benchmarks](https://www.cisecurity.org/cis-benchmarks/),
 which are free, can be used to evaluate your systems on your own.
