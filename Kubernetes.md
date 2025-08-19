@@ -229,7 +229,7 @@ on and starts Pod's containers. Other duties are:
 + executes health checks for Pod/node
 + reports Pod's status, events and resource consumption to `apiserver`
 
-`kubelet` connect to container runtimes through a plugin based interface,
+`kubelet` connects to container runtimes through a plugin based interface,
 [Container Runtime Interface](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-node/container-runtime-interface.md).
 CRI consists of protocol buffers, gRPC API, libraries, and additional
 specifications and tools. In order to connect to interchangeable container
@@ -246,6 +246,11 @@ Default `kubelet` config - `/var/lib/kubelet/config.yaml`.
 
 Also runs container's liveness probes, and deletes containers when Pod is
 deleted from `apiserver`.
+
+`kubelet` has a separate port, 10255, which it listens to to respond to
+unauthenticated requests that are read-only. Ideally, `kubelet` should only
+respond to `kube-apiserver`. Unauthenticated port can be disabled by setting
+`authentication.anonymous.enabled` to `false`.
 
 ---
 
@@ -2438,12 +2443,12 @@ $ curl <service_name>.<namespace>
 
 ### Network Policy
 
-Can be used for managing Pod networking (communication between Pods). Depends
-whether networking plugin supports it. Applies to Pods that match its label
-selector, all Pods in a namespace that match namespace selector, or matching
-CIDR block. Network policies themselves are also namespaced objects, which
-means it applies to pods in that namespace only. Traffic not in a policy is
-implicitly denied. All rules are "allow" rules.
+Controls the traffic between Pods and/or network endpoints (namespaced
+resource - rules apply only to Pods in the same namespace). Depends whether
+networking plugin supports it. Applies to Pods that match its label selector,
+all Pods in a namespace that match namespace selector, or matching CIDR block.
+Traffic not defined in the policy is implicitly denied. All rules are "allow"
+rules.
 
 Common practice is to drop all traffic, then add other policies, which allow
 desired ingress and egress traffic. Default ingress deny example:
