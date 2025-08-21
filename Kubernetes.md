@@ -3590,6 +3590,16 @@ Admission controller can work in 3 modes:
 + [falco](https://falco.org/)
 + [trivy](https://github.com/aquasecurity/trivy)
 
+## Minimal OS
+
+The goal is to remove all unnecessary software, such as package manager, and
+remove capabilities and permissions except absolutely necessary ones, thus,
+reducing security surface.
+
++ [flatcar](https://www.flatcar.org/) - immutable filesystem, automatic updates
++ [bottlerocket](https://bottlerocket.dev/) - minimal worker node image (by
+  AWS, so great support for EKS and ECS, also works with bare metal Kubernetes).
+
 # kubectl
 
 + [cheatsheet](https://kubernetes.io/docs/reference/kubectl/cheatsheet/)
