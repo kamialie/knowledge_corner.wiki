@@ -1384,9 +1384,38 @@ Some options are:
 + `supplementalGroups` - list of additional groups IDs the user is associated
   with
 
-
 By default container runs as a user defined in the image (in Dockerfile; if
 __USER__ directive is omitted, defaults to root).
+
+`seccomp`, secure computing mode, is a Linux kernel feature, which allows
+restricting a process from making calls from user space into the kernel, in
+other words syscalls. Kubernetes has a set of default profiles that can be
+applied, e.g. `RuntimeDefault`. Users can also create custom profiles, where
+individual system calls can be allowed or denied; example profile:
+```json
+{
+    "defaultAction: "SCMP_ACT_ALLOW",
+    "architectures": ["SCMP_ARCH_x86_64"],
+    "syscalls: [
+        {
+            "names": ["mkdir", "mkdirat"],
+            "action": "SCMP_ACT_KILL"
+        }
+    ]
+}
+```
+
+[gvisor](https://gvisor.dev/) can be configured to provide access in a
+controlled fashion to a wider range of system calls. This does come with
+overheads though, and not all workloads may be compatible.
+
+### Mandatory Access Controls
+
+Application (workload) based security system that provides additional security
+on top of Kubernetes/container shared resources model. Applies not only to
+files and directories, but also to to sockets, kernel resources, inter-process
+communication capabilities. AppArmor (Ubuntu) and SELinux (Red Hat) are 2
+popular/main implementations.
 
 ## Metadata
 
@@ -2046,9 +2075,27 @@ spec:
 
 ## LimitRange
 
-Define limits for resource consumption per objects. For example:
+Define limits for resource consumption per objects. Applies to a namespace. For
+example:
 + min/max compute resource per Pod or container
 + min/max storage request per PersistentVolumeClaim
+
+```yaml
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: example
+  namespace: default
+spec:
+  limits:
+    - default:
+        cpu: "500m"
+        memory: "512Mi"
+      defaultRequest:
+        cpu: "200m"
+        memory: "256Mi"
+      type: container
+```
 
 # Observability
 
