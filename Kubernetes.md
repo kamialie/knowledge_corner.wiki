@@ -3148,14 +3148,6 @@ another user, e.g. admin debugging authorization policy.
 
 [Controlling access to the Kubernetes API](https://kubernetes.io/docs/concepts/security/controlling-access/).
 
-```shell
-# check allowed action as current or any given user
-$ kubectl auth can-i create deployments
-$ kubectl auth can-i create deployments --as <user_name>
-$ kubectl auth can-i list pods --as=system:serviceaccount:<namespace>:<service_account>
-$ kubectl get pods -v6 --as=system:serviceaccount:<namespace>:<service_account>
-```
-
 `kubeadm`-based cluster creates a self-signed [CA](#certificate-authority),
 which is used to create certificates for system components and signed user
 certificates. `kubernetes-admin` user is also created, which has all access
@@ -3255,6 +3247,18 @@ $ kubectl create rolebinding newrolebinding --role=newrole --serviceaccount=defa
 
 # ClusterRoleBinding
 $ kubectl create clusterrolebinding <name> --clusterrole=view --user=<user_name>
+```
+
+Verify permissions:
+```shell
+# Check allowed action as current or any given user
+$ kubectl auth can-i create deployments
+$ kubectl auth can-i create deployments --as <user_name>
+$ kubectl auth can-i list pods --as=system:serviceaccount:<namespace>:<service_account>
+$ kubectl get pods -v6 --as=system:serviceaccount:<namespace>:<service_account>
+
+# Get a summary for all resources
+$ kubectl auth can-i --list --namespace=foo
 ```
 
 #### Role and ClusterRole
@@ -3452,35 +3456,32 @@ $ openssl req -new -key apiserver.key -subj "/CN=system:kube-apiserver" -out api
 ```
 
 CA and core cluster component certificates and keys, etcd cert setup and more
-are located at `etc/kubernetes/pki` (during `kubeadm` installation). Service
-Account tokens that  are seeded from `sa.key` and `sa.pub` also located there.
+are located at `/etc/kubernetes/pki` (during `kubeadm` installation). Service
+Account tokens that are seeded from `sa.key` and `sa.pub` also located there.
 
 `ca.crt` is a CA certificate that is used by clients to trust certificates
-issued by this CA (presented by `apiserver` to encrypt communication). During
-`kubeadm` installation it is distributed to:
+issued by this CA (presented by `apiserver` to encrypt communication). `ca.key`
+is a private key that is matched with `ca.crt`. During `kubeadm` installation it
+is distributed to:
 + nodes during bootstrapping
 + clients, users, to interact with the cluster (e.g. `kubeconfig`)
 + included in the Secret that is created as part of Service Account
 
-`ca.key` is a private key that is matched with `ca.crt`.
-
 `apiserver` exposes an API to create and sign x509 certificates (through
-Certificate Signing Request, CSR).
-
-Create a user certificate:
-+ create a private key (openssl or cfssl)
+Certificate Signing Request, CSR). To create a user certificate:
+1. Create a private key (openssl or cfssl)
 	```shell
 	$ openssl genrsa -out <user_name>.key 2048
 	```
-+ create a CSR (openssl or cfssl), needs to be base64 encoded, header and
+2. Create a CSR (openssl or cfssl), needs to be base64 encoded, header and
   trailer need to be trimmed out
 	```shell
 	# CN - username
 	# O - group
-	$ openssl req -new -key <user_name>.key -out <user_name>.csr -subj "/CN=new_user"
+	$ openssl req -new -key <user_name>.key -out <user_name>.csr -subj "/CN=<user_name>"
 	$ cat <user_name>.csr | base64 | tr -d '\n','%' > <user_name>.base64.csr
 	```
-+ create and submit CSR object
+3. Create and submit CSR object
 	```yaml
 	apiVersion: certificates.k8s.io/v1
 	kind: CertificateSigningRequest
@@ -3498,16 +3499,16 @@ Create a user certificate:
 	$ kubectl apply -f <csr>.yaml
 	$ kubectl get csr
 	```
-+ approve CSR
+4. Approve CSR
 	```shell
 	$ kubectl certificate approve <csr_name>
 	```
-+ retrieve certificate
+5. Retrieve certificate
 	```shell
 	$ kubectl get certificatesigningrequests <csr_name> \
 		-o jsonpath='{ .status.certificate }' | base64 --decode > <user_name>.crt
 	```
-+ configure local client credentials
+6. Configure local client credentials
     ```shell
     kubectl config set-credentials <user_name> \
         --client-certificate=<user_name>.crt --client-key=<user_name>.key
