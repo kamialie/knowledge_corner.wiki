@@ -1387,11 +1387,16 @@ Some options are:
 By default container runs as a user defined in the image (in Dockerfile; if
 __USER__ directive is omitted, defaults to root).
 
+### seccomp
+
 `seccomp`, secure computing mode, is a Linux kernel feature, which allows
 restricting a process from making calls from user space into the kernel, in
 other words syscalls. Kubernetes has a set of default profiles that can be
-applied, e.g. `RuntimeDefault`. Users can also create custom profiles, where
-individual system calls can be allowed or denied; example profile:
+applied through `securityContext.seccompProfile.type` property, e.g.
+`RuntimeDefault`.
+
+Users can also create custom profiles, where individual system calls can be
+allowed or denied; example profile:
 ```json
 {
     "defaultAction: "SCMP_ACT_ALLOW",
@@ -1405,9 +1410,33 @@ individual system calls can be allowed or denied; example profile:
 }
 ```
 
+Profiles should be available on the Kubernetes node, specifically at
+`/var/lib/kubelet/seccomp` directory. Pod definition with custom profile would
+be:
+```yaml
+...
+spec:
+  securityContext:
+    seccompProfile:
+      type: Localhost
+      localhostProfile: profiles/custom-seccomp.json
+```
+
 [gvisor](https://gvisor.dev/) can be configured to provide access in a
 controlled fashion to a wider range of system calls. This does come with
 overheads though, and not all workloads may be compatible.
+
+### sysctl
+
+`sysctl` section allows Pods to manipulate kernel parameters. Not all parameters
+can be updated; Kubernetes distinguishes _safe_ and _unsafe_ parameters, safe
+ones must be namespaced and:
++ must not have any influence on any other pod on the node
++ must not allow to harm the node's health
++ must not allow to gain CPU or memory resources outside of the resource limits of a pod
+
+More on [using sysctl in a Kubernetes
+cluster](https://kubernetes.io/docs/tasks/administer-cluster/sysctl-cluster/).
 
 ### Mandatory Access Controls
 
