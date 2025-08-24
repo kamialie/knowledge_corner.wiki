@@ -461,6 +461,15 @@ $ netstat -ano
 $ netstat -tulp
 ```
 
+## netcat
+
+Swiss knife for anything TCP or UDP related!
+
+```shell
+# Simple HTTP server on port 8000
+$ printf 'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\n\r\nHello' | nc -l 8000
+```
+
 ## route
 
 ## traceroute
