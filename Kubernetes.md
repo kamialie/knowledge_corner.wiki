@@ -359,7 +359,7 @@ customizable):
 	# List join token
 	$ kubeadm token list
 	# Regenerate join token
-	$ kubeadm token create
+	$ kubeadm token create --print-join-command
 	```
 8. Start add-on Pods (DNS, `kube-proxy`, etc)
 
@@ -1422,9 +1422,13 @@ spec:
       localhostProfile: profiles/custom-seccomp.json
 ```
 
-[gvisor](https://gvisor.dev/) can be configured to provide access in a
+[gVisor](https://gvisor.dev/) can be configured to provide access in a
 controlled fashion to a wider range of system calls. This does come with
 overheads though, and not all workloads may be compatible.
+
+[katacontainers](https://katacontainers.io/) provides similar feature as
+gVisor, sandboxing containers; exposes a _new_ kernel (thus, feels similar to
+VM) per container, but it is meant to be lightweight.
 
 ### sysctl
 
@@ -3060,8 +3064,9 @@ spec:
 Similar to `ConfigMap`, but is used to store sensitive data.
 
 Secret resource is namespaced, and only Pods in the same namespace can
-reference a given Secret. Always stored in memory (tmpfs), as opposed to
-physical storage for ConfigMaps. Maximum size is 1MB.
+reference a given Secret. Always stored in memory (tmpfs) of the Pod, as opposed
+to physical storage for ConfigMaps. Maximum size is 1MB. Secret object is
+stored in etcd, by default, in unencrypted form (just base64).
 
 Values must be base64 encoded (when applying manifest, CLI automatically
 encodes data). The reason for base64 coding is that values could also be binary
@@ -3085,15 +3090,17 @@ $ echo -n "admin" | base64
 $ echo -n "password" | base64
 ```
 
-Secret types:
-+ `generic` - creating secrets from files, directories or literal values
-+ `TLS` - private-public encryption key pair; supply both Kubernetes public key
-  certificate encoded in PEM format and the private key of that certificate
+Secret types (not all):
++ generic (Opaque) - creating secrets from files, directories or literal
+  values
++ tls (`kubernetes.io/tls`) - private-public encryption key pair; supply both
+  Kubernetes public key certificate encoded in PEM format and the private key of
+  that certificate:
 	```shell
 	$ kubectl create secret tls tls-secret --cert=tls.cert --key=tls.key
 	```
-+ `docker-registry` - credentials for a private docker registry (Docker Hub,
-  cloud based container registries)
++ docker-registry (`kubernetes.io/dockerconfigjson`) - credentials for a
+  private docker registry (Docker Hub, cloud based container registries)
 
 Can be exposed to a Pod as environment variable or volume/file, latter being
 able to be updated and reflected in a Pod. A Secret can be marked as
@@ -3587,7 +3594,8 @@ built-in admission controller, [Pod Security Admission](https://kubernetes.io/do
 
 1. Privileged - unrestricted, also known as privilege escalations
 2. Baseline - minimally restrictive, which prevents known privilege
-   escalations, allows the default Pod configuration
+   escalations, allows the default Pod configuration; allows some linux
+   capabilities?
 3. Restricted - heavily restricted, follows current Pod hardening best
    practices
 
@@ -3609,6 +3617,18 @@ Admission controller can work in 3 modes:
 + warn - policy violations trigger user-facing warnings, but otherwise are
   allowed
 
+Modes and policies can be mixed and matched, e.g.:
+```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: test
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+```
+
 ## Security automation tools
 
 + Kubescape can scan everything, e.g. cluster, pods, manifests (against CIS
@@ -3617,8 +3637,9 @@ Admission controller can work in 3 modes:
 + [kube-bench](https://github.com/aquasecurity/kube-bench) (by Aqua Security)
   focuses on the cluster; makes best effort to follow issues from CIS, may not
   include all tests.
-+ [falco](https://falco.org/)
-+ [trivy](https://github.com/aquasecurity/trivy)
++ [falco](https://falco.org/) - detects and notifies runtime security threads
+  across hosts, containers, and cloud environment.
++ [trivy](https://github.com/aquasecurity/trivy) - image scanning
 
 ## Minimal OS
 
@@ -3691,6 +3712,9 @@ Change manifest and object from cli (in JSON parameter specify field to change
 from root):
 ```shell
 $ kubectl patch <object_type> <name> -p <json>
+
+# Example with complicated (big) secret object
+$ kubectl patch secret example -p '{"data":{"password":"<base64_encoded_value"}}'
 ```
 
 ### Troubleshooting
