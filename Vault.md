@@ -26,8 +26,12 @@ contains both client and server applications.
 	+ [Authentication](#authentication)
 	+ [Auditing](#auditing)
 + [Configuration](#configuration)
+	+ [General settings](#general-settings)
 	+ [Listener](#listener)
 	+ [Storage](#storage)
+	+ [High availability](#high-availability)
+	+ [Seal settings](#seal-settings)
+	+ [Telemetry](#telemetry)
 + [UI](#ui)
 + [CLI](#cli)
 	+ [Management](#management)
@@ -99,22 +103,25 @@ Properties:
 + UI enabled
 
 ```shell
-# start a dev server
+# Start a dev server
 $ vault server -dev
 
-# to configure Vault client set VAULT_ADDR variable
+# To configure Vault client set VAULT_ADDR variable
 $ export VAULT_ADDR='http://127.0.0.1:8200'
 
-# provide the token, VAULT_TOKEN, to interact with Vault
-$ export VAULT_TOKEN=value
+# Root token is automatically configured in token helper; command below should
+# have same value for id field as the output of dev server
+$ vault token lookup
 ```
 
 ## Seal/Unseal
 
-All data stored by Vault is encrypted by key in a keyring, which is encrypted by
-the master key, which is encrypted by the seal key. Every initialized Vault
-server starts in a _sealed_ state. Prior to _unsealing_ only _unseal_ and check
-the status of the _seal_ commands are available (via API or CLI).
+All data stored by Vault is encrypted by key in a keyring (stored in the storage
+backend), which is encrypted by the master key (stored in the backend), which is
+encrypted by the seal key (stored externally, shamir seal or KMS). Every
+initialized Vault server starts in a _sealed_ state. Prior to _unsealing_ only
+_unseal_ and check the status of the _seal_ commands are available (via API or
+CLI).
 
 Default configuration uses [Shamir seal](https://en.wikipedia.org/wiki/Shamir%27s_Secret_Sharing),
 which splits unseal key into multiple shards. Certain threshold of shards (any
@@ -123,7 +130,8 @@ correct until _threshold_ number of keys is passed in (nature of the
 algorithm). Unseal process is stateful. It is intended that multiple operators
 enter keys (so should be possible from multiple locations). Number of key
 shares and threshold number can not be the same - number of shares must be
-greater than threshold by at least one.
+greater than threshold by at least one. Key shares can also do other privileged
+actions: generate new root token, new unseal key, and recovery token.
 
 Single operator (with sudo permission on `sys/seal` path) can seal Vault again.
 All state is cleared from memory, including encryption key. Vault server also
@@ -134,7 +142,8 @@ During UI initialization use `keys` (not `keys_base64`) to enter _Unseal key
 portion_.
 
 ```shell
-# Initializa server and set custom number of shares and threshold
+# Initializa server and set custom number of shares and threshold;
+# default is 5 and 3
 $ vault operator init -key-shares=6 -key-threshold=4
 
 # Unseal (enter threshold number of keys, one by one)
@@ -157,7 +166,7 @@ using Auto Unseal these operations require recovery keys instead. Initializing
 with an Auto Unseal yields recovery keys.
 
 ```shell
-# Initializa server with auto-unseal and set custom recovery shares
+# Initialize server with auto-unseal and set custom recovery shares
 $ vault operator init -recovery-shares=6 -recovery-threshold=4
 ```
 
@@ -177,8 +186,8 @@ _leases_ - metadata such as time duration, renewability, etc.
 
 A _lease_ can be revoked - secret is immediately invalidated and renewals are
 prevented. Can be done manually via API, CLI, or automatically by Vault (when
-lease is expired). When a token is revoked, all associated leases will be
-revoked as well.
+lease is expired). When a token is revoked or is expired, all associated leases
+will be revoked as well.
 
 `lease_id` is a unique identifier for a _lease_ - can be obtained by `vault
 read` command. Used in _lease_ management commands, such as `vault lease
@@ -189,7 +198,7 @@ from. Prefix can be used to revoke tree of secrets, f.e. `vault lease revoke
 _Lease duration_ is TTL in seconds for which _lease_ is valid. Consumer must
 renew the lease within that time. User can optionally request a specific amount
 of remaining on the lease (`increment`) - _from the current time_. Secrets
-engine may ignore `increment` argument, thus, return value should always be
+engine may ignore `increment` argument, thus, returned value should always be
 inspected. Lease duration is calculated at request time plus `increment`.
 `increment` can be shorter than initial TTL, but if new duration exceeds maximum
 TTL, then Vault sets lease duration to the maximum remaining TTL.
@@ -204,8 +213,9 @@ $ vault list sys/leases/lookup/consul/creds/<name>
 
 # View properties
 $ vault write sys/lease/lookup lease_id=<lease_id>
+$ vault lease lookup <lease_id>
 
-# Renew
+# Renew, optionally pass -increment parameter
 $ vault lease renew <lease_id>
 
 # Revoke
@@ -213,6 +223,13 @@ $ vault lease revoke <lease_id>
 # Revoke all leases associated with a path
 $ vault lease revoke -prefix <prefix_path>
 ```
+
+When lease is revoked, Vault, by default, sends asynchronous request to secrets
+engine to remove the secret, and eventually gets a confirmation. To force Vault
+to wait for that confirmation use `-sync` option. If secrets engines encounters
+errors or is down, Vault will propagate that error by default; add `-force`
+parameter to remove leases nonetheless, and manually verify that secrets are
+actually removed.
 
 ## Tokens
 
@@ -225,22 +242,22 @@ $ vault lease revoke -prefix <prefix_path>
 Tokens is the core authentication method. Token auth (`Token store`) is
 automatically enabled and can not be disabled. It is responsible for creating
 and storing tokens, and doesn't have login capability except existing token.
-Tokens can be created via auth methods (f.e. GitHub) or parent tokens. Root
-token can also be created through special process. Authenticating a second time
-returns a new token, but does not invalidate the original token.
+Tokens can be created via auth methods, e.g. GitHub, or parent tokens.
+Authenticating a second time returns a new token, but does not invalidate the
+original token.
 
 Policies are attached to token, which control what token owner is allowed to do.
 Tokens also include creation time, renewal time, and more, which is included in
-audit logs. By default, child token inherits policies from its parent.
+audit logs.
 
 Tokens created by the current token become its children. When parent token is
-revoked all of its children and hierarchy is revoked alongside all leases.
+revoked all of its children and hierarchy is revoked alongside all leases. By
+default, child token inherits policies from its parent.
 
-Tokens can be limited by a number of uses. Token with use limit expires at the
+Tokens can be limited by number of uses. Token with used limit expires at the
 end of the last use regardless of TTL.
-
 ```shell
-# Create repiodic token
+# Create periodic token
 $ vault token create -use-limit=2
 ```
 
@@ -248,6 +265,8 @@ Batch tokens are encrypted blobs that carry enough information to be used for
 Vault actions, but lack features of service tokens. Create batch token with
 `-type=batch` parameter. Batch token can not be root, therefore, specify policy
 as well, when creating batch token as root. Batch tokens can not be revoked.
+Best use case if provisioning large number of short lived tokens, e.g. pods in
+Kubernetes that need to access a specific secret.
 | Characteristic	| service	| batch	|
 |-------------------|:---------:|:-----:|
 | can be root		| yes		| no	|
@@ -257,9 +276,12 @@ as well, when creating batch token as root. Batch tokens can not be revoked.
 | has cubbyhole		| yes		| no	|
 | revoked with parent (if not orphan)	| yes	| stops working	|
 | storage			| persistent	| not stored	|
-| ID prefix			|  `s.`		| `b.`	|
+| ID prefix			|  `hvs`	| `hvb`	|
 | can be used across Performance Replication clusters	| no	| yes	|
 | creation scales with performance standby node count	| no	| yes	|
+
+Recovery tokens are used when Vault isn't starting properly and need to run in
+recovery mode.
 
 ### Token accessor
 
@@ -290,15 +312,15 @@ $ vault token lookup -accessor <id>
 Root token is the one that has root policy attached to it. Root token can
 perform any actions in Vault and is the only type that can be set to never
 expire. There are 3 ways to create root token:
-1. initial root token generated by `vault operator init` (never expires)
-2. using another root token (root token with expiration can not create root
+1. Initial root token generated by `vault operator init` (never expires)
+2. Using another root token (root token with expiration can not create root
   token that never expires)
 3. `vault operator generate-root` with the permission of a quorum of unseal key
-  holders, [example](https://learn.hashicorp.com/tutorials/vault/generate-root)
+  holders, [example](https://developer.hashicorp.com/vault/docs/commands/operator/generate-root)
 
-Best practice is to use root token just for initial setup and revoke it
-afterwards. Create one on the fly with 3rd option and revoke when no longer
-needed.
+Best practice is to use root token just for initial setup (creating an admin
+policy and assigning it to a role) and revoke it afterwards. Create one on the
+fly with 3rd option and revoke when no longer needed.
 
 ---
 
@@ -307,10 +329,13 @@ needed.
 Every non-root token has a time-to-live (TTL) associated with it, which is a
 current period of validity since either the token's creation time or last
 renewal time, whichever is more recent. After the current TTL is up, the token
-is revoked along with its associated leases and children tokens.
+is revoked along with its associated leases and children tokens. TTL for root
+token can be optionally set.
 
 If the token is renewable, it can be renewed to extend its TTL before it
 expires. Token can be repeatedly renewed until it reaches its maximum TTL.
+Not providing new TTL implicitly applies original TTL increment. If increment
+exceed max TTL, it is capped with a warning.
 
 #### general case
 
@@ -337,17 +362,25 @@ $ vault auth enable -max-lease-ttl=700h <auth_method>
 #### explicit max TTL
 
 Explicit max TTL can be set on token itself, which becomes it's hard limit
-(overrides general case settings). Can be set explicitly in command or
-implicitly through configuration.
+(overrides general case settings). If no TTL is specified, it is set to the
+value of max TTL. The latter can be set explicitly in command or implicitly
+through configuration (more specific can only be set shorter, but not longer
+than more generic, e.g. auth method max TTL can not be longer than system max
+TTL):
++ system max TTL
++ mount max TTL - auth methods and secrets engines
++ auth method max TTL
 
 ---
 
 #### periodic tokens
 
-Periodic tokens have a TTL (validity period), but no max TTL. At renewal time
-TTL is set again to configured value at issue time (`-increment` parameter is
-ignored). As long as renewal is within TTL, token will never expire (the only
-way to have unlimited time, except root tokens).
+Periodic tokens can be renewed unlimited number of times, and do not have
+implicit max TTL (can still be optionally set explicitly). At renewal time TTL
+is set to original increment value, which is set with `-period` parameter
+(`-increment` parameter for renew command is ignored). As long as renewal is
+within TTL, token will never expire (the only way to have unlimited time, except
+root tokens).
 
 Can be created:
 + by having sudo capability or a root token with the `auth/token/create`
@@ -404,9 +437,12 @@ provided as an argument.
 ```shell
 # Create new token
 $ vault token create
-
 # Create new token, attach a policy and set ttl
 $ vault token create -policy=<policy_name> -ttl=60s
+
+# -display-name and -metadata can be used to easily distinguish tokens later,
+# metadata is a key value pair that can be specified multiple times
+$ vault token create -display-name="admin" -metadata=app=sample
 
 # Login with token
 $ vault login <token>
@@ -487,13 +523,15 @@ Response wrapping is per-request and is triggered by providing desired TTL for
 wrapping token: `X-Vault-Wrap-TTL` for API, `-wrap-ttl` for CLI.
 
 ```shell
+# Pass -wrap-ttl=<duration> to wrap original secret data
 # Request wrapping token (actual token is saved in cubbyhole)
-$ vault <command> create -wrap-ttl=<duration> <path>
 $ vault token create -wrap-ttl=5m
+# Wrap value of a key
 $ vault kv get -wrap-ttl=2h secrets/<path>
 
 # Unwrap actual token
 $ vault unwrap <wrapping_token>
+
 # Or authenticate as wrapping token and run unwrap command
 $ VAULT_TOKEN=<WRAPPING_TOKEN> vault unwrap
 # Or authenticate via login command
@@ -506,8 +544,7 @@ $ vault unwrap
 + `sys/wrapping/unwrap` - get the original secret
 + `sys/wrapping/rewrap` - migrate data to a new response-wrapping token
 + `sys/wrapping/wrap` - a helper endpoint that echoes back the data sent to it
-in a response-wrapping token
-
+  in a response-wrapping token
 
 ## Policies
 
@@ -926,7 +963,7 @@ operations are forwarded to the corresponding secrets engine.
 
 Secrets engine can work in one of the following ways:
 + store sensitive data in Vault (storage backend)
-+ generate sensitive data (f.e. certificate)
++ generate sensitive data (e.g. certificate)
 + encrypt existing data
 
 Path prefix is used to determine (longest prefix match) which secrets engine
@@ -982,19 +1019,20 @@ $ vault write <secrets_engine_path>/<engine_specific_endpoint>
 
 ---
 
-Dynamics secret is a way to provide temporary credentials to clients (f.e.
+Dynamics secret is a way to provide temporary credentials to clients (e.g.
 application) instead of long lived credentials (since application could reveal
 secrets in logs, error reports, monitoring and so on). Also each client gets a
 unique set of credentials. This makes it easy to revoke the compromised
 secret that affects only one client. Dynamic secrets are generated when they
-are accessed (do not exist until they are read).
+are accessed (do not exist until they are read). [Leases](#lease-renew-and-revoke)
+manage dynamic secret lifecycle.
 
 ## KV
 
 Simple key/value store. KV Secrets Engine has 2 versions: `kv` and `kv-v2`,
-which is a versioned `kv` engine. By default [KV Secrets Engine](https://www.vaultproject.io/docs/secrets/kv/kv-v2)
+which is a versioned `kv` engine. By default [KV Secrets Engine](https://developer.hashicorp.com/vault/docs/secrets/kv/kv-v2)
 (`kv-v2`) is enabled at `secret/` when running in dev mode. Version 1 can be
-upgraded to version 2, but not vice versa.
+upgraded to version 2, but not vice versa. Keys must be strings.
 
 ```shell
 # Enable v1
@@ -1003,6 +1041,9 @@ $ vault secrets enable -version=1 kv
 # Enable v2
 $ vault secrets enable -version=2 kv
 $ vault secrets enable kv-2
+
+# List available keys and segments
+$ vault kv list <path>
 ```
 
 Key/value pairs can be passed in 2 ways:
@@ -1033,15 +1074,15 @@ Omitting the `version` parameter when reading secrets, returns the latest
 version of the secrets at the path. By default keeps up to 10 version.
 
 Includes key metadata, thus, path is separated between `data`, where key and
-it's value are located, and `metadata`, where key metadata is located. F.e. kv
-secrets engine enabled at `secret` path and a secret with a key value of `new`
-will have the following paths generated:
+it's value are located, and `metadata`, where key metadata is located. For
+example, kv secrets engine enabled at `secret` path and a secret with a key
+value of `new` will have the following paths generated:
 + `secret/data/new`
 + `secrets/metadata/new`
 
 Creating secrets at the same path replaces existing data (fields are not
 merged) and results in the next version. However, `patch` command can be used
-to create new version with merged fields:
+to create new version with merged fields (only supported with version 2):
 ```shell
 $ vault kv patch secret/<path> key=value
 ```
@@ -1054,13 +1095,17 @@ $ vault kv get -version=1 secret/<path>
 $ vault kv delete -versions="4,5" secret/<path>
 # Undelete version
 $ vault kv undelete -versions=5 secret/<path>
-# Permanently delete
+# Permanently delete a key version
 $ vault kv destroy -versions=4 secret/<path>
 # Delete all versions
 $ vault kv metadata delete secret/<path>
 
 # View metadata of secret
 $ vault kv metadata get secret/<path>
+
+# Restore the previous value
+$ vault kv rollback <path>
+$ vault kv rollback -version=2 kv/wepapp/apikeys
 
 # View configurations
 $ vault read secret/config
@@ -1070,6 +1115,11 @@ $ vault write secret/config max_versions=4
 $ vault kv metadata put -max-versions=4 secret/<path>
 # Set automatic deletion on a path (not destroyed)
 $ vault kv metadata put -delete-version-after=40s secret/<path>
+
+# View metadata about a key
+$ vault kv metadata get <path>
+# Permanently delete a key and all metadata
+$ vault kv metadata delete <path>
 ```
 
 Supports _Check-And-Set_ operation to prevent unintentional overwrite. Can be
@@ -1088,10 +1138,12 @@ $ vault kv put -cas=1 secret/<path> key=value
 ## Cubbyhole
 
 Acts as a special "locker" for secrets. Used for [response wrapping](#response-wrapping).
-Namespaced under particular token.
-
 Enabled by default at `cubbyhole` path. Can not be disabled or removed. All
-tokens can read and write to cubbyhole by `default` policy.
+tokens can read and write to cubbyhole via `default` policy.
+
+A cubbyhole is created for each service account (even root token can't access
+it); access is scoped for that particular token, which can write and read
+arbitrary data to it. Destroyed along the with token.
 
 Can be used as a private storage - only wrapping token that created secret can
 access it (root token can not access it either). If that token expires or is
@@ -1103,16 +1155,21 @@ $ vault read cubbyhole/<PATH>
 
 ## Identity
 
-Identity (client) management solution for Vault. Enabled
-by default, can not be disabled, moved or duplicated. Each client is mapped as an _entity_,
-while each account (or auth method object) is mapped as an _alias_. An _entity_ may have multiple
-_aliases_ associated with it. Policies can be attached to _alias_ and/or to
-_entity_. Capabilities granted to token via _entities_ are an addition to
-existing capabilities.
+Identity (client) management solution for Vault. Enabled by default, can not be
+disabled, moved or duplicated. Each client (authenticated user) is mapped as an
+_entity_; `vault token lookup` has an `entity_id` field. Identity to
+authentication method mapping is an _alias_; an _entity_ may have multiple
+_aliases_ associated with it. Policies can be attached to _alias_
+and/or to _entity_. Capabilities granted to token via _entities_ are an addition
+to existing capabilities.
+
+Vault creates an entity, when a client does a login first time, if it doesn't
+already exist. Vault administrator can create an entity even before than; also
+an alias (entity + auth method).
 
 The alias name in combination with the authentication backend mount's accessor,
 serve as the unique identifier of an alias.
-[Auth methods and how they form aliases](https://www.vaultproject.io/docs/secrets/identity#mount-bound-aliases).
+[Auth methods and how they form aliases](https://developer.hashicorp.com/vault/docs/secrets/identity#mount-bound-aliases).
 
 Policies attached directly to token generally act as static policies, since
 association is updated only at creation or renewal time. With identities each
@@ -1120,26 +1177,26 @@ request is assessed to check which policies are assigned, thus, resulting in
 more dynamic policy association.
 
 Setup example:
-1. create 3 policies: base, first account and second account
-2. get _mount accessor_ of auth method used for each account (example below
+1. Create 3 policies: base, first account and second account
+2. Get _mount accessor_ of auth method used for each account (example below
 gets value for userpass auth method)
 	```shell
 	$ vault auth list -format=json | jq -r '.["userpass/"].accessor' > accessor.txt
 	```
-3. create an entity (attach base policy, add custom metadata)
+3. Create an entity (attach base policy, add custom metadata)
 	```shell
 	$ vault write identity/entity name=<entity_name> policies=<base_policy_name> \
 		metadata=organization="ACME Inc." \
 		metadata=team="QA"
 	```
-4. attach account to entity (previous command outputs `entity_id`)
+4. Attach account to entity (previous command outputs `entity_id`)
 	```shell
 	$ entity_id=$(vault read identity/entity/name/<entity_name> -format=json | jq .data.id -r
 	$ vault write identity/alias name=<account_username> \
 		canonical_id=<entity_id> \
 		mount_accessor=<accessor>
 	```
-5. review entity details
+5. Review entity details
 	```shell
 	$ vault read identity/entity/id/<entity_id>
 	```
@@ -1155,12 +1212,12 @@ group (Vault membership management). Specify `member_entity_ids` and/or
 `member_group_ids` to add members.
 
 Setup example:
-1. create and upload group policy
-2. get entity id
+1. Create and upload group policy
+2. Get entity id
 	```shell
 	$ vault read identity/entity/name/<entity_name> -format=json | jq .data.id -r
 	```
-3. create _group_, attach policy and member IDs (entity ID)
+3. Create _group_, attach policy and member IDs (entity ID)
 	```shell
 	$ vault write identity/group name=<group_name> \
 		policies=<group_policy> \
@@ -1175,36 +1232,36 @@ alias. Changes made in the outside group get reflected in Vault only upon
 subsequent login or renewal operation.
 
 Setup example (GitHub):
-1. get _mount accessor_ for GitHub auth method:
+1. Get _mount accessor_ for GitHub auth method:
 	```shell
 	$ vault auth list -format=json | jq -r '.["github/"].accessor' > accessor.txt
 	```
-2. configure to point to your organization
+2. Configure to point to your organization
 	```shell
 	$ vault write auth/github/config organization=<organization_name>
 	```
-3. create external group
+3. Create external group
 	```shell
 	$ vault write identity/group name=<group_name> \
 		policies=<policy_name> \
 		type="external" \
 		metadata=organization="Product Education"
 	```
-4. create _group alias_
+4. Create _group alias_
 	```shell
 	$ vault write identity/group-alias name=<group_alias_name> \
 		mount_accessor=$(cat accessor.txt) \
 		canonical_id="<group_ID>"
 	```
 
-[Identity tokens](https://www.vaultproject.io/docs/secrets/identity#identity-tokens)
+[Identity tokens](https://developer.hashicorp.com/vault/docs/secrets/identity#identity-tokens)
 
 ## Transit
 
-[Documentation](https://www.vaultproject.io/api-docs/secret/transit)
+[Documentation](https://developer.hashicorp.com/vault/api-docs/secret/transit)
 
 Provides encryption as a service (does not store data).
-[List of supported key types](https://www.vaultproject.io/docs/secrets/transit#key-types).
+[List of supported key types](https://developer.hashicorp.com/vault/docs/secrets/transit#key-types).
 
 Supported actions:
 + encrypt/decrypt
@@ -1501,13 +1558,18 @@ Identities have leases associated with them. User must reauthenticate after
 given lease period. Identities can be renewed to avoid reauthentication - just
 renew token with `vault token renew <token>`.
 
+API endpoints:
++ `/sys/auth` - mount and tune auth methods
++ `/auth` - configure and interact with auth, e.g. login, create users, etc.
+
 ---
 
-[Available methods](https://www.vaultproject.io/docs/auth)
+[Available methods](https://developer.hashicorp.com/vault/docs/auth)
 
 Auth method is available at `auth/<path>` after being enabled, f.e.
 `auth/github/`. However, they are enabled at `/sys/auth`, thus, user that
-enables auth method needs access to that path.  Default path is auth method
+enables auth method needs access to that path. Multiple authentication plugins
+can be mounted multiple times at different paths; default path is auth method
 name.
 
 Userpass, Approle, Token (enabled by default) methods are built-in.
@@ -1515,19 +1577,27 @@ Userpass, Approle, Token (enabled by default) methods are built-in.
 All CLI examples below will use default path (name of method), but it can be set
 to anything else with `-path` parameter when auth method is being enabled.
 
-+ [AppRole](#approle)
-+ [Userpass](#userpass)
+Auth method categories:
++ Vault native (built-in):
+    + Token - enabled by default, can not be moved or deleted, and there can be
+      only one instance of Token auth method.
+    + [AppRole](#approle)
+    + [Userpass](#userpass)
++ Cloud provider - AWS, GCP, Azure, Okta
++ Cloud native - Kubernetes, OIDC, SAML, JWT
++ Traditional - LDAP, RADIUS, Kerberos, TLS certificates
 
 ### AppRole
 
-[Documentation](https://www.vaultproject.io/docs/auth/approle)
+[Documentation](https://developer.hashicorp.com/vault/docs/auth/approle)
 
 Credentials are `RoleID` and `SecretID` (similar to username and password).
-`SecretID` can be constrained by CIDR address.
+`SecretID` can be constrained by CIDR address. Useful when no IAM service is
+available.
 
 Setup:
-1. enable AppRole
-2. create policy, f.e.
+1. Enable AppRole
+2. Create policy, f.e.
 	```hcl
 	# Login with AppRole
 	path "auth/approle/login" {
@@ -1539,17 +1609,17 @@ Setup:
 	  capabilities = ["read"]
 	}
 	```
-3. upload policy to Vault
-4. create role
+3. Upload policy to Vault
+4. Create role
 	```shell
 	$ vault write auth/approle/role/<role_name> policies=<policy_name>
 	```
-5. get role's credentials
+5. Get role's credentials
 	```shell
 	$ vault read auth/approle/role/<role_name>/role-id
 	$ vault write -f auth/approle/role/<role_name>/secret-id
 	```
-6. log in
+6. Log in
 	```shell
 	$ vault write auth/approle/login role_id=<role_id> secret_id=<secret_id>
 	```
@@ -1558,9 +1628,21 @@ Setup:
 
 ### Userpass
 
+Simple username and password pairs. The intended use cases are development,
+emergency admin credentials.
+
 ```shell
+$ vault auth enable userpass
+
 # Create user
 $ vault write auth/userpass/users/<username> password=<password>
+
+# List users
+$ vault list auth/userpass/users
+
+# Log in with newly created credentials. Returned token is automatically stored
+# in token helper, and will be used in subsequent commands.
+$ vault login -method=userpass username=<username>
 ```
 
 ---
@@ -1584,12 +1666,11 @@ $ vault auth enable <method>
 $ vault auth enable -path=<path> <method>
 $ vault write sys/auth/<path> type=<auth_method>
 
-# Login with interactive auth methods
+# Log in with interactive auth methods. No arguments will return a prompt to
+# enter a token directly.
 $ vault login -method=<method> [auth specific key/value pairs]
-# Userpass
-$ vault login -method=userpass username=<username>
 
-# Login programatically
+# Log in programatically
 $ vault write auth/<path>/login[/auth_specific_path] [auth specific key/value pairs]
 
 # Remove all tokens generated by auth method
@@ -1597,19 +1678,28 @@ $ vault token revoke -mode path auth/github
 
 # Disable auth method (also deletes all data stored by auth method)
 $ vault auth disable <path>
+
+# View help page
+$ vault auth help <path>
 ```
 
 After being enabled Auth method can be further configured or tuned. Tuning is
 setting general settings that all methods share, such as default TTL or
 description. Configuration is method specific; run `path-help` to find out
 endpoints and their parameters.
-
 ```shell
 # Set configurations - GitHub example
 $ vault write auth/github/config organization=<name>
 
 # Tune auth method
-$ vault tune -description=<custom text> <path>
+$ vault auth tune <options> <path>
+$ vault auth tune -description="Admins only userpass" admins
+
+# Verify tuned settings
+$ vault auth list -detailed -format=yaml
+
+# Move auth method, full path must be used, e.g. auth/admins
+$ vault auth move <source> <destination>
 ```
 
 Each auth methods implements its own login endpoint. Use the
@@ -1624,10 +1714,10 @@ auditing is enabled, failure to audit will prevent secret access.
 
 # Configuration
 
-[Documentation](https://www.vaultproject.io/docs/configuration)
+[Documentation](https://developer.hashicorp.com/vault/docs/configuration)
 
-Vault is configured using HCL or JSON file or environment variables. Basic
-block and configurations:
+Vault is configured using HCL or JSON file or environment variables.
+Configuration can be split into multiple files. Basic block and configurations:
 ```hcl
 listener "tcp" {}
 
@@ -1712,7 +1802,7 @@ Storage types:
 + object (AWS S3)
 + database (MySQL)
 + key/value (HashiCorp Consul)
-+ file (local filesystem)
++ local file
 + memory (dev server uses by default)
 + integrated storage (raft)
 
@@ -1860,7 +1950,7 @@ $ vault kv put secret/password value=@data.txt
 
 + `VAULT_TOKEN` - Vault authentication token; overwrites valut in token helper
   (saved by `vault login`)
-+ `VAULT_ADDR` - address of a Vault server as URL and port, f.e.
++ `VAULT_ADDR` - address of a Vault server as URL and port, e.g.
   `http://127.0.0.0:8200/`
 + `VAULT_FORMAT` - provide Vault output (read/status/write) in the specified
   format; valid formats are "table", "json", or "yaml"
@@ -1878,7 +1968,6 @@ data. Doesn't require unseal or recovery key, but need to be logged in with an
 identity that has permissions to perform this action.
 
 ```shell
-$ vault operator rekey <key>
 # Initialize rekey process
 # Optionally update seal settings
 $ vault operator rekey -init -key-shares=5 -key-threshold=3 <key>
@@ -1893,20 +1982,20 @@ $ vault operator rotate
 
 # API
 
-[Documentation](https://www.vaultproject.io/api-docs)
+[Documentation](https://developer.hashicorp.com/vault/api-docs)
+
+General form is `VAULT_ADDR/v1/<path_to_endpoint>` (as of now the only
+available version is `v1`). `X-Vault-Token` HTTP header with token value must
+be included in every API request. `Bearer: <token>` can also be used.
+
+To get the cURL equivalent of the CLI command add `-output-curl-string` flag,
+e.g. `vault auth enable -output-curl-string approle`.
 
 Useful endpoints:
 + `/sys/host-info` - underlying host system information
 + `/sys/mounts` - listing of enabled secrets engines
 
 [Root protected API endpoints](https://learn.hashicorp.com/tutorials/vault/policies?in=vault/policies#root-protected-api-endpoints)
-
-Include `X-Vault-Token` header with token value when running API requests,
-f.e. cURL. General form - `VAULT_ADDR/v1/<endpoint>` (as of now the only
-available version is `v1`).
-
-To get the cURL equivalent of the CLI command add `-output-curl-string` flag,
-f.e. `vault auth enable -output-curl-string approle`.
 
 Example workflow:
 + get initial root token (and unseal key):
