@@ -6,14 +6,14 @@
 	+ [Setup](#setup)
 	+ [Help](#help)
 + [Git basics](#git-basics)
-	+ [Getting a git repository](#getting-a-git-repository)
+	+ [Get a git repository](#get-a-git-repository)
 	+ [Recording changes to the repository](#Recording-changes-to-the-repository)
-	+ [Viewing the commit history](#viewing-the-commit-history)
-	+ [Limiting log output](#limiting-log-output)
-	+ [Undoing things](#undoing-things)
+	+ [View the commit history](#view-the-commit-history)
+	+ [Limit log output](#limit-log-output)
+	+ [Undo things](#undo-things)
 	+ [Working with remotes](#working-with-remotes)
-	+ [Tagging](#tagging)
-	+ [Git Aliases](#git-Aliases)
+	+ [Tags](#tags)
+	+ [Git Aliases](#git-aliases)
 + [Branching](#branching)
 	+ [Branches in a nutshell](#branches-in-a-nutshell)
 	+ [Basic branching and merging](#basic-branching-and-merging)
@@ -25,9 +25,8 @@
 	+ [Interactive staging](#interactive-staging)
 	+ [Stashing and cleaning](#stashing-and-cleaning)
 	+ [Searching](#searching)
-	+ [Rewriting history](#rewriting-history)
+	+ [Rewrite history](#rewrite-history)
 	+ [Reset demystified](#reset-demystified)
-	+ [Reflog](#reflog)
 + [Patch workflow](#patch-workflow)
 + [Plumbing](#plumbing)
 + Extra
@@ -44,7 +43,7 @@ Darcs.
 
 In comparison to other VCSs, which use delta-based version control (have a base
 file and each version is a difference made to that file), git makes a snapshot
-of all files on every version. If file has not changed, stores a reference a
+of all files on every version. If file has not changed, stores a reference (a
 link to previous identical file it has already stored.
 
 Git uses SHA-1 hash mechanism for checksumming for all kind of operations as
@@ -61,31 +60,31 @@ Three main states that a file can have:
 
 Configuration variables that control all aspects of Git can be stored in three
 different places:
-- `/etc/gitconfig` file - values are applied to every user on the system and all
-their repositories; pass __--system__ option to __git config__ to operate on
-values from this file specifically
-- `~/.gitconfig` or `~/.config/git/config` file - values specific to user; pass
-__--global__ option to __git config__ to operate on this file, affects all
-repositories of the user
-- `.git/config` (file in the repository) - specific to single repository;
-__--local__ option is the default, should be located in corresponding repository
++ `/etc/gitconfig` file - values are applied to every user on the system and all
+  their repositories; pass __--system__ option to __git config__ to operate on
+  values from this file specifically
++ `~/.gitconfig` or `~/.config/git/config` file - values related to a specific
+  user; pass __--global__ option to __git config__ to operate on this file;
+  affects all repositories of the user
++ `.git/config` - values applied to specific repository; pass __--local__ to set
+  values to config file located in the `.git` repo of the current repository
 
 Set identity(this information is added to every commit):
-+ `git config --global user.name <name>`
-+ `git config --global user.email <email>`
++ `git config user.name <name>`
++ `git config user.email <email>`
 
 Git uses specified editor when user needs to type in a message. If not
 configured, system's default is used:
-+ `git config --global core.editor vim`
++ `git config core.editor vim`
 
-Checking settings:
-+ `git config --list` - view all settings
+Working with settings (if no config level parameter is specified, __--local__
+is assumed):
 + `git config <setting>` - check specific setting
 + `git config --show-origin <setting>` - show setting as well as where Git
 took it from
-+ `git config --list --show-origin` - view all settings and there they are
-coming from
++ `git config --list` - view all settings
 + `git config --edit` - edit values in configured editor
++ `git config --unset <setting>` - remove a setting
 
 Turn on autocompletion in bash:
 + move `git-completion.bash` file to home directory
@@ -108,7 +107,7 @@ Commands to get man pages:
 
 # Git basics
 
-## Getting a git repository
+## Get a git repository
 
 __git init__ - creates subdirectory (.git), repository skeleton
 + __--bare__ - creates a bare repository without working directory, thus, can't
@@ -117,18 +116,17 @@ __git init__ - creates subdirectory (.git), repository skeleton
 
 `git clone <repo_path> [directory]` - copy existing repository to local machine;
 optional _directory_ argument specifies where repository will be created
-
 + `[--origin], [-o] <remote>` - give other name to refer to remote, other than
   the default name `origin`
 
-## Recording changes to the repository
+## Record changes to the repository
 
 [commit style advice](https://commit.style/)
 
 [tips for useful commits](https://thoughtbot.com/blog/5-useful-tips-for-a-better-commit-message)
 
-__git status__ - determine status of all files in the current repository, can be
-tracked (unmodified | modified | stages) or untracked
+__git status__ - show status of all files in the current repository, can be
+tracked (unmodified | modified | stages) or untracked.
 
 - `[--short], [-s]` - short version; 1 column is staged area, 2 column - working
 tree; corresponding signs are:
@@ -136,7 +134,7 @@ tree; corresponding signs are:
 	+ __A__ - added to staged area
 	+ __M__ - modified files
 
-__git add <file>__ - adding files to the next commit (new | modified | resolve
+__git add <file>__ - add file(s) to the staging (index) (new | modified | resolve
 conflicts)
 
 `.gitignore` - add files or patterns to ignore, [examples](https://github.com/github/gitignore);
@@ -172,22 +170,24 @@ $ git diff feature..main
 $ git diff
 ```
 
-+ `--staged` or `--cached` - shows changes in staging area (difference between
++ `--staged` or `--cached` - shows change in staging area (difference between
   last commit and staged changes)
 + `-w` - ignore white-space changes
 
 __git difftool__ - allows for graphical view in configured editor, run __git
-difftool --tool-help__ to get more details
+difftool --tool-help__ to get more details.
 
-__git commit__ - commits staged changes, with no arguments launches the chosen
-(--global core.editor) editor - lines starting with __#__ will be ignored
+__git commit__ - commit staged changes (create a snapshot); with no arguments
+launches the chosen (--global core.editor) editor - lines starting with __#__
+will be ignored.
 
 + `-v` - in addition to default call adds the output of **diff** command
 + `-m <message>` - alternative, commit message
 + `-a` - skip the staging area - automatically add all files that are already
   tracked (does not include new, untracked files)
 
-`git rm <file>` - remove file from working directory and stage the removal
+`git rm <file>` - remove file from working directory and stage the removal; add
+`--cached` flag to only remove it from Git tracking, but not from disk.
 
 + `--cached <file>` - remove file from staging area, but not from working
   directory (for example forgot to add to gitignore)
@@ -201,12 +201,11 @@ status__)
 
 ----------
 
-## Viewing the commit history
+## View the commit history
 
 __git log__ - with no arguments lists all commits in chronological order (from
-most recent to later ones); pretty option with one line or format specifiers work
-particularly useful with graph option
-
+most recent); pretty option with one line or format specifiers work particularly
+well with graph option.
 + `--patch` or `-p` - show difference introduced in each commit
 + `--stat` - show changes per file - additions, deletions, etc
 + `--shortstat` - same as above, but obviously short
@@ -239,11 +238,16 @@ particularly useful with graph option
 `git show <identifier>` - show `git log -p` output on specified commit
 through identifier
 
-`git shortlog` - group commits by user
+`git shortlog` - group commits by user.
+
+Useful combinations:
+```shell
+$ git log --oneline --graph
+```
 
 ----------
 
-## Limiting log output
+## Limit log output
 
 + `-<n>` - where n is an integer show last `n` commits
 + `--since` or `--until` - specify the date; can accept different formats:
@@ -260,7 +264,7 @@ through identifier
 
 ----------
 
-## Undoing things
+## Undo things
 
 __git commit__
 
@@ -296,8 +300,8 @@ remote server, network, internet, even local machine).
 open source development).
 
 __git remote__ lists configured remote repositories (on __git clone__ Git
-automatically adds remote, named _origin_, pointing to original repo)
-
+automatically adds remote, by default named _origin_, pointing to original
+repo).
 + `-v` - show URLs as well (URL can also be a local absolute or relative
   path)
 + `add <remote_name>` `<remote_path>` - add a remote
@@ -314,40 +318,39 @@ set up to track a remote branch, then __git pull__ automatically does __git
 fetch__ and then tries to merge the changes.
 
 `git fetch <remote>` - get the data from the remote server
-
 + `<remote_branch>:<local_branch>` - fetch remote branch into local branch
 (without checking out to that branch)
 
-__git push__ command creates local branches in the destination repository.
-
+__git push__ sends local update to remote repository.
 ```shell
-# push changes to remote master branch
+# Push changes to remote branch. Doesn't add remote tracking - add -u flag to
+# also create a remote tracking. Subsequent push would be able to just use a
+# shortcut by running "git push" without specifying a branch, which would
+# default to current local branch.
 $ git push <remote_name> <branch_name>
 
-# example above is a shortcut to the next command
-# use it if local branch has a different name than the remote one
+# Example above is a shortcut to the command below; use it if local branch has
+# a different name than the remote one
 $ git push push <remote_name> <local_branch_name>:<remote_branch_name>
 ```
 
 ----------
 
-## Tagging
+## Tags
 
-Tags are used to explicitly mark certain points in history.
-
-To create a lightweight tag don't pass any additional options - `git tag v1.4-lw`
+Tags are used to explicitly mark certain points in history. They can be used as
+references in all other commands like _checkout_, _cherry-pick_, etc.
 
 Types of tags:
-
-+ lightweight - just like branch that doesn't change, in other words pointed to
-  specific commit
++ lightweight - just like branch, but doesn't change, in other words it points to
+  specific commit; to create a lightweight tag don't pass any additional
+  options - `git tag v1.4-lw`
 + annotated - stored as full object in Git database (checksummed as well), since
   it contains additional information - tagger name, email, and date. (can also
   be signed and verified by GNU Privacy Guard, GPG)
 
 `git tag <pattern>` - list existing tags, optional pattern (enclosed in
 double quotes) can be passed as well
-
 + `--list` or `-l` - act like default for entire list of tags; if pattern is
   supplied flag is mandatory for desired behavior
 + `-a <tag_name> <commit_checksum>` - create annotated tag; optional
@@ -356,18 +359,14 @@ double quotes) can be passed as well
 + `-m <message>` - specify tagging message
 + `-d <tag_name>` - remove a local tag
 
-`git show <tag_name>` - show the tag data alongside the commit info
+`git show <tag_name>` - show the tag data alongside commit info.
 
-`git push <remote_name>`
-
-+  `<tag_name>` - push tag to remote server
+`git push <remote_name>`:
++ `<tag_name>` - push tag to remote server
 + `--tags` - push all tags at once (pushes both types of tags)
 + `--delete <tag_name>` - remove tag from remote server
 + `:ref/tags/<tag_name>` - way to interpret - read the value before colon as
 null, thus pushing null == deleting tag
-
-`git checkout <tag_name>` - checkout to the commit by passing a tag that
-points to it
 
 ----------
 
@@ -379,7 +378,6 @@ Simple as any other aliasing - just replace "long" command with you alias!
 multiple arguments, its best to enclose them in single quotes
 
 Good examples:
-
 + `git config --global alias.co checkout`
 + `git config --global alias.br branch`
 + `git config --global alias.ci commit`
@@ -404,7 +402,7 @@ a root commit, it also contains pointers to parent(s)
 Thus when git stages files, it computes checksums for each file and stores that
 version of the file in the Git repository (blob). When git performs commit
 command, it checksums each subdirectory of the project and stores them as a tree
-object. Commit objects contains commit metadata and pointers to the trees
+object. Commit objects contains commit metadata and pointers to the trees.
 
 __git branch__ - list all local branches
 
@@ -426,66 +424,60 @@ like a pointer to commit.
 
 ----------
 
-## Basic branching and merging
+## Merging
 
-Examples below contain following setup: one branch checkouts from master to do
-additional work. Some work was committed to this additional branch and now
-source branch is what you want to merge(additional branch) and target branch
-(master) is where you want to merge it
+The setup for merging is usually the following - a branch was created from a
+_main_ branch to do some additional work. That work was then committed to that
+branch. Now the work on separate branch needs to be incorporated to the _main_
+branch.
 
-To perform merge checkout out to target branch and type in `git merge
-<source_branch`.
+Performing merge can lead to 3 cases:
++ _fast-forward merge_ - source branch can be reached by following target
+  branch's commit history, meaning source branch was directly ahead of target
+  branch; git simply moves the pointer ahead
++ _3 way merge_ - source branch have diverged from target branch and there are
+  no conflicts, so git creates new snapshot (merge commit), which is created
+  from two tips of branches and their common ancestor
++ source branch have diverged from target branch and there are some conflicts,
+  so git pauses and lets user resolve conflicts (then one can add/commit the
+  work); list unmerged files by running `git status`
 
-Performing merge can lead to 2 cases :
+__git merge <reference>__ - merge referenced revision into current branch
++ `--no-ff` - force a merge commit where Git would normally do a fast-forward
++ `-m <message>` - provide a merge commit message
 
-+ source branch can be reach by following target branch's commit history, that
-  is source branch was directly ahead of target branch - this case lead to
-  fast-forward "merge", git just moves the pointer ahead
-+ source branch have diverged from target branch and there are no conflicts, so
-  git creates new snapshot (merge commit), which results from two tips of
-  branches and their common ancestor
-+ source branch have diverged from target branch and there are some conflicts, so
-  git pauses and until you resolve conflicts (then you can add-commit the work);
-  list unmerged files by running `git status`
+`git merge -` - merge previous branch into current one.
 
 __git mergetool__ - open graphical tool to resolve conflicts, append tool name
 to use other than default
-+ `--tool-help` - get help, f.e. tool is not configured
-
-`git merge --no-ff <branch>` - force a merge commit where Git would normally
-do a fast-forward
-
-`git branch -d <name>` - delete branch locally, with `-D` flag to force delete
-(in case of unmerged changes)
-
-`git push --delete origin <branch>` - delete remote branch
-
-`git merge -` - merge previous branch into current one
++ `--tool-help` - get help, e.g. tool is not configured
 
 ## Branch management
 
 __git branch__
-
 + `-v` - list branches and their last commits as well
++ `-vv` - include remote branch name, if local branch has a remote tracking set
 + `--merged` - list branches that are already merged into the branch you are
   currently on (good candidates to be deleted, since the current branch contains
   their work)
 + `--no-merged` - list branches that contain work that have not been merged into
   branch you are currently on (trying to delete this branch will result in
   warning)
-+ `-D <branch>` - force deleting
 + `-r` - list remote branches (always specified in the
   `<remote-name>/<branch-name>` form, not to be confused with local branches)
-+ `-m <current_name> <new_name` - rename branch; skip first argument to rename
-  current branch
++ `-m <current_name> <new_name>` - rename branch; skip first argument to rename
+  current branch; `-M` if _new_name_ already exists
 
 `--merged` and `--no-merged` are relative to current branch if no argument is
 passed
 
+`git branch -d <name>` - delete branch locally, with `-D` flag to force delete
+(in case of unmerged changes).
+
 ## Remote branches
 
 `git ls-remote <remote>` or `git remote show <remote>` - get full list of remote
-references or  remote branches with more info respectively.
+references or remote branches with more info respectively.
 
 Remote branch's name takes the form `<remote>/<branch>`, for example
 `origin/master`.
@@ -496,27 +488,26 @@ further locally. Run `git fetch <remote>` to get the latest version of origin to
 you local repository.
 
 `git checkout -b <branch> <remote>/<branch>` - merge remote branch into
-current working branch, thus local branch track the remote one
+current working branch, thus local branch tracks the remote one.
 
 `git checkout --track <remote>/<branch>` - create and check out to
 "tracking branch" - local branch that has direct relationship with remote branch
-(git know where to push, pull, etc)
+(git knows where to push, pull, etc).
 
 `git checkout <branch>` - shortcut for the above, if branch does not exist
-locally  (and only exists on one remote) Git creates "tracking-branch"
-automatically
+locally (and only exists on one remote) Git creates "tracking-branch"
+automatically.
 
 **git branch**
-
 + `--set-upstream` or `-u` - set the upstream branch to track for local branch
   you are on
 + `-vv` - also output tracking branches (if local branch is tracking remote
   one), also if current branch is ahead or behind; does the comparison based on
   local references, thus do `git fetch --all` to get up date information
 
-__git pull__ - is essentially `git fetch` followed by `git merge`
+__git pull__ - is essentially `git fetch` followed by `git merge`.
 
-`git push <remote> --delete <branch>` - delete remote branch
+`git push <remote> --delete <branch>` - delete a remote branch.
 
 ## Rebasing
 
@@ -525,9 +516,6 @@ was done on target as well. Then source branch tries to perform rebase.
 
 To perform rebase - checkout to source branch and type `git rebase
 <target_branch>`.
-
-`git rebase <target_branch>` - rebase current branch into target branch
-
 + `--onto <parent_a> <parent_b> <source_branch>` - in the situation when
   `parent_b` diverged from `parent_a` and `source_branch` further diverged from
   `parent_b` use the following to rebase `source_branch` to the `parent_a`
@@ -549,7 +537,7 @@ have based work on__ - golden rule; that is when you rebase you introduce new
 commits, while abandoning other, while other commits may have been used by
 others when they merged their work. Try to run `git pull --rebase` or `git fetch
 ; git rebase <remote>/<branch>` to let git try to rebase your work over rebase
-other people have performed earlier (and you work was done on top of the old
+other people have performed earlier (and your work was done on top of the old
 commits that were abandoned because of that rebase). If new rebased commit is
 nearly identical to the one that was on separate branch, git might be able to
 successfully apply rebase of your branch as well.
@@ -577,12 +565,12 @@ of commits.
 	  same as `git log -n 4`
 
 Git keeps logs of where your HEAD and branch references have been in the last
-few months (chronological listing of history, performed actions); this
-information is strictly local and represents only local changes/info; use the
-command below (in case of hard reset, this command can be used to retrieve
-dangling commit):
-
-__git reflog__
+few months (default is 90 days), which is a chronological listing of history and
+performed actions); this information is strictly local and represents only local
+changes/info. `git reflog` outputs this information in similar format to
+`git log --oneline`. In case of hard reset, this command can be used to retrieve
+dangling commit reference (move it back to current history with `git
+cherry-pick`).
 
 `git show <reference>` - can refer to reflog data as well, examples below
 (substitute \<reference\>:
@@ -705,15 +693,15 @@ __git log__
 
 ----------
 
-## Rewriting history
+## Rewrite history
 
 All the following is preformed locally. Once the work is pushed to the server,
 it is completely different story.
 
-`git commit --ammend` - modify last commit message; opens configured editor
+`git commit --amend` - modify last commit message; opens configured editor
 and loads it once editor is closed; can also be used to change the contents -
-simply make changes, stage them and then perform the command (changes the hash
-of commit)
+simply make changes, stage them and then perform the command. Commit hash is
+always updated when running `--amend`.
 
 + `--no-edit` - avoid editor session (for example adding files or changes, and
   there is no need to change the message)
@@ -834,20 +822,17 @@ You make changes in the current working directory, then run `git add`, which
 moves the modifications to staging area (Index), then `git commit` creates a
 snapshot, which finally makes all trees to agree.
 
-__git reset__
-
-+ `--soft <reference> <file>` - moves the _HEAD_ (also branch it is pointing to)
-  to specified commit; `git reset --soft HEAD~` (go to parent of _HEAD_) moves
-  the branch to the previous commit (undo), _Index_ and _Working directory_ does
-  not change
-+ `--mixed <reference> <file>` - moves the _HEAD_ and updates Index as
-  well(unstage changes) - opposite of `git add`; the default `git reset` assumes
-  `git --mixed HEAD~` to all files - effectively unstages all files
-+ `--hard <reference> <file>` - moves the _HEAD_ and updates both _Index_ and
-  _Working directory_; commit you moved from can be recovered from Git DB, but
+__git reset__ (all options update _HEAD_ reference)
++ `--soft <reference>` - changes (differences) are placed in the staging area.
++ `--mixed <reference>` (default behavior) - changes are placed in the working
+  directory; `git reset HEAD~` effectively unstages all files (practically
+  opposite of `git add`)
++ `--hard <reference>` - throws away all changes between current version and
+  specified reference. Commit you moved from can be recovered from Git DB, but
   otherwise all data is overwritten; one way to retrieve overwritten commit is
   to find the commit ID using __git reflog__, checkout to that commit, create a
-  branch and finally merge it with the original branch
+  branch and finally merge it with the original branch. Changes that were
+  present in staging area and working directory are irreversibly gone.
 
 __git reset__ also accepts `--patch` option to unstage on a hunk-by-hunk basis.
 
