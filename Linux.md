@@ -40,3 +40,29 @@ Contents of files within `/proc/sys` are ephemeral, and will not retain after
 reboot. `/etc/sysctl.conf` file is a configuration file for `sysctl`, where
 persistent values for kernel settings can also be set. `/etc/sysctl.d`
 directory contains more files with settings.
+
+## Security
+
+### AppArmor
+
+A Linux security kernel module (Ubuntu) that provides granular access control
+for programs.
+
+An AppArmor profile is a set of rules that define what a program
+can do. Profile below denies writing data to disk:
+```
+#include <tunables/global>
+profile k8s-deny-write flags=(attach_disconnected) {
+    #include <abstractions/base>
+    file,
+    # Deny all file writes.
+    deny /** w,
+}
+```
+
+AppArmor profiles are loaded at a server level and activated in one of the
+following modes:
++ complain - simply generate a report on what the program is doing; usefull to
+  find out normal operations of a program 
++ enforce - actively prevent the program from doing anything that profile
+  doesn't allow
