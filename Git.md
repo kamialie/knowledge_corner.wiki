@@ -14,7 +14,7 @@
 	+ [Working with remotes](#working-with-remotes)
 	+ [Tags](#tags)
 	+ [Git Aliases](#git-aliases)
-+ [Branching](#branching)
++ [Branches](#Branches)
 	+ [Branches in a nutshell](#branches-in-a-nutshell)
 	+ [Basic branching and merging](#basic-branching-and-merging)
 	+ [Branch management](#branch-management)
@@ -29,9 +29,8 @@
 	+ [Reset demystified](#reset-demystified)
 + [Patch workflow](#patch-workflow)
 + [Plumbing](#plumbing)
-+ Extra
-	+ [Tips and tricks](#tips-and-tricks)
-	+ [Useful commands](#useful-commands)
++ [Tips and tricks](#tips-and-tricks)
++ [Useful commands](#useful-commands)
 + [References](#references)
 
 ----------
@@ -107,6 +106,17 @@ Commands to get man pages:
 
 # Git basics
 
++ Blob - represents the metadata for individual file
++ Tree - lists the contents of the directory and specifies which file names are
+stored as which blobs
++ Commit - contains the pointer to the tree and all commit metadata; if its not
+a root commit, it also contains pointers to parent(s)
+
+Thus when git stages files, it computes checksums for each file and stores that
+version of the file in the Git repository (blob). When git performs commit
+command, it checksums each subdirectory of the project and stores them as a tree
+object. Commit objects contains commit metadata and pointers to the trees.
+
 ## Get a git repository
 
 __git init__ - creates subdirectory (.git), repository skeleton
@@ -159,23 +169,56 @@ __git diff__
 
 Shows changes that were introduced between two references; without arguments
 shows uncommitted (unstaged) changes. Use `git diff HEAD` to show both
-unstaged and staged changes.
+unstaged and staged changes. When second argument is omitted, HEAD is assumed.
 
 ```shell
-$ git diff <ref1>..<ref2>
-$ git diff HEAD~2..HEAD
-# Changes in main since feature was created from it
-$ git diff feature..main
-# Changes in current working directory
+# Changes in current working directory (not staged)
 $ git diff
+# Changes between staged changes and last commit
+$ git diff --cached
+# Changes between all changes (staged and unstaged) and last commit
+$ git diff HEAD
+
+# Changes between specified references; add optional file path(s) to limit
+# output to specific file(s)
+$ git diff <ref1> <ref2> [file_path]
+$ git diff HEAD~2 HEAD example.txt
+
+# Changes in main since feature was created from it
+$ git diff feature...main
 ```
 
-+ `--staged` or `--cached` - shows change in staging area (difference between
-  last commit and staged changes)
++ `--staged` or `--cached` - shows changes only in staging area (difference
+  between last commit and staged changes)
 + `-w` - ignore white-space changes
+
+Output of __git diff__:
++  Git applies labels to file versions, a and b
+    ```
+    diff --git a/example.txt b/example.txt`
+    ```
++  Same files also have corresponding hashes, see specific file with
+  `git show <hash>`
+    ```
+    index 3709d20c7a8..f54d21c504b 100644`
+    ```
++ Git shows file markers for corresponding file versions, `/dev/null` is file
+  was deleted or just created
+    ```
+    --- a/.bazelrc
+    +++ b/.bazelrc
+    ```
++ Chunk headers summarize what is displayed below; for file a 6 lines are
+  displayed starting from line 3, for file b 7 lines are displayed starting
+  from line 3.
+    ```
+    @@ -3,6 +3,7 @@
+    ```
 
 __git difftool__ - allows for graphical view in configured editor, run __git
 difftool --tool-help__ to get more details.
+
+[Structural diff tool](https://github.com/Wilfred/difftastic).
 
 __git commit__ - commit staged changes (create a snapshot); with no arguments
 launches the chosen (--global core.editor) editor - lines starting with __#__
@@ -387,22 +430,13 @@ Good examples:
 
 ----------
 
-# Git Branching
+# Branches
+[redo]
 
 Remotes are for people, whereas branches are for topics.
 
-## Branches in a nutshell
-
-+ Blob - represents the metadata for individual file
-+ Tree - lists the contents of the directory and specifies which file names are
-stored as which blobs
-+ Commit - contains the pointer to the tree and all commit metadata; if its not
-a root commit, it also contains pointers to parent(s)
-
-Thus when git stages files, it computes checksums for each file and stores that
-version of the file in the Git repository (blob). When git performs commit
-command, it checksums each subdirectory of the project and stores them as a tree
-object. Commit objects contains commit metadata and pointers to the trees.
+Summary: creating a branch in Git is just writing small metadata file, which acts
+like a pointer to commit.
 
 __git branch__ - list all local branches
 
@@ -419,10 +453,11 @@ shows where you are on in the local repository.
 
 `git checkout -b <name>` - create and switch to a branch at the same time
 
-Summary: creating a branch in Git is just writing small metadata file, which acts
-like a pointer to commit.
++ [Checkout the Previous Branch in Git](https://www.w3docs.com/snippets/git/how-to-checkout-the-previous-branch.html)
 
-----------
+`git checkout` was split to `git switch` (to work with branches) and `git
+restore` (to work with fetching files from other revisions). Original
+`checkout` is still available though. [New switch and restore commands](https://www.infoq.com/news/2019/08/git-2-23-switch-restore/).
 
 ## Merging
 
@@ -451,6 +486,19 @@ __git merge <reference>__ - merge referenced revision into current branch
 __git mergetool__ - open graphical tool to resolve conflicts, append tool name
 to use other than default
 + `--tool-help` - get help, e.g. tool is not configured
+
+Merge conflict markers; content on the current branch is marked as head, and
+comes first, content on the branch that merge is performed from is displayed
+second.
+```
+<<<<<<< HEAD
+one
+two
+=======
+three
+four
+>>>>>>> main
+```
 
 ## Branch management
 
@@ -543,6 +591,10 @@ nearly identical to the one that was on separate branch, git might be able to
 successfully apply rebase of your branch as well.
 
 Good rule of thumb is to rebase work you haven't pushed anywhere.
+
+`git merge-base feature main` returns the commit hash of the parent commit on
+main branch where feature branch work diverged from (base commit of feature
+branch).
 
 # Git tools
 
@@ -964,7 +1016,6 @@ Perform garbage collection on the object database.
    `.git/packed-refs`, if previous file is not present (means `git gc` was run
    or Git did it automatically)
 
-
 # Tips and tricks
 
 ### archive repository
@@ -1028,6 +1079,6 @@ $ git push origin master
 + [Git book](https://git-scm.com/book/en/v2)
 + [Git tutorial](https://git-scm.com/docs/gittutorial)
 + [Ry's Git Tutorial](https://freecomputerbooks.com/Rys-Git-Tutorial.html)
-+ [Checkout the Previous Branch in Git](https://www.w3docs.com/snippets/git/how-to-checkout-the-previous-branch.html)
 + [How to write a Git commit message](https://cbea.ms/git-commit/)
 + [List of supported languages for markdown code blocks](https://github.com/github/linguist/blob/master/lib/linguist/languages.yml)
++ [Pluralsight Git Path](https://app.pluralsight.com/paths/skills/git)
