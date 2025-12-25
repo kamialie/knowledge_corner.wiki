@@ -1,10 +1,13 @@
 # Falco
 
-Provides runtime security across hosts, containers, Kubernetes and cloud
-environments, e.g. privilege escalation, namespace changes, reading/writing
-from well-known locations like `/etc`, `/usr/bin`, etc.
+Detects and notifies runtime security violations across hosts, containers,
+Kubernetes and cloud environments, e.g. privilege escalation, namespace changes,
+reading/writing from well-known locations like `/etc`, `/usr/bin`, etc.
 
 ## Rules
+
+`falco --list` outputs a list of fields known to falco that can be utilized in
+_condition_ and/or _output_ properties of a rule.
 
 Rule example:
 ```yaml
@@ -51,6 +54,15 @@ the given rule is related to; `ka` refers to Kubernetes API.
 
 `kevt` indicates a Kubernetes event, `k8s_audit` specifies that the event comes
 from Kubernetes audit logs. ConfigMaps are filtered by `sensitive=true` label.
+
+Output all spawn processes in a specific container:
+```yaml
+- rule: newly_spawned_processes
+  desc: Detect new processes
+  condition: container.name = "nginx" and evt.type = execve
+  output: "%evt.time,%proc.name,%user.uid,%container.id,%container.name,%container.image"
+  priority: WARNING
+```
 
 # Resources
 
