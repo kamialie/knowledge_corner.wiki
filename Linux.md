@@ -66,3 +66,12 @@ following modes:
   find out normal operations of a program 
 + enforce - actively prevent the program from doing anything that profile
   doesn't allow
+
+```shell
+# Load AppArmor profile; by default enforce mode is applied, add -C for
+# complain mode.
+$ sudo apparmor_parser <path_to_file>
+```
+
+AppArmor automatically loads (on server restart) profiles located at
+`/etc/apparmor.d/` directory.
