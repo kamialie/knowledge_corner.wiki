@@ -66,6 +66,8 @@
 	+ [Service account](#service-account)
 	+ [Pod Security Standards](#pod-security-standards)
 	+ [Security automation tools](#security-automation-tools)
+	+ [Minimal OS](#minimal-os)
+    + [Supply chain](#supply-chain)
 + [kubectl](#kubectl)
 	+ [Access objects](#access-objects)
 	+ [kubeconfig](#kubeconfig)
@@ -215,6 +217,29 @@ Each node can run different container runtime.
 OCI (Open Container Initiative) runtime spec (CRI) reference implementation is
 runc.
 
+Container runtime sandbox is a specialized runtime that provides extra layer of
+isolation, thus, ehnancing security; main use cases are untrusted workloads,
+small and simple workloads (won't mind performance trade-off for extra
+security) and multi-tenant environments:
++ [gVisor](https://gvisor.dev/) (runsc runtime) can be configured to provide
+  access in a controlled fashion to a wider range of system calls. This does
+  come with overheads though, and not all workloads may be compatible.
++ [katacontainers](https://katacontainers.io/) provides similar feature as
+  gVisor, sandboxing containers; exposes a _new_ kernel (thus, feels similar to
+  VM) per container, but it is meant to be lightweight.
+
+To configure a Pod to use custom gVisor runtime one has to create
+`RuntimeClass` that will reference a specific section in containerd (should be
+updated to make it aware of another runtime available on the system). Pods can
+utilize custom runtime via `.spec.runtimeClassName` configuration.
+```yaml
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: sandbox_runtime
+handler: custom_sandbox_runtime # references config in containerd
+```
+
 ---
 
 ### Kubelet
@@ -296,8 +321,6 @@ is the same as in previous topology.
 [Simple leader election code
 example](https://github.com/kubernetes-retired/contrib/tree/master/election).
 
-Scheduler (or `controller-manager`) elects a leader using Endpoints resource
-(or ConfigMap already). Each replica tries to write its name in special
 annotation; ones succeed based on optimistic locking mechanism, making others
 know that they should stand by. Leader also updates the resource regularly, so
 that other replicas know that it is still alive. If update doesn't happen
@@ -362,6 +385,14 @@ customizable):
 	$ kubeadm token create --print-join-command
 	```
 8. Start add-on Pods (DNS, `kube-proxy`, etc)
+
+If Kubernetes binaries, e.g. kubeadm, kubelet, kubectl, were downloaded
+manually (curl) instead of signed repository like apt, one can still verify the
+checksum manually:
+```shell
+$ curl -LO <link_to_checksum_file>
+$ echo "$(cat <check_sum_file>) <path_to_binary>" | sha256 --check
+```
 
 ### High Availability
 
@@ -861,8 +892,9 @@ sum of 2 numbers: 128 and x, where x is a signal number sent to the process
 that caused it to terminate, e.g. 137 = 128 + 9 (SIGKILL), 143 = 128 + 15
 (SIGTERM). When container is killed, a completely new container is created.
 
-`hostPID`, `hostIPC`, `hostNetwork` Pod spec properties allow Pod to use host's
-resources - see process tree, network interfaces, etc.
+`hostPID`, `hostIPC` (inter-process communication), `hostNetwork` Pod spec
+properties allow Pod to use host's resources - see process tree, network
+interfaces, etc.
 
 `imagePullPolicy` set to `Always` commands container runtime to contact image
 registry every time a new Pod is deployed. This slows down Pod startup time,
@@ -1367,7 +1399,8 @@ and shuts down completely after last active request is completed.
 
 Security-related features that can be specified under Pod or individual
 container spec. Pod level settings serve as defaults for containers, which can
-override them. [Configuring a security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/).
+override them; options for Pod and container levels are quite different though.
+[Configuring a security context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/).
 
 Some options are:
 + `runAsUser` - specify user ID
@@ -1421,14 +1454,6 @@ spec:
       type: Localhost
       localhostProfile: profiles/custom-seccomp.json
 ```
-
-[gVisor](https://gvisor.dev/) can be configured to provide access in a
-controlled fashion to a wider range of system calls. This does come with
-overheads though, and not all workloads may be compatible.
-
-[katacontainers](https://katacontainers.io/) provides similar feature as
-gVisor, sandboxing containers; exposes a _new_ kernel (thus, feels similar to
-VM) per container, but it is meant to be lightweight.
 
 ### sysctl
 
@@ -1724,11 +1749,6 @@ delete Pods.
 + `parallelism` - max number of Pods that can run simultaneously
 + `ttlSecondsAfterFinished` - kick off cleanup process after that amount of
   time (CLARIFY)
-
-Execute from cli:
-```shell
-$ kubectl run pi --image perl --restart Never -- perl -Mbignum -wle 'print bpi(2000)'
-```
 
 It's a good idea to set `job.spec.template.spec.restartPolicy` to `Never` to be
 able to view logs of the failed Pod.
@@ -2782,10 +2802,10 @@ hardware (e.g. Citrix), cloud-ingress provider (f.e. AppGW, AWS ALB). Currently
 3 Ingress Controllers are supported: AWS, GCE, nginx.
 [Nginx Ingress setup](https://github.com/kubernetes/ingress-nginx/blob/main/docs/deploy/index.md).
 
-
 Main difference with a `LoadBalancer` Service is that this resource operates
 on level 7, which allows it to provide name-based virtual hosting, path-based
-routing, TLS termination and other capabilities.
+routing, [TLS termination](https://kubernetes.io/docs/concepts/services-networking/ingress/#tls)
+and other capabilities.
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -2800,6 +2820,18 @@ spec:
       name: example-service
       port:
         number: 80
+```
+
+To configure TLS on Ingress certificate needs to be available as Kuberenetes
+Secret of `kubernetes.io/tls` type (data needs to be base64 encoded). Then it
+needs to be referenced in Ingress object definition:
+```yaml
+...
+spec:
+  tls:
+    - hosts:
+        - example.com # must match CN of certificate
+      secretName: <tls_secret>
 ```
 
 # Storage
@@ -3109,7 +3141,7 @@ Secret must also be deleted to be able to read a new Secret with the same name
 and updated value.
 
 Secrets can be specified individually or all together from a Secret object, in
-which case keys will be used as environment names; maximum value size is 1MB:
+which case keys will be used as environment names:
 ```yaml
 spec:
   containers:
@@ -3135,6 +3167,7 @@ spec:
     volumeMounts:
       - name: appconfig
         mountPath: /etc/appconfig
+        readOnly: true
   volumes:
     - name: appconfig
       secret:
@@ -3160,6 +3193,33 @@ spec:
     - name: mydockerhubsecret
 ```
 
+### Secret encryption at rest
+
+Secret objects are not encrypted at rest by default. This can be enabled via
+`kube-apiserver` though:
+1. Add `--encryption-provider-config=/etc/kubernetes/encryption-config.yaml`
+   for `kube-apiserver`
+2. Create encryption key:
+    ```shell
+    $ head -c32 /dev/urandom | base64
+    ```
+3. Create encryption configuration; place the contents in
+   `/etc/kubernetes/encryption-config.yaml`:
+    ```yaml
+    apiVersion: apiserver.config.k8s.io/v1
+    kind: EncryptionConfiguration
+    resources:
+      - resources:
+          - secrets
+        providers:
+          - aescbc:
+              keys:
+                - name: key1
+                  secret: <encryption_key_from_step_2>
+          - identity: {}
+    ```
+4. Restart `kubelet` so it picks up updated configuration of `kube-apiserver`
+
 # Security
 
 Every request to API server goes through the 3 step process:
@@ -3182,15 +3242,18 @@ authentication methods, and are assigned `system:anonymous` username,
 is also supported, which allows users with impersonation privileges to act as
 another user, e.g. admin debugging authorization policy.
 
-[Controlling access to the Kubernetes API](https://kubernetes.io/docs/concepts/security/controlling-access/).
++ [Controlling access to the Kubernetes API](https://kubernetes.io/docs/concepts/security/controlling-access/).
++ [Kubernetes thread model](https://cloudsecdocs.com/containers/theory/threats/k8s_threat_model/)
 
 `kubeadm`-based cluster creates a self-signed [CA](#certificate-authority),
 which is used to create certificates for system components and signed user
 certificates. `kubernetes-admin` user is also created, which has all access
 across the cluster.
 
-+ [Kubernetes thread model](https://cloudsecdocs.com/containers/theory/threats/k8s_threat_model/)
-+ [Supply chain security](https://www.cncf.io/blog/2022/04/12/a-map-for-kubernetes-supply-chain-security/)
+Immutable container:
++ does not change during runtime (doesn't download and run new code)
++ does not have privileged mode
++ read only root filesystem
 
 ## Authentication
 
@@ -3389,6 +3452,7 @@ Some examples of admission controllers:
   doesn't already exist
 - __LimitRanger__ applies default memory/cpu limits for a namespace
 - __PersistentVolumeClaimResize__ checks incoming PVC resize requests
+- __ImagePolicyWebhook__
 
 ```shell
 # View list of enabled and/or disabled admission controllers.
@@ -3402,19 +3466,44 @@ $ kube-apiserver --disable-admission-plugins=NamespaceAutoProvision
 ```
 
 [Open Policy Agent Gatekeeper](https://github.com/open-policy-agent/gatekeeper)
-is a generalized external tool that can be used in Kubernetes to enforce
+(OPA) is a generalized external tool that can be used in Kubernetes to enforce
 security policies. For example, ensure all images are from approved
 repositories, or all pods have resource limits set. As it works with various
 other systems, and an organization might not have expertise to write custom
-admission controllers in Go, OPA is a good alternative/complement.
+admission controllers in Go, OPA is a good alternative/complement. Policies are
+defined via OPA Constraint Framework.
+
+Constraint Template is a Kubernetes object that defines a schema and Rego
+(specific language) logic that enforces the constraint. The latter has
+"placeholders" so that same logic can apply to different implementations, e.g.
+require labels on Kubernetes objects and have multiple implementations that
+require different sets of labels. A template also introduces a new kind of
+object in Kubernetes - implementations declare instances of this new kind.
+```yaml
+# Implementation
+apiVersion: constraints.gatekeeper.sh/vbeta1
+kind: CustomConstraint
+metadata:
+  name: require-label
+spec:
+  match:
+    kinds:
+      - apiGroups: [""]
+        kinds: ["Deployments"]
+    # Parameters to Constraint Template
+    parameters:
+      labels: ["contact"]
+```
 
 ## Audit
 
-`kube-apiserver` logs all requests/responses that go through it.
-`--audit-policy-file` defines a path where audit settings reside;
-`--audit-log-path` defines a path where log file should be generated.
+`kube-apiserver` flags to configure audit logs:
++ `--audit-policy-file` - path to configuration file
++ `--audit-log-path` - path where to store log files
++ `--audit-log-maxage` - number of days to keep old log files
++ `--audit-log-maxbackup` - number of keep old log files to keep
 
-Example audit policy settings file:
+Audit policy (configuration) file:
 ```yaml
 apiVersion: audit.k8s.io/v1
 kind: Policy
@@ -3436,6 +3525,12 @@ rules:
     resources:
       - group: ""
         resources: ["endpoints", "services"]
+    # optionally limit applying recording rules to specific namespace
+    namespaces:
+      - test
+  # Catch-all rule - applies to object/namespaces that were not part of
+  # previous rules. Defines default configuration.
+  - level: Metadata
 ```
 
 `level: None` essentially disables logging. Good idea is to disable any logging
@@ -3445,10 +3540,15 @@ argument. The rule below disables any logging for `Secrets` resource.
 ```yaml
 rules:
   - level: None
-    resouces:
+    resources:
       - group: ""
-        resouces: ["secrets"]
+        resources: ["secrets"]
 ```
+
+Other levels are:
++ Metadata - high level overview
++ Request - metadata and request body
++ RequestResponse - metadata, request and response body
 
 Securing audit log file:
 + Tight file system permissions
@@ -3638,8 +3738,18 @@ metadata:
   focuses on the cluster; makes best effort to follow issues from CIS, may not
   include all tests.
 + [falco](https://falco.org/) - detects and notifies runtime security threads
-  across hosts, containers, and cloud environment.
-+ [trivy](https://github.com/aquasecurity/trivy) - image scanning
+  across hosts, containers, and cloud environment; rule can be configured to
+  notify privilege escalation attempts, read/write to files, binary executions,
+  such as opening a shell
++ [trivy](https://github.com/aquasecurity/trivy) - comprehensive security
+  scanner. Targets are container image, filesystem, git repo (remote), vm
+  image, kubernetes. The latter includes CIS scanning, similar to kube-bench.
+  Can also be integrated into `kube-apiserver` via admission webhook
+  (ImagePolicyWebhook) - every object applied to the cluster will be verified
+  before deployment (image field).
+  ```shell
+  $ trivy image nginx:1.14.0
+  ```
 
 ## Minimal OS
 
@@ -3650,6 +3760,21 @@ reducing security surface.
 + [flatcar](https://www.flatcar.org/) - immutable filesystem, automatic updates
 + [bottlerocket](https://bottlerocket.dev/) - minimal worker node image (by
   AWS, so great support for EKS and ECS, also works with bare metal Kubernetes).
+
+## Supply chain
+
+[Supply chain security](https://www.cncf.io/blog/2022/04/12/a-map-for-kubernetes-supply-chain-security/)
+
+Container images can be signed with a hash that is generated from the contents
+of the image. Such signature can be used to verify that contents were not
+tampered with. This is done by supplied a hash after image name:version:
+```yaml
+kind: Pod
+spec:
+  containers:
+    - name: busybox
+      image: busybox:1.33.1@sha256:123456789
+```
 
 # kubectl
 
