@@ -441,11 +441,17 @@ requests by default, unless specific headers are provided by the server,
 
 ## TLS
 
+Flow:
 1. Client accesses a server
 2. Server sends a public key with signed certificate that confirms its identity
 3. Client generates a key and encrypts it with server's public key
 4. Server decrypts client's key with its own private key
 5. Communication continues with client's key (symmetric encryption)
+
+```shell
+# Create TLS certificate an key
+$ openssl req -nodes -new -x509 -keyout tls.key -out tls.crt -subj="/CN=example.cm"
+```
 
 # Tools
 
@@ -531,6 +537,31 @@ echo | openssl s_client -showcerts -servername gnupg.org -connect gnupg.org:443 
 openssl s_client -showcerts -connect auth.docker.io:443 </dev/null 2>/dev/null \
   | awk '/BEGIN CERTIFICATE/,/END CERTIFICATE/' > ~/intercepting-ca.pem
 
+## iptables
+
+```shell
+# List all rules
+$ sudo iptables -L -v -n --line-numbers
+
+# Add a rules
+$ sudo iptables -A <chain> -d <cidr> -j DROP
+
+# Delete spefic rule by number
+$ sudo iptables -D OUTPUT 2
+
+# Flush rules
+$ sudo iptables -F # all
+$ sudo iptables -F OUTPUT # specific chain
+```
+
+Listen to tcp traffic and generate a summary with unique IPs:
+```shell
+# Capture traffic to a file
+sudo tcpdump -n -i any -w traffic.pcap
+
+# Extract destination IPs
+tcpdump -nn -r traffic.pcap | awk '{print $5}' | cut -d. -f1-4 | sort | uniq -c
+```
 
 # Certification
 
