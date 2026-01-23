@@ -4,6 +4,11 @@ Detects and notifies runtime security violations across hosts, containers,
 Kubernetes and cloud environments, e.g. privilege escalation, namespace changes,
 reading/writing from well-known locations like `/etc`, `/usr/bin`, etc.
 
+```shell
+# Run falco for 45 seconds
+$ sudo falco -M45 -r rules.yml
+```
+
 ## Rules
 
 `falco --list` outputs a list of fields known to falco that can be utilized in
@@ -47,6 +52,11 @@ Rule example:
     Unauthorized access to sensitive ConfigMaps detected. (user=%ka.user.name verb=%ka.verb namespace=%ka.target.namespace)
   priority: CRITICAL
   source: k8s_audit
+- rule: spawned_processes_in_example_container
+  desc: Detect processes spawned in example container
+  condition: container.name = "example" and evt.type = execve
+  output: "%evt.time,%container.id,%container.image,%user.uid,%proc.name"
+  priority: NOTICE
 ```
 
 `fd.num>=0` filters out invalid or uninitiated sockets. `tags` indicate what
