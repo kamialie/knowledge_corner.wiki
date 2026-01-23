@@ -3428,8 +3428,15 @@ subjects:
 
 ## Admission controller
 
-If a request is trying to create, modify, or delete a resource, it is sent to
-[admission controller](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/).
+API request flow from admission point of view:
+1. API handler
+2. Authentication
+3. Mutating admission (webhook)
+3. Schema validation
+5. Validating admission (webhook)
+
+If an API request is trying to create, modify, or delete a resource, it is sent
+to [admission controller](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/).
 Multiple controllers can be configured; a request goes through all of them.
 Admission controller has access to the content of the request, is able to
 modify (mutate) and/or validate it, and potentially can even deny the request.
@@ -3750,6 +3757,22 @@ metadata:
   ```shell
   $ trivy image nginx:1.14.0
   ```
++ [docker scout](https://docs.docker.com/scout/) - run security scans on
+  container images. Common Vulnerabilities and Exposures is a database of known
+  vulnerabilities. Docker Scout uses many different [sources](https://docs.docker.com/scout/deep-dive/advisory-db-sources/).
+  ```shell
+  $ docker scout cves <image>
+  ```
++ [syft](https://github.com/anchore/syft) - generate Software Bill of Materials
++ [grype](https://github.com/anchore/grype) - vulnerability scanner; works with
+  syft as well.
+  ```shell
+  $ syft nginx:1.21 -o spdx-json > nginx-sbom.json
+  $ grype sbom:./nginx-sbom.json --output json > nginx-vulnerabilities.json
+  ```
++ [kubesec](https://kubesec.io/) - static analysis of Kubernetes resources
++ [kubelint](https://github.com/stackrox/kube-linter) - static analysis for
+  Kubernetes resources and Helm charts
 
 ## Minimal OS
 
@@ -3757,9 +3780,44 @@ The goal is to remove all unnecessary software, such as package manager, and
 remove capabilities and permissions except absolutely necessary ones, thus,
 reducing security surface.
 
++ [Alpine Linux](https://www.alpinelinux.org/)
++ [Busybox](https://busybox.net/) - various Unix utilities in a single
+  executable file
++ [envoy](https://www.envoyproxy.io/) - minimal proxy container image, often
+  used for service mesh deployments
++ [Universal Base Image](https://catalog.redhat.com/en/software/base-images) -
+  collection of minimal Red Hat images
++ [Wolfi](https://github.com/wolfi-dev) - community developed secure base layer
+  for container images (prefer over Alpine if glibc support is important)
 + [flatcar](https://www.flatcar.org/) - immutable filesystem, automatic updates
 + [bottlerocket](https://bottlerocket.dev/) - minimal worker node image (by
-  AWS, so great support for EKS and ECS, also works with bare metal Kubernetes).
+  AWS, thus, great support for EKS and ECS, also works with bare metal
+  Kubernetes).
++ [Chainguard images](https://images.chainguard.dev/) - free tier of basic
+  container images like nginx, which are hardened from security perspective,
+  mostly by removing all unnecessary software.
+
+Dockerfile best practices:
++ minimal OS/base layer image
++ minimal number of image layers, e.g. group related commands in a single RUN
++ ensuring non root user runs the initial command, USER directive
++ exec form of CMD directive - runs specified command directly as the main
+  process (PID 1) instead of through shell; also allows direct signal handling
+  ```dockerfile
+  CMD ["node", "index.js"]
+  ```
+
+Scratch images do not have any pre-installed internal file system; all added
+binaries are statically linked to be self-contained. Rely on host kernel.
+However, such images do not have security patching mechanism - user needs to
+deliver those along with application updates. There is no root access, thus,
+need to avoid tools that might need it.
+
+Distroless images do have some basic functionality, but don't include some
+typical Linux components, such as package manager, shell, etc. Such images come
+in different flavours - some do not include libc, while others do to accommodate
+dynamically linked programs. A good choice if some dependency management
+capabilities are needed, such as CA certificates or user management.
 
 ## Supply chain
 
@@ -3774,6 +3832,17 @@ spec:
   containers:
     - name: busybox
       image: busybox:1.33.1@sha256:123456789
+```
+
+[Cosign](https://github.com/sigstore/cosign) is one of the tools that can sign
+OCI container images (also other artifacts).
+```shell
+# Manually generate a private/public key pair. Running sign command with --key
+# argument will trigger authentication with sigstore and automatic key
+# generation.
+$ cosign generate-key-pair
+$ cosign sign --key cosign.key <image>:<digest>
+$ cosign verify --key cosign.pub <image>:<digest>
 ```
 
 # kubectl
