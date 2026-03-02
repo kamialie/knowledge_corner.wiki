@@ -60,8 +60,9 @@
 	+ [Authorization](#authorization)
 		+ [RBAC](#rbac)
 	+ [Admission controller](#admission-controller)
+        + [Open Policy Agent](#open-policy-agent)
     + [Audit](#audit)
-	+ [Certificate authority](#certificate-authority)
+    + [Certificate authority](#certificate-authority)
 		+ [Certificates](#certificates)
 	+ [Service account](#service-account)
 	+ [Pod Security Standards](#pod-security-standards)
@@ -144,6 +145,9 @@ connection to it.
 + [Authorization](#authorization)
 + [Admission controller](#admission-controller)
 
+`--tls-min-version`, and `--tls-cipher-suites` can limit the list of ciphers
+than can be used for communication.
+
 ---
 
 ### kube-scheduler
@@ -189,6 +193,9 @@ to a group of machines to work together and survive failures of some of its
 members. At any given time one node acts as a leader (no node is favored),
 while the rest are followers.
 
+`--cipher-suites=` limits the list of ciphers that can be used for
+communication.
+
 ---
 
 ### kube-cloud-manager
@@ -223,15 +230,27 @@ small and simple workloads (won't mind performance trade-off for extra
 security) and multi-tenant environments:
 + [gVisor](https://gvisor.dev/) (runsc runtime) can be configured to provide
   access in a controlled fashion to a wider range of system calls. This does
-  come with overheads though, and not all workloads may be compatible.
-+ [katacontainers](https://katacontainers.io/) provides similar feature as
-  gVisor, sandboxing containers; exposes a _new_ kernel (thus, feels similar to
-  VM) per container, but it is meant to be lightweight.
+  come with overheads though, and not all workloads may be compatible. Each
+  container has a dedicated gVisor, which consists of 2 processes: sentry,
+  which handles all kernel functionality, and gofer, which handles filesystem
+  access and runs in restricted seccomp container.
++ [katacontainers](https://katacontainers.io/) - leverages hardware
+  virtualization to provide per container kernels (basically lightweight
+  virtual machine per container). Works with cri-o and containerd. Since
+  virtualization is applied per container, it is not supported (mostly) in the
+  cloud, where instances are already virtual machines, and even if it is, the
+  performance of nested virtualization is pretty poor. Thus, good choice for
+  metal instances (direct access to hardware).
++ [PouchContainer](https://pouchcontainer.io) - container runtime from Alibaba
++ [firecracker](https://github.com/firecracker-microvm/firecracker-containerd) -
+  enable containerd to manage containers as Firecracker microVMs
 
 To configure a Pod to use custom gVisor runtime one has to create
-`RuntimeClass` that will reference a specific section in containerd (should be
-updated to make it aware of another runtime available on the system). Pods can
-utilize custom runtime via `.spec.runtimeClassName` configuration.
+[RuntimeClass](https://kubernetes.io/docs/concepts/containers/runtime-class/)
+that will reference a specific section in containerd (should be updated to make
+it aware of another runtime available on the system). Pods can utilize custom
+runtime via `.spec.runtimeClassName` configuration. This feature must be enabled
+both in `kube-apiserver` and `kubelets`.
 ```yaml
 apiVersion: node.k8s.io/v1
 kind: RuntimeClass
@@ -273,10 +292,17 @@ Default `kubelet` config - `/var/lib/kubelet/config.yaml`.
 Also runs container's liveness probes, and deletes containers when Pod is
 deleted from `apiserver`.
 
-`kubelet` has a separate port, 10255, which it listens to to respond to
+`kubelet` has a separate port, 10255, which it exposes to respond to
 unauthenticated requests that are read-only. Ideally, `kubelet` should only
 respond to `kube-apiserver`. Unauthenticated port can be disabled by setting
-`authentication.anonymous.enabled` to `false`.
+`authentication.anonymous.enabled` to `false` in config file or by passing
+`--anonymous-auth=false` directly to `kubelet`. Authorization mode is
+`AlwaysAllow` by default. Best practice is to set it to `Webhook`
+(`--authorization-mode=` flag or `authorization.mode` in config file), in
+which case `kubelet` makes a request to `apiserver` to determing if an original
+request should be approved or rejected. Best practice is to disable
+unauthenticated request, enforce authorization and disable read-only port (set
+`readOnlyPort` to 0 in config file or pass `--read-only-port=0` to `kubelet`).
 
 ---
 
@@ -344,6 +370,18 @@ Cluster network ports:
 | kubelet (both on Control Plane node and worker node)	| 10250	| control plane	|
 | NodePort (worker node)	| 30000-32767	| all	|
 
+`kube-apiserver` uses the first non-localhost network interface by default.
+`--bind-address` can be used to explicitly choose network interface to bind to.
+Other options:
++ `--allow-privileged` - allow privileged containers; set to `true` kubeadm
+  clusters
++ `--authorization-mode` - mode for every API call; default `Node` allows
+  `kubelet`s to access various functions, another common value is `RBAC`
++ `--client-ca-file` - location of the file to be used for the Certificate
+  Authority
++ `--enable-bootstrap-token-auth` - if set to `true`, boostrapping tokens can
+  be used as bearer token credentials
+
 Self-install options:
 + [kubeadm](https://kubernetes.io/blog/2016/09/how-we-made-kubernetes-easy-to-install/)
 + [kubespray](https://github.com/kubernetes-sigs/kubespray) - advanced Ansible
@@ -391,7 +429,8 @@ manually (curl) instead of signed repository like apt, one can still verify the
 checksum manually:
 ```shell
 $ curl -LO <link_to_checksum_file>
-$ echo "$(cat <check_sum_file>) <path_to_binary>" | sha256 --check
+# shasum -a 512 on MacOS
+$ echo "$(cat <check_sum_file>) <path_to_binary>" | sha512 --check
 ```
 
 ### High Availability
@@ -484,13 +523,21 @@ plane and worker nodes.
 
 kubeadm-based cluster can only be upgraded by one minor version (e.g 1.16 -> 1.17).
 
+None of the components can be of higher version than `apiserver`.
+`controller-manager` and `scheduler` can be one minor version lower, while
+`kubelet` and `kube-proxy` can be 2 minor versions lower. `kubectl` can be one
+minor version higher and lower than `apiserver`.
+
+Kubernetes project supports 3 minor version releases in parallel.
+
 ### Control plane upgrade
 
 Check available and current versions. Then upgrade `kubeadm` and verify. Drain
 the Pods (ignoring DaemonSets). Verify upgrade plan and apply it. `kubectl get
-nodes` would still show old version at this point. Upgrade `kubelet`, `kubectl`
-and restart the daemon. Now `..get nodes` should output updated version. Allow
-Pods to be scheduled on the node.
+nodes` would still show old version at this point, because it reports the
+version of `kubelet` on the node and doesn't reflect versions of any other
+components. `kubeadm` doesn't manage `kubelet`, so it has to be upgraded
+manually.
 
 ---
 
@@ -682,7 +729,7 @@ API resource location:
 + Core API:
 	+ `http://<apiserver>:<port>/api/<version>/<resource_type>`
 	+ (in namespace) `http://<apiserver>:<port>/api/<version>/namespaces/<namespace>/<resource_type>/<resource_name>`
-+ API groups
++ API groups - newer structure, new functionality is introduced here
 	+ `http://<apiserver>:<port>/apis/<group_name>/<version>/<resource_type`
 	+ (in namespace) `http://<apiserver>:<port>/apis/<group_name>/<version>/namespace/<namespace>/<resource_type>/<resource_name>`
 
@@ -694,6 +741,12 @@ Response codes:
 + `5xx` (server side errors) - 500 (internal error)
 
 ## Curl
+
+View available paths:
+```shell
+$ curl https://k8sServer:6443 -k
+$ curl https://k8sServer:6443/apis -k | grep "name"
+```
 
 Get certificates for easy request writing:
 ```shell
@@ -1244,7 +1297,7 @@ represents Pods without this setting.
 
 ```shell
 # Show how much of a quota is currently used
-$ kubectl describe quota
+$ kubectl describe quota <name>
 ```
 
 ## Probes
@@ -1414,7 +1467,7 @@ Some options are:
 + `fsGroup` - special supplemental group, applies to all volumes attached to
   Pod (if volume plugin allows that); can be used to share volumes between
   containers that run as different users
-+ `supplementalGroups` - list of additional groups IDs the user is associated
++ `supplementalGroups` - list of additional group IDs the user is associated
   with
 
 By default container runs as a user defined in the image (in Dockerfile; if
@@ -1452,7 +1505,20 @@ spec:
   securityContext:
     seccompProfile:
       type: Localhost
+      # relative to /var/lib/kubelet/seccomp
       localhostProfile: profiles/custom-seccomp.json
+```
+
+Runtime default configuration can be applied by setting
+`.spec.securityContext.seccompProfile.type` to `Runtinedefault`.
+
+All syscalls can be viewed by creating an _audit_ profile (audit logs will be
+available under `/var/log/syslog`; match syscall ids with name - `grep -w
+35 /usr/include/asm/unistd_64.h`:
+```json
+{
+    "defaultAction": "SCMP_ACT_LOG"
+}
 ```
 
 ### sysctl
@@ -1474,6 +1540,12 @@ on top of Kubernetes/container shared resources model. Applies not only to
 files and directories, but also to to sockets, kernel resources, inter-process
 communication capabilities. AppArmor (Ubuntu) and SELinux (Red Hat) are 2
 popular/main implementations.
+
+Kubernetes doesn't have a mechanism to load AppArmor policies (also scheduler
+isn't aware which nodes have profiles), so administrators have to ensure that
+AppArmor kernel module is enabled on all nodes, profiles are loaded in the
+kernel, and that container runtime supports it. To disable AppArmor for entire
+cluster pass `--feature-gates=AppArmor=false`.
 
 ## Metadata
 
@@ -1805,15 +1877,6 @@ Node selection goes through 3 stages:
   affinity and taints are also applied
 + Binding - updating node name in Pod's object
 
-`PriorityClass` and `PriorityClassName` Pod's settings can be used to evict
-lower priority Pods to allow higher priority ones to be scheduled (scheduler
-determines a node where a pending Pod could run, if one or more lower priority
-ones were to be evicted). PodDisruptionBudget resource can limit number of Pods
-to be evicted and ensure enough Pods are running at all times, but it could still
-be violated by scheduler, if no other option is available. Both percentage or
-absolute number can be specified for `minAvailable` or `maxUnavailable`
-setting.
-
 End result of a scheduling process is assigning a Binding (Kubernetes API
 object in `api/v1` group) to a Pod that specifies where it should run. Can also
 be assigned manually without any scheduler.
@@ -1917,7 +1980,7 @@ spec:
                 operator: In
                 values:
                   - webserver
-            topologyKey: "kubernetes.io/hostname"
+          topologyKey: "kubernetes.io/hostname"
 ```
 
 `scheduler` takes other Pods' affinity rules into account, even if the Pod to
@@ -2003,6 +2066,34 @@ $ kubectl uncordon <node>
 
 Individual Pods won't be removed by _draining_ the node, since they are not
 managed by a controller. Add `--force` option to remove.
+
+## Pod priority and preemption
+
+`PriorityClass` object and `priorityClassName` Pod setting can be used to set
+up priority hierarchy that would allow scheduler to evict lower priority Pods to
+allow higher priority ones to be scheduled (scheduler determines a node where a
+pending Pod could run, if one or more lower priority ones were to be evicted).
+`PodDisruptionBudget` resource can limit number of Pods to be evicted and ensure
+enough Pods are running at all times, but it could still be overturned by
+scheduler, if no other option is available. Both percentage or absolute number
+can be specified for `minAvailable` or `maxUnavailable` setting.
+
+```yaml
+apiVersion: scheduling.k9s.io/v1
+kind: PriorityClass
+metadata:
+  name: high-prio
+value: 1000 # higher value sets higher priority
+globalDefault: false
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: example
+spec:
+  priorityClassName: high-prio
+  ...
+```
 
 # Autoscaling
 
@@ -2108,6 +2199,8 @@ for deployment options for particular cloud.
 [Karpenter](https://karpenter.sh/), currently supports AWS only.
 
 # Resource management
+
+[API Priority and Fairness](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/).
 
 ## ResourceQuota
 
@@ -2507,7 +2600,7 @@ binding to host's port, without using host network.
 
 ### DNS
 
-Kubernetes has a DNS add-on (CoreDNS since v1.13), which created DNS records for
+Kubernetes has a DNS add-on (CoreDNS since v1.13), which creates DNS records for
 each Service, and is available as a Service in a cluster. Pods by default are
 configured to use it. Configuration is stored as ConfigMap `coredns` in
 `kube-system` namespace, which is mounted to `coredns` Pods as
@@ -2542,6 +2635,18 @@ $ curl <service_name>
 $ curl <service_name>.<namespace>
 ```
 
+CoreDNS can be configured to provide DNS level isolation in multi-tenant
+environment. The following setting would prohibit clients from discovering DNS
+records outside their namespace (check with nslookup across namespaces):
+```yaml
+.:53 {
+    kubernetes cluster.local in-addr.arpa ip6.arpa {
+        pods verified
+        fallthrough in-namespace
+    }
+}
+```
+
 ### Network Policy
 
 Controls the traffic between Pods and/or network endpoints (namespaced
@@ -2549,7 +2654,8 @@ resource - rules apply only to Pods in the same namespace). Depends whether
 networking plugin supports it. Applies to Pods that match its label selector,
 all Pods in a namespace that match namespace selector, or matching CIDR block.
 Traffic not defined in the policy is implicitly denied. All rules are "allow"
-rules.
+rules; if multiple policies apply to a given pod, a union of those rules is
+applied.
 
 Common practice is to drop all traffic, then add other policies, which allow
 desired ingress and egress traffic. Default ingress deny example:
@@ -2562,6 +2668,28 @@ spec:
   podSelector: {} # applies to all Pods, not selected by other policies
   policyTypes:
     - Ingress
+```
+
+When restricting egress traffic, it is important to allow DNS traffic:
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+spec:
+  podSelector: {} # applies to all Pods, not selected by other policies
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+      - namespaceSelector:
+          matchLabels:
+            kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
 ```
 
 Allow egress traffic from _foo_ pods to _bar_ pods.
@@ -2605,6 +2733,20 @@ spec:
 ```
 
 [Network policy recipes](https://github.com/ahmetb/kubernetes-network-policy-recipes).
+
+`nicolaka/netshoot` is a preconfigured container image with tools for network
+troubleshooting.
+
+```shell
+# Special bash feature to open a TCP connection. "database" is the name of a
+# pod, can be replaced with an IP address
+$ kubectl exec backend -- bash -c 'cat /dev/null > /dev/tcp/database/5432' && echo "Connection successful" || echo "Connection failed"
+```
+
+Cloud Kubernetes setups often contain a node metadata service, which may also
+include node credentials, that is accessible via specific IP address, e.g.
+169.254.169.254. Best practice is to explicitly isolate that from regular
+workloads within the cluster, since Kubernetes doesn't manage it.
 
 ### Service Mesh Interface
 
@@ -2832,6 +2974,18 @@ spec:
     - hosts:
         - example.com # must match CN of certificate
       secretName: <tls_secret>
+  rules:
+    - host: example.com # must match host listed in spec.tls
+      http:
+        ...
+```
+
+[Docs](https://kubernetes.io/docs/concepts/services-networking/ingress/).
+
+```yaml
+  # this annotation removes the need for a trailing slash when calling urls
+    # but it is not necessary for solving this scenario
+    nginx.ingress.kubernetes.io/rewrite-target: /
 ```
 
 # Storage
@@ -2970,6 +3124,8 @@ is used (default class is marked with
 `http://storageclass.beta.kubernetes.io/is-default-class: true` annotation). To
 use a preprovisioned PersistentVolume specify StorageClass as empty string.
 Deleting a StorageClass doesn't affect existing PV/PVCs.
+
+Dynamically provision local disk storage with [local-path-provisioner](https://github.com/rancher/local-path-provisioner).
 
 ## ConfigMap
 
@@ -3155,7 +3311,7 @@ spec:
   - name: two
     envFrom:
       - secretKeyRef:
-        name: app2
+          name: app2
 ```
 
 Exposing as a file creates a file for each key and puts its value inside as
@@ -3193,39 +3349,14 @@ spec:
     - name: mydockerhubsecret
 ```
 
-### Secret encryption at rest
-
-Secret objects are not encrypted at rest by default. This can be enabled via
-`kube-apiserver` though:
-1. Add `--encryption-provider-config=/etc/kubernetes/encryption-config.yaml`
-   for `kube-apiserver`
-2. Create encryption key:
-    ```shell
-    $ head -c32 /dev/urandom | base64
-    ```
-3. Create encryption configuration; place the contents in
-   `/etc/kubernetes/encryption-config.yaml`:
-    ```yaml
-    apiVersion: apiserver.config.k8s.io/v1
-    kind: EncryptionConfiguration
-    resources:
-      - resources:
-          - secrets
-        providers:
-          - aescbc:
-              keys:
-                - name: key1
-                  secret: <encryption_key_from_step_2>
-          - identity: {}
-    ```
-4. Restart `kubelet` so it picks up updated configuration of `kube-apiserver`
-
 # Security
 
-Every request to API server goes through the 3 step process:
-1. Authentication
-2. Authorization
-3. Admissions (validate contents of the request, optionally modify it)
+Every request to API server goes through the 3 step process (all 3 can work
+with external webhook):
+1. Authentication (default x.509; 401 for not valid)
+2. Authorization (default RBAC for user requests, Node for cluster requests;
+   403 for not authorized)
+3. Admissions (validate contents of the request, optionally modify it;)
 
 Kubernetes provides two types of identities: normal user and service account.
 Users are not created nor managed by the API (there is no API object), but
@@ -3250,10 +3381,14 @@ which is used to create certificates for system components and signed user
 certificates. `kubernetes-admin` user is also created, which has all access
 across the cluster.
 
-Immutable container:
-+ does not change during runtime (doesn't download and run new code)
-+ does not have privileged mode
-+ read only root filesystem
+Immutable container does not change during runtime (doesn't download and run new
+code) and doesn't change system settings. To ensure that set:
++ `runAsNonRoot` to `true`
++ `privileged` to `false`
++ `readOnlyRootFilesystem` to `true`
+
+[Keycloack](https://www.keycloak.org/) is an open-source identity and access
+management tool.
 
 ## Authentication
 
@@ -3286,13 +3421,20 @@ Build-in groups:
 ## Authorization
 
 Similarly to authentication plugins, multiple authorization plugins can be
-configured, which `apiserver` calls in sequence, until one of them determines that
-the user can do the requested action. Authorization plugins:
+configured, which `apiserver` calls in sequence, until one of them determines
+that the user can do the requested action. Value is set by
+`--authorization-node` flag, which by default is `AlwaysAllow`. If multiple are
+specified (delimited by comma), each is checked out in the same sequence, until
+one of the accepts the requests. Authorization plugins/modes:
++ Node - grant access to `kubelet`s on nodes; this is done via certificates
+  with `system:node` value in the Common Name field.
++ ABAC (Attribute-based Access Control) - policies with attributes in JSON
+  Lines format (one JSON per line)
 + [RBAC](#rbac)
-+ Node - grant access to `kubelet`s on nodes
-+ ABAC (Attribute-based Access Control) - policies with attributes
 + [Webhook](https://kubernetes.io/docs/reference/access-authn-authz/webhook/) -
-  request third-party service to make a decision.
+  request third-party service to make a decision, e.g. Open Policy Agent
++ AlwaysAllow
++ AlwaysDeny
 
 In `kubeadm`-based clusters RBAC and Node authorization plugins are enabled by
 default.
@@ -3440,16 +3582,15 @@ to [admission controller](https://kubernetes.io/docs/reference/access-authn-auth
 Multiple controllers can be configured; a request goes through all of them.
 Admission controller has access to the content of the request, is able to
 modify (mutate) and/or validate it, and potentially can even deny the request.
-First request is mutated, then validated.  Does not and cannot block read
-requests.
+First request is mutated, then validated. Does not and cannot block read
+requests. Kubernetes denies every API request by default, unless it is explicitly
+authorized during the admission control phase.
 
 Controllers are compiled into `apiserver` binary, can be enabled or disabled
 during startup (multiple controllers can be enabled by providing a comma
 separated list): `--enable-admission-plugins=Initializers`,
-`--disable-admission-plugins=PodNodeSelector`.
-
-In addition to compiled-in plugins, admission plugins can be developed as
-extension and run as a webhook, more on that in [Dynamic Admission Control](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/).
+`--disable-admission-plugins=PodNodeSelector`. Run `kube-apiserver -h` to view
+the list of all possible plugins and enabled by default ones for that version.
 
 Some examples of admission controllers:
 - __Initializer__ allows dynamic modification of the API request
@@ -3460,17 +3601,91 @@ Some examples of admission controllers:
 - __LimitRanger__ applies default memory/cpu limits for a namespace
 - __PersistentVolumeClaimResize__ checks incoming PVC resize requests
 - __ImagePolicyWebhook__
+- __EventRateLimit__ controls the rate at which events are generated and stored
+  to improve stability (avoid overwhelming cluster components, e.g. etcd)
 
+The enable or disable admission controller plugins use
+`--enable-admission-plugins` and `--disable-admission-plugins` flags of
+`apiserver` respectively.
 ```shell
-# View list of enabled and/or disabled admission controllers.
-# Changes in this file will be picked up and applied by api-server
-$ sudo grep admission /etc/kubernetes/manifests/kube-apiserver.yaml
-
-# Enabling or disabling can also be done directly via kube-apiserver binary;
-# get inside kube-apiserver container and run the following
-$ kube-apiserver --enable-admission-plugins=LimitRanger
-$ kube-apiserver --disable-admission-plugins=NamespaceAutoProvision
+# See the list of admission plugins enabled by default
+$ kube-apiserver -h | grep enable-admission-plugins
 ```
+
+Dummy example (no actual backend) to enable ImagePolicyWebhook admission
+controller ([kube-image-bouncer](https://github.com/flavio/kube-image-bouncer)):
+- Admission control config file:
+    ```yaml
+    # /etc/kubernetes/pki/imagepolicy.yaml
+    apiVersion: apiserver.config.k8s.io/v1
+    kind: AdmissionConfiguration
+    plugins:
+      - name: ImagePolicyWebhook
+        configuration:
+          imagePolicy:
+            kubeConfigFile: /etc/kubernetes/pki/imagepolicy.config
+            allowTTL: 50
+            denyTTL: 50
+            retryBackoff: 500
+            defaultAllow: true
+    ```
+- kubeconfig file:
+    ```yaml
+    # /etc/kubernetes/pki/imagepolicy.config
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: dummy
+        cluster:
+        server: https://127.0.0.1:6553/scan
+        insecure-skip-tls-verify: true
+    contexts:
+      - name: dummy
+        context:
+          cluster: dummy
+          user: apiserver
+    current-context: dummy
+    users:
+      - name: apiserver
+        user: {}
+    ```
+- Enable admission controller and pass config file in `kube-apisever`:
+    ```yaml
+    - --enable-admission-plugins=NodeRestriction,ImagePolicyWebhook
+    - --admission-control-config-file=/etc/kubernetes/pki/imagepolicy.yaml
+    ```
+
+In addition to compiled-in plugins, admission plugins can be developed as
+extensions and run as a webhook, more on that in [Dynamic Admission Control](https://kubernetes.io/docs/reference/access-authn-authz/extensible-admission-controllers/).
+Webhook server, which can be hosted inside or outside the cluster, should serve
+specific API, accept and return an `AdmissionReview` object, which is in JSON
+format. `.response.allowed` set to `true` means original request is
+validated/accepted.
+
+```yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: example
+webhooks:
+  - name: example
+    clientConfig:
+      # If deployed outside
+      # url: https://external.com
+      service:
+        namespace: default
+        name: example
+      caBundle: "..."
+    # When to call external webhook
+    rules:
+      - apiGroups: [""]
+        apiVersion: ["v1']
+        operations: ["CREATE"]
+        resources: ["pods"]
+        scope: "Namespaced"
+```
+
+### Open Policy Agent
 
 [Open Policy Agent Gatekeeper](https://github.com/open-policy-agent/gatekeeper)
 (OPA) is a generalized external tool that can be used in Kubernetes to enforce
@@ -3478,42 +3693,98 @@ security policies. For example, ensure all images are from approved
 repositories, or all pods have resource limits set. As it works with various
 other systems, and an organization might not have expertise to write custom
 admission controllers in Go, OPA is a good alternative/complement. Policies are
-defined via OPA Constraint Framework.
+defined via OPA Constraint Framework. [Community-owned library of
+policies](https://github.com/open-policy-agent/gatekeeper-library).
 
-Constraint Template is a Kubernetes object that defines a schema and Rego
+Constraint Template is a Kubernetes object that defines a schema and [Rego](https://www.openpolicyagent.org/docs/policy-language)
 (specific language) logic that enforces the constraint. The latter has
 "placeholders" so that same logic can apply to different implementations, e.g.
 require labels on Kubernetes objects and have multiple implementations that
 require different sets of labels. A template also introduces a new kind of
 object in Kubernetes - implementations declare instances of this new kind.
 ```yaml
-# Implementation
-apiVersion: constraints.gatekeeper.sh/vbeta1
-kind: CustomConstraint
+# Template
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
 metadata:
-  name: require-label
+  name: requiredLabels
+spec:
+  crd:
+    spec:
+      names:
+        # Define new CRD
+        kind: RequiredLabels
+      validation:
+        openAPIV3Schema:
+          # Will be accessible as input.parameters below
+          properties:
+            labels:
+              type: array
+              items:
+                type: string
+  targets:
+    # package name must match CRD spec name
+    - target: admission.k8s.gatekeeper.sh
+      rego: |
+        package requiredLabels
+
+        violation[{"msg": msg, "details": {"missing_labels": missing}}] {
+        provided := {label | input.review.object.metadata.labels[label]}
+        required := {label | label := input.parameters.labels[_]}
+    missing := required - provided
+        count(missing) > 0
+        msg := sprintf("You must provide labels: %v", [missing])
+      }
+---
+# Specific instance of a constraint
+apiVersion: constraints.gatekeeper.sh/v1
+kind: RequiredLabels
+metadata:
+  name: ns-require-label
 spec:
   match:
     kinds:
       - apiGroups: [""]
-        kinds: ["Deployments"]
-    # Parameters to Constraint Template
-    parameters:
-      labels: ["contact"]
+        kinds: ["Namespace"]
+  parameters:
+    labels: ["gk-ns"]
 ```
+
++ [Rego playground](https://play.openpolicyagent.org/).
++ [OPA docs](https://www.openpolicyagent.org/docs)
++ [Policy testing](https://www.openpolicyagent.org/docs/policy-testing)
++ OPA deep dive:
+    + https://www.youtube.com/watch?v=4mBJSIhs2xQ
+    + https://www.youtube.com/watch?v=T7ojX4YnmTA
++ [kube-mgmt](https://github.com/open-policy-agent/kube-mgmt) - manage OPA
+  policies in Kubernetes
++ [gator CLI](https://open-policy-agent.github.io/gatekeeper/website/docs/gator) -
+  evaluate ConstraintTemplates and Constraints
++ [Examples](https://open-policy-agent.github.io/gatekeeper/website/docs/examples)
 
 ## Audit
 
 `kube-apiserver` flags to configure audit logs:
-+ `--audit-policy-file` - path to configuration file
-+ `--audit-log-path` - path where to store log files
++ `--audit-policy-file` - path to configuration file (needs volume mount, if
+  deployed as pod)
++ `--audit-log-path` - path where to store log files (needs volume mount if
+  deployed as pod)
 + `--audit-log-maxage` - number of days to keep old log files
 + `--audit-log-maxbackup` - number of keep old log files to keep
++ `--audit-log-maxsize` - size in megabytes at which the log file will be
+  rotated
+
+Event stages:
++ RequestReceived
++ ResponseStarted
++ ResponseComplete
++ Panic
 
 Audit policy (configuration) file:
 ```yaml
 apiVersion: audit.k8s.io/v1
 kind: Policy
+# Optional, specified event stages are not recorded
 omitStages:
   - "RequestReceived"
 rules:
@@ -3525,7 +3796,12 @@ rules:
   - level: Metadata
     resources:
       - group: ""
-        resources: ["pods/logs", "pods/status"]
+        resources: ["pods/log", "pods/status"]
+  - level: Metadata
+    userGroups: ["system:authenticated"]
+    nonResourceURLs:
+      - "/api*"
+      - "/version"
   - level: None
     users: ["system:kube-proxy"]
     verbs: ["watch"]
@@ -3563,6 +3839,53 @@ Securing audit log file:
 + Controlling overall volume (only necessary data is captured)
 + Version control 
 
+[Navigating the Everest of Logs](https://kodekloud.com/blog/navigating-the-everest-of-logs-a-guide-to-understanding-kubelet-logs/).
+
+## Data encryption
+
+By default all cluster state and data (configmaps, secrets) are stored in plain
+text in etcd. This can be enabled via `kube-apiserver` though:
+1. Create encryption key:
+    ```shell
+    $ head -c32 /dev/urandom | base64
+    ```
+2. Create encryption configuration; place the contents in
+   `/etc/kubernetes/encryption-config.yaml`:
+    ```yaml
+    # /etc/kubernetes/encryption-config.yaml`
+    apiVersion: apiserver.config.k8s.io/v1
+    kind: EncryptionConfiguration
+    resources:
+      - resources:
+          - secrets
+        providers:
+          - aescbc:
+              keys:
+                - name: key1
+                  secret: <encryption_key_from_step_2>
+          - identity: {}
+    ```
+3. Add `--encryption-provider-config=/etc/kubernetes/encryption-config.yaml`
+   for `kube-apiserver`; `kubelet` will automatically restart `kube-apiserver`
+   on manifest changes
+
+All pre-existing objects will have to be recreated, as encryption happens during
+write. When updating or using a different type of encryption, new key should be
+added to the top of the list - new one will be used to encrypt writes, while
+old ones will be used to read pre-existing data.
+
+Encryption providers:
++ [aescbc](https://datatracker.ietf.org/doc/html/rfc3602) - offers strong
+  encryption using 32-byte key (one of slower providers though; represents a
+  combination of the Advanced Encryption Standard (AES) Cipher Algorithm in
+  Cipher Block Chaining (CBC) Mode Public- Key Cryptography Standards (PKCS)
++ secretbox - newer, uses XSalsa20 and Poly1305 encryption; also 32-bytes,
+  and faster than aescbc
++ aesgcm - while the fastest encryption provider, requires a key rotation
+  every 200,000writes; offers 16 and 32-byte keys
++ kms - configuration of external tool management system, the key is stored
+  externally
+
 ## Certificate authority
 
 In `kubeadm`-based cluster self signed CA is created by default. However, an
@@ -3576,15 +3899,29 @@ Kubernetes components communicate via REST API. TLS encryption can be
 configured to encrypt communication between cluster components and external
 clients. CA (certificate authority) certificate is usually self-signed. Both
 clients and server would need a copy of this self-signed certificate in order to
-establish a connection (trust); `kube-apiserver` acts as a client for kubelets.
+establish a connection (trust);
+
+Servers:
++ `kube-apiserver`
++ `etcd`
++ `kubelet`s
+
+Clients:
++ users -> `kube-apiserver`
++ `kube-scheduler` -> `kube-apiserver`
++ `kube-controller-manager` `kube-apiserver`
++ `kube-proxy` -> `kube-apiserver`
++ `kube-apiserver` -> `etcd`
++ `kube-apiserver` -> `kubelet`s
++ `kubelet`s -> `kube-apiserver`
+
 CSRs for system components, e.g. scheduler, need to include specific common name
 attribute in the form `<namespace>:<component_name` - `system:kube-scheduler`. For
-kubelets - `<namespace>:node:<name_name>`.
-
-`kube-apiserver` certificate should include all names that may be used to
-connect to it, such as `kube-apiserver`, `Kubernetes`, `kubernetes.default`,
-`kubernetes.default.svc`, `kubernetes.default.svc.local` and IP address(es).
-This information can be specified in openssl config file:
+kubelets - `<namespace>:node:<name_name>`. `kube-apiserver` certificate should
+include all names that may be used to connect to it, such as `kube-apiserver`,
+`Kubernetes`, `kubernetes.default`, `kubernetes.default.svc`,
+`kubernetes.default.svc.local` and IP address(es). This information can be
+specified in openssl config file:
 ```toml
 [ alt_names ]
 DNS.1 = kubernetes
@@ -3595,7 +3932,7 @@ IP.1 = 192.168.0.10
 
 This file is then passed when creating CSR:
 ```shell
-$ openssl req -new -key apiserver.key -subj "/CN=system:kube-apiserver" -out apiserver.crt -config openssl.conf
+$ openssl req -new -key apiserver.key -subj "/CN=system:kube-apiserver" -out apiserver.csr -config openssl.conf
 ```
 
 CA and core cluster component certificates and keys, etcd cert setup and more
@@ -3643,9 +3980,10 @@ Certificate Signing Request, CSR). To create a user certificate:
 	$ kubectl get csr
 	```
 4. Approve CSR
-	```shell
-	$ kubectl certificate approve <csr_name>
-	```
+    ```shell
+    $ kubectl get csr
+    $ kubectl certificate approve <csr_name>
+    ```
 5. Retrieve certificate
 	```shell
 	$ kubectl get certificatesigningrequests <csr_name> \
@@ -3675,9 +4013,44 @@ namespace). All Pods must have a Service Account defined; if none is specified,
 _default_ is used. This setting must be set at creation time; can not be
 changed later.
 
-Each Service Account is tied to a Secret (created and deleted automatically)
-stored in the cluster. That Secret contains CA certificate, authentication
-token (JWT) and namespace of Service Account.
+Kubernetes automatically generates and mounts Service Account credentials (CA
+certificate, namespace name and JWT token) to the Pod that references it. Token
+is short-lived and is automatically rotated. Previously Kuberentes created a
+Secret that contained credentials and was stored in the cluster. One can still
+manually re-create the process by creating a special type of Secret and
+associating it with existing Service Account:
+1. Create a Kubernetes Secret that is associated with existing Service Account
+    ```shell
+    $ kubectl apply -f - <<EOF
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: <secret_name>
+      annotations:
+        kubernetes.io/service-account.name: <sa_name>
+    type: kubernetes.io/service-account-token
+    EOF
+    ```
+2. Allow Service Account to use new token stored in the Secret
+    ```yaml
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: <sa_name>
+    secrets:
+      - name: <secret_name>
+    ```
+
+If automation is located outside the cluster, authentication token can be
+created directly and shared:
+```shell
+# Default is 1 hour
+$ kubectl create token <sa_name> --duration 2h
+
+# Decode token
+$ jq -R 'split(".") | select(lenght > 0) | .[0].[1] | @base64d | fromjson'
+<<< <value>
+```
 
 Create Service Account:
 + Declaratively:
@@ -3692,19 +4065,34 @@ Create Service Account:
 	$ kubectl create serviceaccount mysvcaccount
 	```
 
+Query `kube-apiserver` with Service Account token:
+```shell
+$ export TOKEN=$(cat /run/secrets/kubernetes.io/serviceaccount/token)
+$ curl -H "Authorization: Bearer $TOKEN" https://kubernetes.default:443/api/v1 --insecure
+```
+
 ## Pod Security Standards
 
 Introduces 3 different _policies_ that broadly cover what Pods are allowed to
 do. Policies are cumulative, and are applied at a namespace level (give
 appropriate label). Existing Pods are not affected. Rules are enforced via
-built-in admission controller, [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/)
+built-in admission controller, [Pod Security Admission](https://kubernetes.io/docs/concepts/security/pod-security-admission/),
+which is caled `PodSecurity`.
 
-1. Privileged - unrestricted, also known as privilege escalations
-2. Baseline - minimally restrictive, which prevents known privilege
-   escalations, allows the default Pod configuration; allows some linux
-   capabilities?
-3. Restricted - heavily restricted, follows current Pod hardening best
-   practices
+Security standards:
+- Privileged - unrestricted, also known as privilege escalations
+- Baseline - minimally restrictive, which prevents known privilege
+  escalations, allows the default Pod configuration; allows some linux
+  capabilities?
+- Restricted - heavily restricted, follows current Pod hardening best
+  practices
+
+Admission controller can work in 3 modes:
++ audit - policy violations cause an audit annotation to be added to the event
+  log; otherwise such pod is allowed
++ warn - logs policy violations, triggers user-facing warnings, but does not
+  block pod creation
++ enforce - pod is rejected if policies are violated
 
 Example:
 ```yaml
@@ -3713,18 +4101,12 @@ kind: Namespace
 metadata:
   name: no-restrictions-namespace
   labels:
+    # pod-security.kubernetes.io/<mode>: <security_standard>
     pod-security.kubernetes.io/enforce: privileged
     pod-security.kubernetes.io/enforce-version: latest
 ```
 
-Admission controller can work in 3 modes:
-+ enforce - pod is rejected if policies are violated
-+ audit - policy violations cause an audit annotation to be added to the event
-  log; otherwise such pod is allowed
-+ warn - policy violations trigger user-facing warnings, but otherwise are
-  allowed
-
-Modes and policies can be mixed and matched, e.g.:
+Modes and policies can be mixed and matched, for example:
 ```yaml
 apiVersion: v1
 kind: Namespace
@@ -3738,12 +4120,26 @@ metadata:
 
 ## Security automation tools
 
-+ Kubescape can scan everything, e.g. cluster, pods, manifests (against CIS
-  standards). Also has RBAC visualization, and automated remediation.
++ [Kubescape](https://github.com/kubescape/kubescape) - can scan everything,
+  e.g. cluster, manifests, and Helm charts against CIS standards. Also has RBAC
+  visualization, and automated remediation. Can run as a CLI tool, operator
+  inside the cluster or integrated into CI/CD.
+  ```shell
+  # List all frameworks
+  $ kubescape list frameworks
+  # Scan against specific framework and version. Optionally append --verbose to
+  # see suggestions to fix errors.
+  $ kubescape scan framework cis-v1.23-t1.0.1
+  ```
 + Checkov is a static code analyzer, which scans Kubernetes manifests.
 + [kube-bench](https://github.com/aquasecurity/kube-bench) (by Aqua Security)
   focuses on the cluster; makes best effort to follow issues from CIS, may not
   include all tests.
+  ```shell
+  $ sudo kube-bench run
+  # Run specific CIS benchmarks check
+  $ sudo kube-bench run --check x.x.x
+  ```
 + [falco](https://falco.org/) - detects and notifies runtime security threads
   across hosts, containers, and cloud environment; rule can be configured to
   notify privilege escalation attempts, read/write to files, binary executions,
@@ -3751,11 +4147,22 @@ metadata:
 + [trivy](https://github.com/aquasecurity/trivy) - comprehensive security
   scanner. Targets are container image, filesystem, git repo (remote), vm
   image, kubernetes. The latter includes CIS scanning, similar to kube-bench.
-  Can also be integrated into `kube-apiserver` via admission webhook
+  Can also be integrated into `kube-apiserver` via admission webhook. Can
+  generate SBOM as well
   (ImagePolicyWebhook) - every object applied to the cluster will be verified
-  before deployment (image field).
+  before deployment (image field). Works with `vuln-list`, which is more
+  complete compared to `alpine-secdb`, which is used by `clair` (below).
+  `vuln-list` is more complete for Alpine and RHEL/CentOS. `trivy` can also
+  work in client mode with custom database server (which contains
+  vulnerabilities list).
   ```shell
   $ trivy image nginx:1.14.0
+  $ trivy image --severity CRITICAL nginx:1.14.0
+
+  # Generate SBOM, there is also spdx format available
+  $ trivy image --format cyclonedx --output sbom.json nginx:latest
+  # Scan existing SBOM
+  $ trivy sbom sbom.json
   ```
 + [docker scout](https://docs.docker.com/scout/) - run security scans on
   container images. Common Vulnerabilities and Exposures is a database of known
@@ -3771,8 +4178,15 @@ metadata:
   $ grype sbom:./nginx-sbom.json --output json > nginx-vulnerabilities.json
   ```
 + [kubesec](https://kubesec.io/) - static analysis of Kubernetes resources
-+ [kubelint](https://github.com/stackrox/kube-linter) - static analysis for
++ [KubeLinter](https://github.com/stackrox/kube-linter) - static analysis for
   Kubernetes resources and Helm charts
++ [clair](https://github.com/quay/clair) - open source project for the static
+  analysis of vulnerabilities in application containers (OCI and docker
+  included)
++ [bom](https://github.com/kubernetes-sigs/bom) - create, view, and transform
+  SBOMs
++ [tracee](https://github.com/aquasecurity/tracee) - runtime security and
+  observability tool
 
 ## Minimal OS
 
@@ -3843,6 +4257,13 @@ OCI container images (also other artifacts).
 $ cosign generate-key-pair
 $ cosign sign --key cosign.key <image>:<digest>
 $ cosign verify --key cosign.pub <image>:<digest>
+```
+
+Kubernetes binaries should also be verified during installation to protect
+against man-in-the-middle attacks.
+```shell
+$ curl -LO <link_to_checksum_file>
+$ echo "$(cat <check_sum_file>) <path_to_binary>" | sha256 --check
 ```
 
 # kubectl
@@ -3968,10 +4389,11 @@ $ kubectl get pod -o jsonpath='{ .items[*].metadata.name }' \
 
 ## kubeconfig
 
-`kubectl` interacts with `kube-apiserver` and uses configuration file,
-`home/.kube/config`, as a source of server information and authentication.
-_context_ is a combination of cluster and user credentials. Can be passed as
-cli parameters, or switch the shell contexts:
+`kubectl` needs authentication information for each request it makes to
+`apiserver`; these are `apiserver` location, client key, client certificate and
+certificate authority. They can be passed explicitly with each request via CLI
+arguments or placed in a config file, which is located at `$HOME/.kube/config`
+by default. _context_ is a combination of cluster and user credentials.
 ```shell
 $ kubectl config use-context <context>
 ```
@@ -4091,6 +4513,15 @@ Sample image for testing `gcr.io/google-samples/hello-app:1.0`.
 General troubleshooting steps:
 + command line errors
 + Pod logs and state of Pods
+    ```shell
+    $ kubectl logs
+    $ crictl logs
+    $ journalctl
+    # Logs location on the host
+    # /var/log/pods
+    # /var/log/containers
+    # /var/log/syslog
+    ```
 + Pod DNS and network issues (via container shell)
 + node logs (check for errors), enough resources allocated
 + RBAC, SELinux or AppArmor for security settings
@@ -4132,6 +4563,7 @@ also load test nodes/workloads:
   hosted solution)
 + [Minishift](https://github.com/minishift/minishift) (similar to Minikube,
   OpenShift cluster)
++ [Throw](https://trow.io/) - container registry and cache
 
 # References
 
