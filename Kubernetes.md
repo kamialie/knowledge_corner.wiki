@@ -38,6 +38,9 @@
 	+ [Vertical Pod Autoscaler](#vertical-pod-autoscaler)
 	+ [Cluster autoscaler](#cluster-autoscaler)
 + [Resource management](#resource-management)
+    + [Quality of Service](#quality-of-service)
+    + [LimitRange](#limitrange)
+    + [ResourceQuota](#resourcequota)
 + [Observability](#observability)
 	+ [Namespace](#namespace)
 	+ [Label](#label)
@@ -1133,172 +1136,33 @@ Configured CPU limits can be viewed directly in the container's filesystem:
 + `/sys/fs/cgroup/cpu/cpu.cfs_quota_us`
 + `/sys/fs/cgroup/cpu/cpu.cfs_period_us`
 
-### Quality of Service
+### In-place resizing
 
-QoS defines the priority between Pods and determines the order in which Pods
-get killed in overcommitted system. Pod's QoS is determined based on QoS of all
-containers. If all containers are assigned _Best effort_ or _Guaranteed_ class,
-Pod's class is the same; any other combination results in _Burstable_ class.
+By default changing editing `resources` section of the Pod (or deployment, etc)
+triggers restart or redeployment of Pods. `InPlacePodVerticalScaling` feature
+allows changing resource requirement without restarts container/Pods. This
+feature adds a new spec, `spec.containers.resizePolicy` where the behavior can
+be defined explicitly.
 
-+ BestEffort (lowest) - assigned to containers that don't have `requests` or
-  `limits` set.
-+ Guaranteed (highest) - assigned to Pods that have `requests` set equal to
-  `limits` both for CPU and memory.
-+ Burstable - all other containers fall within this class.
-
-_Best effort_ Pods are killed before _Burstable_ and both are killed before
-_Guaranteed_ Pods, which in turn can be killed, if system Pods need more
-resources.
-
-For Pod's in the same class OOM score is used; highest score gets
-killed first. OOM score is based on:
-+ percentage of the available memory the process is using (container using more
-  of it's requested memory gets killed first)
-+ fixed score adjustment based on Pod's QoS class and container's requested
-  memory
-
-QoS is shown on `kubectl describe` and in `status.qosClass` field of YAML file.
-
-### LimitRange
-
-Provides means to specify resource limits that objects can consume in a
-namespace. Applies to each individual Pod/container, not total consumption in a
-namespace.
-
-LimitRange resource is used by LimitRange Admission Control plugin -
-when Pod spec is posted to `apiserver` the contents are validated before being
-applied. Common practice is to set a limit to the biggest node, otherwise
-`apiserver` would still accept a Pod with resource request that can't be
-satisfied.
-
-`min`, `max`, etc refer to limits/requests unless a setting with `Request`
-suffix is also present, in which case first ones specify only limits.
-At the Pod level only min/max limits can be set. On container level default
-limits and default requests can be set, which are applied, if an object didn't
-provide values at all. PVC min/max can also be set in LimitRange resource. All
-setting can be specified in a single resource or be split into multiple, for
-example, by type.
 ```yaml
-piVersion: v1
-kind: LimitRange
-metadata:
-  name: example
+kind: Pod
+...
 spec:
-  limits:
-    - type: Pod
-      min:
-        cpu: 50m
-        memory: 5Mi
-      max:
-        cpu: 1
-        memory: 1Gi
-    - type: Container
-      defaultRequest:
-        cpu: 100m
-        memory: 10Mi
-      default:
-        cpu: 200m
-        memory: 100Mi
-      min:
-        cpu: 50m
-        memory: 5Mi
-      max:
-        cpu: 1
-        memory: 1Gi
-      maxLimitRequestRatio:
-        cpu: 4
-        memory: 10
-    - type: PersistentVolumeClaim
-      min:
-        storage: 1Gi
-      max:
-        storage: 10Gi
+  containers:
+    - name: main
+      resizePolicy:
+        - resourceName: cpu
+          restartPolicy: NotRequired
+        - resourceName: memory
+          restartPolicy: RestartContainer
 ```
 
-### ResourceQuota
-
-A ResourceQuota resource limits amount of computational resources Pods can use,
-amount of storage PVC can claim and total number of API resources that can
-exist _in a namespace_. Rules defined in a ResourceQuota are applied in the
-same namespace where this ResourceQuota object exists, in other words
-`metadata.namespace` defined where rules will apply.
-
-When a quota is set on a specific resource (CPU or memory) Pods also need 
-values to be set for that resource. Therefore, common practice is to provide
-LimitRange resource with defaults set alongside ResourceQuota.
-
-Used by ResourceQuota Admission Control plugin, which checks, if posted Pod
-spec violates rules set by ResourceQuota resource. Therefore, doesn't affect
-already running Pods in a namespace, but newly posted ones.
-
-Quotas can also be applied to a specific _quota scope_: _BestEffort_,
-_NotBestEffort_ (QoS), _Terminating_, _NotTerminating_. Last 2 scopes are
-related to `activeDeadlineSeconds` setting in the Pod spec, which configures
-maximum duration a Pod can be active on a node relative to starting time.
-_Terminating_ scope is Pods that have this setting set, while _NotTerminating_
-represents Pods without this setting.
-
-+ max values for requests and limits:
-    ```yaml
-    apiVersion: v1
-    kind: ResourceQuota
-    metadata:
-      name: cpu-and-mem
-    spec:
-      hard:
-        requests.cpu: 400m
-        requests.memory: 200Mi
-        limits.cpu: 600m
-        limits.memory: 500Mi
-    ```
-+ limit amount of storage to be claimed by PVCs:
-    ```yaml
-    apiVersion: v1
-    kind: ResourceQuota
-    metadata:
-      name: storage
-    spec:
-      hard:
-        requests.storage: 500Gi # overall
-        ssd.storageclass.storage.k8s.io/requests.storage: 300Gi # for particular class
-        standard.storageclass.storage.k8s.io/requests.storage: 1Ti # for particular class
-    ```
-+ Limit number of API objects that can be created:
-    ```yaml
-    apiVersion: v1
-    kind: ResourceQuota
-    metadata:
-      name: objects
-    spec:
-      hard:
-        pods: 10
-        replicationcontrollers: 5
-        secrets: 10
-        configmaps: 10
-        persistentvolumeclaims: 4
-        services: 5
-        services.loadbalancers: 1
-        services.nodeports: 2
-        ssd.storageclass.storage.k8s.io/persistentvolumeclaims: 2
-    ```
-+ Apply quota to specific scope (Pod must match all for them to apply):
-    ```yaml
-    apiVersion: v1
-    kind: ResourceQuota
-    metadata:
-      name: besteffort-notterminating-pods
-    spec:
-      scopes:
-        - BestEffort
-        - NotTerminating
-      hard:
-        pods: 4
-    ```
-
-```shell
-# Show how much of a quota is currently used
-$ kubectl describe quota <name>
-```
+Limitations:
++ does not work with init and ephemeral containers
++ only applies to CPU and memory
++ QoS can not be changed
++ memory limit can not be set below current usage; in that case resize remains
+  `inProgress` until desired limit is reached
 
 ## Probes
 
@@ -2202,27 +2066,37 @@ for deployment options for particular cloud.
 
 [API Priority and Fairness](https://kubernetes.io/docs/concepts/cluster-administration/flow-control/).
 
-## ResourceQuota
+## Quality of Service
 
-Define limits for total resource consumption in a namespace. Applying
-ResourceQuota with a limit less than already consumed resources doesn't
-affect existing resources and objects consuming them.
+QoS defines the priority between Pods and determines the order in which Pods
+get killed in overcommitted system. Pod's QoS is determined based on QoS of all
+containers. If all containers are assigned _Best effort_ or _Guaranteed_ class,
+Pod's class is the same; any other combination results in _Burstable_ class.
 
-```yaml
-apiVersion: v1
-kind: ResourceQuota
-metadata:
-  name: storagequota
-spec:
-  hard:
-    persistentvolumeclaims: "10"
-    requests.storage: "500Mi"
-```
++ BestEffort (lowest) - assigned to containers that don't have `requests` or
+  `limits` set.
++ Guaranteed (highest) - assigned to Pods that have `requests` set equal to
+  `limits` both for CPU and memory.
++ Burstable - all other containers fall within this class.
+
+_Best effort_ Pods are killed before _Burstable_ and both are killed before
+_Guaranteed_ Pods, which in turn can be killed, if system Pods need more
+resources.
+
+For Pod's in the same class OOM score is used; highest score gets
+killed first. OOM score is based on:
++ percentage of the available memory the process is using (container using more
+  of it's requested memory gets killed first)
++ fixed score adjustment based on Pod's QoS class and container's requested
+  memory
+
+QoS is shown on `kubectl describe` and in `status.qosClass` field of YAML file.
 
 ## LimitRange
 
-Define limits for resource consumption per objects. Applies to a namespace. For
-example:
+Define limits (min, max, default) for resource consumption per objects. Applies
+to a namespace, and to each individual Pod/container, not total consumption in
+a namespace. Only affects newly created Pods. For example:
 + min/max compute resource per Pod or container
 + min/max storage request per PersistentVolumeClaim
 
@@ -2241,6 +2115,150 @@ spec:
         cpu: "200m"
         memory: "256Mi"
       type: container
+```
+
+LimitRange resource is used by LimitRange Admission Control plugin -
+when Pod spec is posted to `apiserver` the contents are validated before being
+applied. Common practice is to set a limit to the biggest node, otherwise
+`apiserver` would still accept a Pod with resource request that can't be
+satisfied.
+
+`min`, `max`, etc refer to limits/requests unless a setting with `Request`
+suffix is also present, in which case first ones specify only limits.
+At the Pod level only min/max limits can be set. On container level default
+limits and default requests can be set, which are applied, if an object didn't
+provide values at all. PVC min/max can also be set in LimitRange resource. All
+setting can be specified in a single resource or be split into multiple, for
+example, by type.
+```yaml
+piVersion: v1
+kind: LimitRange
+metadata:
+  name: example
+spec:
+  limits:
+    - type: Pod
+      min:
+        cpu: 50m
+        memory: 5Mi
+      max:
+        cpu: 1
+        memory: 1Gi
+    - type: Container
+      defaultRequest:
+        cpu: 100m
+        memory: 10Mi
+      default:
+        cpu: 200m
+        memory: 100Mi
+      min:
+        cpu: 50m
+        memory: 5Mi
+      max:
+        cpu: 1
+        memory: 1Gi
+      maxLimitRequestRatio:
+        cpu: 4
+        memory: 10
+    - type: PersistentVolumeClaim
+      min:
+        storage: 1Gi
+      max:
+        storage: 10Gi
+```
+
+## ResourceQuota
+
+Define limits for total resource consumption in a namespace. Applying
+ResourceQuota with a limit less than already consumed resources doesn't
+affect existing resources and objects consuming them.
+
+```yaml
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: storagequota
+spec:
+  hard:
+    persistentvolumeclaims: "10"
+    requests.storage: "500Mi"
+```
+
+When a quota is set on a specific resource (CPU or memory) Pods also need 
+values to be set for that resource. Therefore, common practice is to provide
+LimitRange resource with defaults set alongside ResourceQuota.
+
+Used by ResourceQuota Admission Control plugin, which checks, if posted Pod
+spec violates rules set by ResourceQuota resource. Therefore, doesn't affect
+already running Pods in a namespace, but newly posted ones.
+
+Quotas can also be applied to a specific _quota scope_: _BestEffort_,
+_NotBestEffort_ (QoS), _Terminating_, _NotTerminating_. Last 2 scopes are
+related to `activeDeadlineSeconds` setting in the Pod spec, which configures
+maximum duration a Pod can be active on a node relative to starting time.
+_Terminating_ scope is Pods that have this setting set, while _NotTerminating_
+represents Pods without this setting.
+
++ max values for requests and limits:
+    ```yaml
+    apiVersion: v1
+    kind: ResourceQuota
+    metadata:
+      name: cpu-and-mem
+    spec:
+      hard:
+        requests.cpu: 400m
+        requests.memory: 200Mi
+        limits.cpu: 600m
+        limits.memory: 500Mi
+    ```
++ limit amount of storage to be claimed by PVCs:
+    ```yaml
+    apiVersion: v1
+    kind: ResourceQuota
+    metadata:
+      name: storage
+    spec:
+      hard:
+        requests.storage: 500Gi # overall
+        ssd.storageclass.storage.k8s.io/requests.storage: 300Gi # for particular class
+        standard.storageclass.storage.k8s.io/requests.storage: 1Ti # for particular class
+    ```
++ Limit number of API objects that can be created:
+    ```yaml
+    apiVersion: v1
+    kind: ResourceQuota
+    metadata:
+      name: objects
+    spec:
+      hard:
+        pods: 10
+        replicationcontrollers: 5
+        secrets: 10
+        configmaps: 10
+        persistentvolumeclaims: 4
+        services: 5
+        services.loadbalancers: 1
+        services.nodeports: 2
+        ssd.storageclass.storage.k8s.io/persistentvolumeclaims: 2
+    ```
++ Apply quota to specific scope (Pod must match all for them to apply):
+    ```yaml
+    apiVersion: v1
+    kind: ResourceQuota
+    metadata:
+      name: besteffort-notterminating-pods
+    spec:
+      scopes:
+        - BestEffort
+        - NotTerminating
+      hard:
+        pods: 4
+    ```
+
+```shell
+# Show how much of a quota is currently used
+$ kubectl describe quota <name>
 ```
 
 # Observability
@@ -4331,6 +4349,13 @@ $ kubectl patch <object_type> <name> -p <json>
 # Example with complicated (big) secret object
 $ kubectl patch secret example -p '{"data":{"password":"<base64_encoded_value"}}'
 ```
+
+Interesting plugins:
++ [kubectl-tree](https://github.com/ahmetb/kubectl-tree)
++ [kube-score](https://github.com/zegl/kube-score)
++ [kube-capacity](https://github.com/robscott/kube-capacity)
++ [kubectx](https://github.com/ahmetb/kubectx)
++ [kubectl-node-shell](https://github.com/kvaps/kubectl-node-shell)
 
 ### Troubleshooting
 
