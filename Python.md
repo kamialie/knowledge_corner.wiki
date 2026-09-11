@@ -839,39 +839,125 @@ methods or attributes, thus, supplement to those, that don't have them.
 + Process - processes around Python (change proposal, recommendation...)
 
 Popular PEPs:
-+ PEP 1 (PEP purpose and guidelines)
-+ PEP 8 (Style Guide for Python Code)
++ [PEP 1](https://peps.python.org/pep-0001/) - PEP purpose and guidelines
++ [PEP 8](https://peps.python.org/pep-0008/) - Style Guide for Python Code, a
+  must read for Professional programmer; best-practices are highly recommended
+  and continuously evolve; consistency within a project, module, function is
+  more important though, and best judgement should be used when following PEP8
+  have negative effects, e.g. readibility, backwards compatibility, etc.
 	+ [pycodestyle](https://github.com/PyCQA/pycodestyle) - Python style guide
-	  checker (PEP8).
+	  checker (PEP8); [autopep8](https://pypi.org/project/autopep8/) module
+      depends on pycodestyle, and can automatically format Python code.
 	+ [naming conventions](https://www.python.org/dev/peps/pep-0008/#prescriptive-naming-conventions)
+        + variable, function, method, module - lowercase separated by underscores, e.g.
+          `my_variable`
+        + class - CamelCase, e.g. `MySampleClass`
+        + constant - uppercase separated by underscores, e.g. `MY_CONSTANT`
+        + package - lowercase not separated words, e.g. `mypackage`j
+        + type variable - short CamelCase, e.g. `AnyStr`
 	+ [programming recommendations](https://www.python.org/dev/peps/pep-0008/#programming-recommendations)
-+ PEP 20 (The Zen of Python)
++ [PEP 20](https://peps.python.org/pep-0020/) - The Zen of Python
 	```python
 	import this
 	```
-+ PEP 257 (Docstring conventions)
-	+ docstring is a first statement in a module, function, class or
-	  method definition (becomes `__doc__` attribute, also accessible by
-	  `help()` function)
-+ PEP 483, 484 - type hinting (is not used at runtime, but can be used with type
-  checking or linting tools).
++ [PEP 257](https://peps.python.org/pep-0257/) - docstring conventions;
+  docstring is a first statement in a module, function, class or method
+  definition (becomes `__doc__` attribute, also accessible by `help()`
+  function), surrounded with triple quotes. To include backslashes prepend `r`,
+  to include unicode characters, prepend `u`. All public modules, functions,
+  classes, and methods should have docstrings. Package docstrings are written in
+  the `__init__.py` file in the package folder. Must start with an uppercase
+  letter and end with a period. Multi-line docstring should have a short
+  summary in the beginning, and separated by an empty line from the rest.
+  Closing triple quotes should be on a separate line. Docstring formats:
+    + [NumPy/SciPy](https://numpydoc.readthedocs.io/en/latest/format.html)
+    + [PEP287](https://peps.python.org/pep-0287/)
++ [PEP 484](https://peps.python.org/pep-0484/) - type hinting, statically
+  indicate type information, such as function parameter and/or return types.
+  This information is removed during program execution and can only be taken
+  advantage of by lint-like tools and IDEs. [PEP 483](https://peps.python.org/pep-0483/) -
+  theory for PEP 484, [PEP 3107](https://peps.python.org/pep-3107/) - syntax for
+  adding arbitrary metadata annotations to Python functions.
 
 Python documentation generator:
-+ [Sphynx](https://www.sphinx-doc.org/en/master/usage/extensions/example_google.html)
++ [Sphynx](https://www.sphinx-doc.org/en/master/usage/quickstart.html)
 + [pdoc](https://pdoc.dev/)
 
 Popular linters:
-+ Flake8
++ [Flake8](https://flake8.pycqa.org/en/latest/)
 + Pylint
 + Pyflakes
 + Pychecker
-+ Mypy
-+ Pycodestyle
++ [Mypy](https://github.com/python/mypy)
++ [Pycodestyle](https://github.com/PyCQA/pycodestyle)
 
 Popular fixers:
-+ Black
++ [Black](https://pypi.org/project/black/)
 + YAPF
 + autopep8
+
+## PEP8 recommendation examples
+
+Line breaks are allowed if using paranthesis, brackets or braces:
+```python
+# https://peps.python.org/pep-0008/#indentation
+my_list_one = [
+    1, 2, 3,
+    4, 5, 6,
+    ]
+
+a = my_function_name(a, b, c,
+                       d, e, f)
+
+my_list_two = [
+    1, 2, 3,
+    4, 5, 6,
+]
+
+
+def my_fun(
+        a, b, c,
+        d, e, f):
+    return (a + b + c) * (d + e + f)
+```
+
+Line breaks with operators should follow Donald Knuth's style suggestion and
+break before operators:
+```python
+total_fruits = (apples
+                + pears
+                + grapes
+                - (black currants - red currants)
+                - bananas
+                + oranges)
+```
+
+Imports should be at the top of the file, after comments/docstrings and before
+module globals and constants, respecting the order:
+1. standard lib
+2. related third-party
+3. local application/library
+```python
+# Each import should be on a separate line
+import os
+import sys
+
+from subprocess import Popen, PIPE
+
+# Preferrably absolute imports
+import animals.mammals.dogs.puppies
+```
+
+Comments should be full sentences, start with capital letter and end with a
+period. 72 character wide maximum. Block comments (multi-sentence) should be
+indented to the same level as the code they describe; paragraphs are separated
+by an empty line that starts with `#`. Inline comment should be separated by 2
+spaces from the code.
+
+Comparisons with `None` and booleans should be performed with `is` and `is not`
+instead of `==` and `!=`. For booleans it is even better to avoid unnecessary
+comparison with `True` in an if statement. Prefer `if ix is not None:` over `if
+x:`.
 
 # GUI programming
 
