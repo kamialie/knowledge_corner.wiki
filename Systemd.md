@@ -177,7 +177,7 @@ $ journalctl --utc
 ```
 
 ```shell
-# List only kernel messages (typically represented by dmesg
+# List only kernel messages (typically represented by dmesg)
 $ journalctl -k
 
 # List journal entries for the unit
