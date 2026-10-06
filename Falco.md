@@ -9,12 +9,48 @@ reading/writing from well-known locations like `/etc`, `/usr/bin`, etc.
 $ sudo falco -M45 -r rules.yml
 ```
 
+Default config file is `/etc/falco/falco.yaml`. [Configuration options](https://falco.org/docs/reference/daemon/config-options/).
+
+Rules are defined in separate file(s) and specified via `rules_file` option in
+the configuration file. If a rule is defined in more than one file, that last
+one wins. Default rules are defined in `/etc/falco/falco_rules.yaml`.
+
+For changes in configuration/rules to take effect Falco needs to be reloaded:
+```shell
+# Hot reload - without restarting Falco service
+$ kill -1 $(cat /var/run/falco.pid)
+
+# Otherwise
+$ systemctl restart falco
+```
+
 ## Rules
 
-`falco --list` outputs a list of fields known to falco that can be utilized in
+Falco rules are defined in a YAML file, which can have 3 elements:
++ rule
+    ```yaml
+    - rules: shell_within_container
+      desc: Detect if shell process was spawned in the container
+      condition: container.id != "host and proc.name in (linux_shells)
+      output: "Bash shell opened in %container.id by %user.name"
+      priority: WARNING
+    ```
++ list
+    ```yaml
+    - list: linux_shells
+      items: [bash, zsh, ksh, sh, csh]
+    ```
++ macro
+    ```yaml
+    - macro: container
+      condition: container.id != host
+    ```
+
+`falco --list` outputs a list of fields known to Falco that can be utilized in
 _condition_ and/or _output_ properties of a rule.
 
-Rule example:
+Rule example (`rule`, `desc`, `condition`, `output`, `priority` keys are
+mandatory):
 ```yaml
 - rule: write_below_etc
   desc: Detect attempts to write to any file within /etc or subdirectories
@@ -74,6 +110,10 @@ Output all spawn processes in a specific container:
   priority: WARNING
 ```
 
+[Supported fields for _condition_ and _output_](https://falco.org/docs/reference/rules/supported-fields/).
+
+https://falco.org/docs/reference/rules/default-macros/
 # Resources
 
 + [Home page](https://falco.org/)
++ [Macros](https://falco.org/docs/reference/rules/default-macros/)
