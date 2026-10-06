@@ -72,15 +72,21 @@ logical connection, MAC addresses, Ethernet protocol; frame
 TCP/IP (original, RFC 1122):
 + Application
 + Transport
-+ Internet
++ Internet (IP protocol)
 + Link
 
-TCP/IP (current):
-+ Application
-+ Transport
-+ Network
-+ Data link
-+ Physical
+IP protocol is able to send a datagram (packet of data) between 2 network
+nodes. However, it doesn't guarantee that:
++ any datagrams will reach the target
++ datagram reaches the target intact
++ pair og datagrams reach the target in the same order
+
+The are covered by upper protocol(s). TCP uses datagrams and handshakes to
+construct reliable communication channel to be able to transmit an receive
+single characters. It guarantees that stream of data reaches its target, and
+that it data is intact at destination.
+
+UDP doesn't use handshakes, which makes it faster, but less reliable.
 
 ## IP addressing
 
@@ -246,44 +252,10 @@ directly to DHCP server on another network segment.
 ## DNS
 
 Translates human-friendly hostnames to IP addresses. Uses hierarchical naming
-structure - `api.example.com` -> `example.com` -> `.com`.
-
-`Zone file` contains DNS records.
-
-Fully Qualified Domain Name (FQDN) is the complete address of an internet host.
-Doesn't include TCP/IP information, e.g. http, which would result in Uniform
-Resource Locator (URL).
-
-| Name	| Example	|
-|:-----:|:----------|
-| Root	| `.`		|
-| Top Level Domain	| `.com.`
-| Second Level Domain	| `.example.com.`	|
-| Sub Domain	| `.www.example.com.`	|
-| FQDN	| `api.www.example.com.`	|
-| Protocol	| http	|
-
-`Hosted zone` is a container of records that defines how to route traffic to a
-domain and its subdomains.
-+ public - answers queries on the internet
-+ private - available only within internal network
-
-Record types:
-| Type	| Description	|
-|:-----:|---------------|
-| A		| maps a hostname to IPv4	|
-| AAAA	| maps a hostname to IPv6	|
-| CNAME	| (alias) maps a hostname to another hostname - A or AAAA record; does not work for root domain|
-| NS	| name servers (IP address) that can respond to DNS queries of hosted zone	|
-| C (CNAME, Alias) | another name that points to the A record (thus, same IP) |
-| MX (Mail Exchange) |  |
-| SRV   | point to hostnames and ports of servers providing a specific service |
-
-All record types require TTL, except `CNAME`.
-
-Authoritative name server will pretend it knows everything about particular entry
-and will not ask other servers for info, if there is no answer, while
-non-authoritative will.
+structure - `api.example.com` -> `example.com` -> `.com`. Records are read (and
+queried) from right to left. RFCs:
++ [Concepts and facilities](https://datatracker.ietf.org/doc/html/rfc1034).
++ [Implementation and specifications](https://www.ietf.org/rfc/rfc1035.txt)
 
 Client sends DNS lookup request to port udp/53. DNS entries are then cached on
 client and have a TTL, after which records are discarded. Recursive query is when
@@ -291,10 +263,253 @@ non-authoritative DNS server asks next one in chain that takes over the process
 and does what's necessary to get the entry and return it to DNS server that
 requested the info.
 
-Root servers (13) are authoritative for root namespace and have info about DNS
-servers responsible for top domains (like .com, .org, etc). This is
-iterative query as first DNS asks root servers for root domain and other parts
-of the domain, until it find the final one that holds that entry.
+Since domain names are read from right to left, reverse DNS lookup reverses the
+IP address, which typically is read from left to right, e.g. `1.2.3.4`, becomes
+`4.3.2.1.in-addr.arpa` - each IP section becomes a label, and allow DNS system
+to handle it like a regular domain lookup. `.arpa` top level domain is used
+specifically for reverse DNS lookups.
+
+```shell
+$ dig <domain>
+# Remove dig version and global options from output (cleaner)
+$ dig +nocmd <domain>
+```
+
+[BIND9](https://bind9.readthedocs.io/en/v9.20.20/) - open-source DNS server
+
+`/etc/resolve.conf` contains the location of nameserver that tools like curl
+will refer to.
+
+[DNS speed test tool](https://dnsspeedtest.online/).
+
+```shell
+# Clear DNS cache
+$ sudo systemd-resolve --flush-caches
+
+# Trace system calls during domain lookup
+$ strace -f -e trace=network dig +trace +additional +all google.com NS
+```
+
+### Domain
+
+Fully Qualified Domain Name (FQDN) is the complete address of an internet host.
+Doesn't include TCP/IP information, e.g. http, which would result in Uniform
+Resource Locator (URL).
+
+| Name	            | Example	            |
+|:-----------------:|:----------------------|
+| Root	            | `.`		            |
+| Top Level Domain	| `.com.`               |
+| Second Level Domain	| `.example.com.`	|
+| Sub Domain	    | `.www.example.com.`	|
+| FQDN	            | `api.www.example.com.`	|
+| Protocol	        | http	|
+
+Types of TLDs:
++ sponsored generic (gTLD) - specialized domains with a sponsor, which
+  represents a community of interest (.com, .net, .org)
++ country code (ccTLD) - domain associated with a country or territory (.de,
+  .uk), always 2 characters long
++ infrastructure - used for managing internet infra (.arpa)
++ generic restricted (grTLD) - like generic, but with strict rules (.edu for US
+  educational institutions, .mil for US military)
++ specialized (sTLD) - domains associated with specific communities (.aero,
+  .museum, .post). .test is used only for testing purposes.
+
++ [Introduction of new gTLD](https://newgtldprogram.icann.org/en).
++ [Public suffix list](https://publicsuffix.org/list/index.html)
+
+Get information about how different domain levels are structured and
+communicate with each other (visual representation at [dnszones.dev](https://dnszones.dev/):
+```shell
+# First line with "Received ... from ..." container resolver's address
+$ dig +trace <domain>
+```
+
+`Hosted zone` is a container of records that defines how to route traffic to a
+domain and its subdomains.
++ public - answers queries on the internet
++ private - available only within internal network
+
+Registrar, e.g. GoDaddy, namecheap, Google Domains.
+
+Registry - organization managing records for a top-level domain, verisign for
+`.com` domains.
+
+[DropCatch](https://www.dropcatch.com/) - domain drop catching.
+
+Domain expiration process:
++ 30 day grace period, when owner can still renew it
++ 30 redemption period, when renewal is possible, but expensive
++ 5 day waiting period before being available to the public
+
+EPP protocol is used between Regisrars and Registries to check and create
+domain records.
+
+Domain that hasn't been registered yet returns a NX-domain response. In this
+case SOA record of the parent zone is returned, which also contains _negative
+caching_ value - a suggestion from a nameserver for how long this response
+should be remembered.
+
+Domain transfer - changing Registrar or owner of the domain (Registrant).
+
+### DNS Records
+
+| Type	| Description	|
+|:-----:|---------------|
+| A		| maps a hostname to IPv4	|
+| AAAA	| maps a hostname to IPv6	|
+| CNAME	| short for canonical name, alias, maps a hostname to another hostname - A or AAAA record; does not work for root (apex) domain |
+| NS	| name servers (IP address) that can respond to DNS queries of hosted zone	|
+| C (CNAME, Alias) | another name that points to the A record (thus, same IP) |
+| TXT   | originally designed to hold human-readable notes, but now is also used by machines, e.g. a special note can be added to prove domain ownership for tools like 1password   |
+| SRV   | facilitates service discovery, points to hostnames and ports of servers providing a specific service |
+| PTR   | used for reverse DNS lookups, thus, contains IP addresses that match with domains |
+| MX    | short for Mail Exchange, special record that points to mail servers, record are hostname, so resolver would need to request A record for that. This record type also has a priority field, lowest number is highest priority, and will be tried first by the client. Must point to A/AAAA records. If no explicit MX record exists, then A record will be attempted (implicit MX). To protect email traffic there are currently 3 protocols: SPF, DKIM, DMARC.  |
+| SOA   | Start of Authority, mandatory, initiates DNS zone with critical information - primary nameserver, administrator contact, etc. NS record should also repeat the value of primary webserver  |
+
+All record types require TTL, except `CNAME`.
+
+```shell
+# Append a dot in ambiguous cases, e.g. mx (for Mexico) could be interpreted as
+# asking for email records.
+$ dig <domain>
+# Get nameservers that are responsible for this zone
+$ dig <domain> NS
+# Get TXT records
+$ dig <domain> TXT
+
+# Reverse DNS lookup - find what domain is associated with given IP
+$ dig -x <ip>
+```
+
+_Glue_ record is a "special" A/AAAA record that specifies IP address for a
+nameserver domain name. Glue records specify nameserver locations in the
+current zone, but can also be used to do that for child zone(s). Using `@`
+symbol instead of domain name in the first column will result in specified IP
+address to be return for the apex domain.
+```shell
+# One way to discover glue records. Pass SOA record of a parent zone. Glue
+# record will show in Additional section. @ instructs dig to query specific
+# server.
+$ dig @<authorative_nameserver> <domain> +additional
+```
+
+Zone file is basically a configuration file of a nameserver.
+
+### DNS infrastructure
+
+Authoritative name server will pretend it knows everything about particular entry
+and will not ask other servers for info, if there is no answer, while
+non-authoritative will.
+
+[Root servers](https://root-servers.org/) (13) are authoritative for root
+namespace and have info about DNS servers responsible for top domains (like
+.com, .org, etc). The actual physical number of server is more than 13 -
+anycast allows multiple physical servers to share same IP address. Same IP
+address is assigned to servers in different physical location as well. BGP
+protocol routes the request to the nearest one.
+
+_Recursive resolver_ is responsible for asking other servers for information.
+PC, laptops, phone are most often configured to use ISPs resolver. Resolver
+settings are located at `/etc/resolv.conf`. Previously queried data is also
+stored locally as cache to avoid repeated external queries for same requests.
+Public recursive resolvers:
++ 8.8.8.8 (Google)
++ 1.1.1.1 (Cloudflare)
++ 9.9.9.9 (quad9)
+
+```shell
+# Instruct dig to run query against specific resolver
+$ dig @8.8.8.8 google.com
+```
+
+Each resolver is preconfigured with 13 IPv4 and 13 IPv6 addresses of root
+namespace servers (root hints).
+
+_Nameserver_ holds records of domains and corresponding IP addresses. These
+records are located in _zone file_, which follows a specific format. `@` symbol
+represent zone's root (apex) domain. First argument of a SOA record specifies
+the name of the primary nameserver in the zone; second argument is a email
+address as a point of contact - first dot replaces the `@` sign.
+```
+$TTL 300    ; Default time to live for every record in the zone
+@       IN  SOA ns1.example.com. admin.example.com. (
+                1           ; Serial number, which increments with each change in the zone file
+                604800      ; Refresh rate - how often secondary nameservers will check for updates
+                86400       ; Retry interval - how long to wait if refresh request failed
+                2419200     ; Expire - when to discard data, if there was no successful refresh
+                604800 )    ; Negative Cache TTL - how long to cache non-existent domain or other negative responses
+@       IN      NS  ns1.example.com
+ns1     IN      A   127.0.0.1 ; Glue record, loopback if nameserver is running on the same machine
+@       IN      A   192.1.0.1 ; IP for the root domain
+www     CNAME   A   example.com
+mail    IN  A   192.0.1.2
+```
+
+Every domain should have at least 2 nameservers for redundancy, and each must
+maintain exact copy of DNS records. Among multiple nameservers one is designated
+as primary, SOA (Start of Authority) record.
+```shell
+$ dig <domain> SOA
+```
+
+Unlike recursive resolver, nameserver is configured not to respond to recursive
+requests (resolve entire query) - this is a safety measure that protects
+nameserver from overloading.
+
+Record updates are sent to primary nameserver and then further distributed via
+replication mechanism, _zone transfer_. Some organizations, like Cloudflare
+and Amazon use proprietary mechanisms. Traditional replication mechanisms:
++ AXFR - all data is copied over to secondary server
++ IXFR - secondary server(s) actively check primary server for updates via
+  zone's serial number (if number is higher, subsequent request is made). This
+  is a pull model.
+
+GeoDNS is a technology that helps to analyze the origin of DNS request and
+route to the most appropriate server. Uses DNS protocol's extension, EDNS,
+which contains clients subnet information.
+
+```shell
+# See how operates DNS resolver
+# Check PTR record
+dig -x 1.1.1.1
+# If unclear, check nameservers
+dig -x 1.1.1.1 NS
+```
+
+### DNS protocol
+
+DNS was designed to use UDP with 512-byte limit to meet IPv4 576-byte
+requirement (every host must be able to handle packets of this size) to avoid
+fragmentation. DNS query can fall back to TCP in various cases though:
++ DoT (DNS over TLS), port 653
++ DoH (DNS over HTTPS), port 443
++ in case packet is bigger than UDP packet limit, and client did not let server
+  know; it can handle bigger packet through EDNS
++ Zone transfers (replicating data from primary to secondary nameservers)
+
+A _Message_ (defined in RFC1035 section 4.1) has section for both request and
+response. Can be transported via UDP, TCP or HTTP - structure stays the same.
+
+RCOD field values:
++ 0 - no error
++ 1 - format error
++ 2 - server error
++ 3 - domain doesn't exist
++ 4 - not implemented (e.g. different query type)
+
+Extended DNS (EDNS) is backwards compatible extension to the standard protocol,
+allowing client/server go beyond 512 packet size limit, and not fall back to
+TCP; total size is negotiable, up to 4096. It uses the _Additional_ section of
+standard DNS packet and repurposes some of the initial fields. dig's
+`ADDITIONAL: 1` statement in the header indicates EDNS support. EDNS enables
+DNSSEC, client subnet information for CDN optimizations.
+
+DNS Security Extensions is a mechanism to ensure authenticity and integrity of
+the DNS data by adding cryptographic signatures to existing records. DoT and
+DoH is about encrypting DNS traffic between client and resolver (traffic
+between resolver and nameservers may still be unecrypted).
 
 ## Routing and traffic forwarding
 
@@ -339,6 +554,20 @@ is translated.
 Port overloading (masquerading, many-to-one NAT) - each connection opened by
 inside device get unique port number, thus, many hosts can share one public
 IP.
+
+`$whois` is a standardized protocol that provides information about domains:
++ registrar
++ registration dates
++ expiration dates
++ contact details
+
+`$whois` is gradually being replaced by `$rdap` (Registration Data Access
+Protocol), which provides more structured responses - JSON format with
+standardized response codes, which is built on HTTP.
+```shell
+$ whois google.com
+$ curl https://rdap.verisign.com/com/v1/domain/google.com
+```
 
 ## NTP
 
@@ -441,21 +670,82 @@ requests by default, unless specific headers are provided by the server,
 
 ## TLS
 
-Flow:
+Asymmetric encryption involves 2 keys: public and private. Public key is used
+to encrypt data, private one to decrypt it. Thus, share public key, but keep
+private key secure.
+
+Web communication flow::
 1. Client accesses a server
 2. Server sends a public key with signed certificate that confirms its identity
 3. Client generates a key and encrypts it with server's public key
 4. Server decrypts client's key with its own private key
 5. Communication continues with client's key (symmetric encryption)
 
-```shell
-# Create TLS certificate an key
-$ openssl req -nodes -new -x509 -keyout tls.key -out tls.crt -subj="/CN=example.cm"
-```
+TLS certificate includes identity information that client can use to verify the
+server. Usually, this is the _Subject_ field, which sets CN (Common Name).
+Current best practice is to specify a Subject Alternative Name (SAN), where
+multiple names can be specified, instead of CN, which only includes one. Thus,
+SAN certificate can cover more than one domain.
+
+Certificate Authority is used to validate certificates. It signs a certificate,
+thus, proving its validity. Web certificates are sign by CA organizations like
+Symantec, DigiCert, GlobalSign, etc. In order to obtain a signed certificate a
+CSR (Certificate Signing Request) must be generated and sent to CA. Users
+(e.g. browsers) can verify certificates using public keys of CA, as certificates
+are signed by private pair (public/private CA certificate are usually referred
+to as root certificates). Public keys of CAs are pre-installed on clients. When
+deploying a private CA (for internal use in organization), public key should be
+distributed among users, so they can verify certificates signed by this CA. A
+server may also request a signed certificate from a user, which should be signed
+by trusted CA, to verify its identity.
+
+PKI (Public Key Infrastructure) is the infrastructure that includes clients,
+servers, CAs, and the process around creating and using digital certificates.
+
++ Create TLS certificate and key
+    ```shell
+    # nodes arguments means the key will not be encrypted with a passphrase
+    $ openssl req -nodes -new -x509 -keyout tls.key -out tls.crt -subj="/CN=example.cm"
+    ```
++ Create _modern_ TLS certificate with SAN
+    ```
+    # cert.conf
+    [req]
+    distinguished_name = req_distinguished_name
+    x509_extensions = v3_req
+    prompt = no
+
+    [req_distinguished_name]
+    CN = myapp.example.com
+
+    [v3_req]
+    keyUsage = keyEncipherment, dataEncipherment
+    extendedKeyUsage = serverAuth
+    subjectAltName = @alt_names
+
+    [alt_names]
+    DNS.1 = myapp.example.com
+    ```
+    ```shell
+    $ openssl req -nodes -newkey -x509 -days 365 -rsa:2048 -keyout tls.key -out tls.crt -config cert.config -extensions v3_req
+    ```
++ Create CSR
+    ```shell
+    $ openssl req -new -key example.key -out example.csr -subj "/C=US.../CN=example.com"
+    ```
++ Test certificate
+    ```shell
+    $ openssl s_client -connect <host> -servername <host> < /dev/null
+    ```
 
 # Tools
 
 `ifconfig.co`, `ifconfig.me` return IP address of the calling host.
+
+```shell
+# List listening TCP and UDP ports; sudo if pid doesn't show
+ss -tulp or lsof -i :<port>
+```
 
 ## netstat
 
@@ -465,6 +755,9 @@ $ netstat -ano
 
 # List open (listening) ports
 $ netstat -tulp
+
+# Reference for ports used by services
+$ cat /etc/services
 ```
 
 ## netcat
@@ -539,12 +832,22 @@ openssl s_client -showcerts -connect auth.docker.io:443 </dev/null 2>/dev/null \
 
 ## iptables
 
+Command line tool to configure netfilter (kernel module), internal packet
+filtering system.
+
+_Chain_ is basically a group of rules. Pre-built ones are INPUT, OUTPUT,
+FORWARD, which also imply the direction of travel of a packet by their names.
+
 ```shell
 # List all rules
 $ sudo iptables -L -v -n --line-numbers
 
-# Add a rules
+# Add a rule
 $ sudo iptables -A <chain> -d <cidr> -j DROP
+$ sudo iptables -I INPUT -p tcp -s 10.0.0.1--dport 80 -j ACCEPT
+
+# Update/specify default action
+sudo iptables -P INPUT DROP
 
 # Delete spefic rule by number
 $ sudo iptables -D OUTPUT 2
@@ -552,6 +855,9 @@ $ sudo iptables -D OUTPUT 2
 # Flush rules
 $ sudo iptables -F # all
 $ sudo iptables -F OUTPUT # specific chain
+
+# Persist rules across reboots
+sudo iptables-save > /etc/sysconfig/iptables
 ```
 
 Listen to tcp traffic and generate a summary with unique IPs:
@@ -561,6 +867,35 @@ sudo tcpdump -n -i any -w traffic.pcap
 
 # Extract destination IPs
 tcpdump -nn -r traffic.pcap | awk '{print $5}' | cut -d. -f1-4 | sort | uniq -c
+```
+
+## ufw
+
+Stands for Uncomplicated firewall. Provides a simple frontend interface
+to iptables.
+
+```shell
+$ ufw status
+
+# Allow all outgoing connections by default
+$ ufw default allow outgoing
+# Deny all incoming connections by default
+$ ufw default deny incoming
+# Deny all connections to specific port
+$ ufw deny <port>
+
+# Allow incoming connection to 22 to specific IP or IP range
+$ ufw allow from <ip> to any port 22 proto tcp
+# Allow range of ports
+$ ufw allow <start>:<end>/tcp
+
+# Rules defined above take effect only after they are enabled
+$ ufw enable
+
+# Delete a rule
+$ ufw delete deny <port>
+# Delete can also reference a line number returned by ufw status
+$ ufw delete deny <line_number>
 ```
 
 # Certification
