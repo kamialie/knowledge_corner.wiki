@@ -18,6 +18,7 @@
 + [Code structure](#code-structure)
 	+ [Function](#function)
 	+ [Package](#package)
+	+ [Module](#module)
 	+ [Documentation](#documentation)
 + [Program flow](#program-flow)
 	+ [Switch](#switch)
@@ -48,6 +49,8 @@
     + [sync](#sync)
     + [time](#time)
 + [Testing](#testing)
+    + [Mocking calls](#mocking-calls)
+    + [Endpoint testing](#endpoint-testing)
 + [Benchmarking](#Benchmarking)
 + [CLI](#cli)
     + [Build and run](#build-and-run)
@@ -317,7 +320,7 @@ Dynamically sized collection (reference type); acts as abstraction to
 underlying array providing same benefits of contiguous block (indexing,
 iteration) and garbage collection. Slice itself holds 3 pieces of data: pointer
 to underlying array, current length (what slice has access to at the moment) and
-total size of the array (capacity). For slices `len` function return the length,
+total size of the array (capacity). For slices `len` function returns the length,
 `cap` function returns the capacity. Passing a slice to a function copies only
 3 values: pointer to array, length, and capacity.
 ```go
@@ -464,7 +467,7 @@ type UserID = string
 
 ## Struct
 
-Fields can be of any types, but are fixed at compile time. Declaration and
+Fields can be of any type, but are fixed at compile time. Declaration and
 definition must be separate. Each field is initialized to _zero value_.
 Struct is a value type, like arrays, which means assignment operation creates a
 separate value copy.
@@ -566,7 +569,7 @@ Go automatically takes the address of a value when calling a method with pointer
 receiver, `user.UpdateName()` is implicitly converted to
 `(&user).UpdateName()`. However, it does not do it for interfaces:
 ```go
-ype Printer interface {
+type Printer interface {
     Print()
 }
 
@@ -641,7 +644,7 @@ var r Reader = f
 var f2 File = r
 
 // Type assertion - tell explicitly what type does the variable contain. If
-wrong, a runtime panic occurs.
+// wrong, a runtime panic occurs.
 f2 = r.(File)
 // Safe type assertion
 f2, ok := r.(File)
@@ -1133,7 +1136,7 @@ A _module_ is a collection of related Go packages that are released together.
 
 ```shell
 # Create go.mod file
-$ go mod init <name>
+go mod init <name>
 
 # Add dependencies. Also creates go.sum file, if it didn't exist and updates
 # go.mod. Version is optional.
@@ -1142,7 +1145,10 @@ $ go get <package_name>@<version>
 $ go get -u
 
 # Remove no longer used packages
-# go mod tidy
+$ go mod tidy
+
+# Temporary replace the location of a go module
+$ go mod edit -replace example.com/greetings=../greetings
 ```
 
 Module versioning follows `v<major>.<minor>.<patch>-<pre_release>` model.
@@ -1968,8 +1974,8 @@ func main() {
 
 ## fmt
 
-Implementing String interface in fmt package allows printing out customized
-message for custom types:
+Implementing Stringer interface, which basically requires String() method,
+defined in fmt package allows printing out customized message for custom types:
 ```go
 import "fmt"
 
@@ -2604,7 +2610,7 @@ Related standard library packages:
 + testing
 + testing/quick - for testing packages with unknown internals
 + testing/iotest - provides simple Readers and Writers to test common scenarios
-  working within inputs and outputs
+  working with inputs and outputs
 + net/http/httptest - API to simulate requires, response recorders, test
   servers
 
@@ -3051,6 +3057,19 @@ Default for non-executable package (doesn't contain main) is archive, `.a`
 file. Mode `shared` creates a library that can be linked dynamically with a
 binary.
 
+## install
+
+```shell
+# Show installation path. This should be added to shell's PATH variable.
+$ go list -f '{{.Target}}'
+$ export PATH=$PATH:/path/to/your/install/directory
+# Change default installation path
+go env -w GOBIN=/path/to/your/bin
+
+# Install current project as a package
+$ go install
+```
+
 ## doc
 
 ```shell
@@ -3260,6 +3279,7 @@ $ docker run --security-opt="seccomp=unconfined" \
 
 + [Go kit](https://gokit.io) - comprehensive microservice framework
 + [Gin](gin-gonic.com) - fast, lightweight web framework
+    + [package documentation](https://pkg.go.dev/github.com/gin-gonic/gin)
 + [Gorilla Toolkit](https://gorillatoolkit.org) - collection of useful tools
 
 ### Command Line
@@ -3275,6 +3295,7 @@ $ docker run --security-opt="seccomp=unconfined" \
 + [Standard library](https://pkg.go.dev/std)
 + [The Go Blog](https://go.dev/blog/)
 + [Go proverbs](https://go-proverbs.github.io/)
++ [Tour of Go](https://go.dev/tour/welcome/1)
 
 ---
 
@@ -3286,3 +3307,7 @@ $ docker run --security-opt="seccomp=unconfined" \
 + Pluralsight paths:
     + [Go Core Language](https://app.pluralsight.com/paths/skills/go-core-language)
     + [Go](https://app.pluralsight.com/paths/skills/go)
+
+---
+
++ [Go interview practice](https://github.com/RezaSi/go-interview-practice)
