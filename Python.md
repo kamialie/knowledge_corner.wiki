@@ -2,6 +2,7 @@
 
 + [Text](#text)
 + [Files](#files)
++ [Network](#network)
 + [CLI](#cli)
 	+ [os](#os)
 	+ [sys](#sys)
@@ -175,12 +176,49 @@ chunk = fh.read(1024)
 ```python
 import json
 
+# Deserialize JSON file. json.loads is a similar function, but takes
+# string as a parameter.
 with open("file.json") as fh:
 	object = json.load(fh)
 
 with open("result.json", "w") as fh:
 	updated_object = {'nested': {'list_of_numbers': [1, 2, 3,], 'key': 'value'}}
 	result = json.dump(updated_object, fh)
+```
+
+`json.dumps` is equivalent of `json.dump`, but returns a string.
+
+`json` module can't automatically serialize Python objects, However, `dumps` can
+be made aware of custom implementation:
+```python
+class Example():
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+def encode(object):
+    if isinstance(object, Example):
+        return object.__dict__
+    else:
+        raise TypeError(object.__class__.__name__ + " is not serializable")
+
+e = Example(1, 2)
+print(json.dumps(e, default=encode))
+```
+
+Similarly, a custom deseralization function has to be provided to convert JSON
+data to Python object.
+```python
+# Receives a Python dictionary
+def decode(object):
+    return Example(object['x'], object['y'])
+
+e = Example(1, 2)
+json_str = json.dumps(e, default=encode)
+# object_hook is invoked only if json_str represents a JSON object
+new = json.loads(json_str, object_hook=decode)
+print(type(new_man))
+print(new_man.__dict__)
 ```
 
 ---
@@ -231,6 +269,58 @@ df.head(3)
 # Show single column
 df['column']
 ```
+
+# Network
+
+## socket
+
+```python
+import socket
+
+# Either IP or hostname, no leading protocol
+server_addr = input("Enter URL to fetch")
+
+# Socket below is ready for TCP type connection
+# First argument specifies type of socket; another option is Unix socket.
+# Second argument is type of socket, here we use a character stream; another
+# option is byte stream.
+sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+sock.connect((server_addr, 80))
+sock.send(b"GET / HTTP/1.1\r\nHost: " +
+          bytes(server_addr, "utf8") +
+          b"\r\n\r\n")
+# Returns an object of type bytes
+reply = sock.recv(10000)
+
+# Argument is a merged version of
+# SHUT_RD - client won't read anything anymore
+# SHUT_WR - client won't send anything anymore
+sock.shutdown(socket.SHUT_RDWR)
+sock.close()
+
+# repr return a textual represenation of any object
+print(repr(reply))
+```
+
+## requests
+
+```python
+import requests
+
+reply = requests.get('http://localhost:3000')
+print(reply.status_code)
+print(reply.headers)
+print(reply.text)
+# If client and server are aware that content includes JSON - Content-Type
+# in response is set to "application/json"
+print(reply.json)
+
+# See all possible values. Allows the following shortcuts:
+# if reply.status_code == requests.codes.ok
+print(requests.codes.__dict__)
+```
+
+`requests.exceptions` contains all exception that can be raised by methods.
 
 # CLI
 
@@ -403,8 +493,8 @@ score where it resides and class that was used to instantiate it - `<class
 '__main__.Class'>`.
 
 Class variables are specified in class definition. Instance variables are
-specifed using `self` reference or instance itself. Instance's dictionary
-(`__dict__`) - contains all it's contents (doesn't include class variables).
+specified using `self` reference or instance itself. Instance's dictionary
+(`__dict__`) - contains all of its contents (doesn't include class variables).
 Class's dictionary includes it's variables. Defining instance variable with the
 same name as class variable makes the latter inaccessible for instance.
 
@@ -453,7 +543,7 @@ c = copy.deepcopy(a)
 ### Serialization
 
 `pickle` module is Python implementation of data serialization (can not be used
-to exchange data with programs written in other languages - used JSON or XML).
+to exchange data with programs written in other languages - use JSON or XML).
 Not secured against erroneous or maliciously constructed data (don't
 deserealize data from untrusted source).
 
@@ -632,11 +722,8 @@ _decorating_ function (or class). Original function is passed as a parameter to
 decorating function. Decorator returns a function that can be called later.
 Python is able to decorate functions, methods, and classes.
 
-Can be used to perform operations befor or after or prevent execution of
-wrapped object at all.
-
-Once function is decorated it no indicates the original function, but to the
-object that decorator return.
+Can be used to perform operations before or after the original object, or
+prevent execution of wrapped object altogether.
 
 ```python
 def simple_hello():
