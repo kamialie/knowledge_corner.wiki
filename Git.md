@@ -76,6 +76,11 @@ Git uses specified editor when user needs to type in a message. If not
 configured, system's default is used:
 + `git config core.editor vim`
 
+Git can use various credential helper mechanism to avoid requesting credentials
+for each action that interacts with remote:
++ `git config credential.helper cache` - store in memory, default is 15 minutes
++ `git config --global credential.helper store` - store on disk (plaintext)
+
 Working with settings (if no config level parameter is specified, __--local__
 is assumed):
 + `git config <setting>` - check specific setting
@@ -934,6 +939,12 @@ Applies patch file to the current branch, effectively recreating the commit.
 $ git am < <name>.patch
 ```
 
+`git diff` can also be used to create a patch that can later be applied
+```shell
+$ git diff > new.patch
+$ git apply new.patch
+```
+
 # Plumbing
 
 _Tree object_ is Git's representation of the "snapshots". They record state of
@@ -1082,3 +1093,4 @@ $ git push origin master
 + [How to write a Git commit message](https://cbea.ms/git-commit/)
 + [List of supported languages for markdown code blocks](https://github.com/github/linguist/blob/master/lib/linguist/languages.yml)
 + [Pluralsight Git Path](https://app.pluralsight.com/paths/skills/git)
++ [Gitea - self-hosted Git server](https://github.com/go-gitea/gitea)
