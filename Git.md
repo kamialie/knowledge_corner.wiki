@@ -68,25 +68,35 @@ different places:
 + `.git/config` - values applied to specific repository; pass __--local__ to set
   values to config file located in the `.git` repo of the current repository
 
+Git config keys are case-insensetive! Omitting `set` subcommand of `git config`
+for setting values was deprecated in Git 2.46.0.
+
 Set identity(this information is added to every commit):
-+ `git config user.name <name>`
-+ `git config user.email <email>`
++ `git config set user.name <name>`
++ `git config set user.email <email>`
 
 Git uses specified editor when user needs to type in a message. If not
 configured, system's default is used:
-+ `git config core.editor vim`
++ `git config set core.editor vim`
 
 Git can use various credential helper mechanism to avoid requesting credentials
 for each action that interacts with remote:
-+ `git config credential.helper cache` - store in memory, default is 15 minutes
-+ `git config --global credential.helper store` - store on disk (plaintext)
++ `git config set credential.helper cache` - store in memory, default is 15 minutes
++ `git config set --global credential.helper store` - store on disk (plaintext)
 
 Working with settings (if no config level parameter is specified, __--local__
 is assumed):
-+ `git config <setting>` - check specific setting
++ `git config get <setting>` - check specific setting
 + `git config --show-origin <setting>` - show setting as well as where Git
 took it from
-+ `git config --list` - view all settings
++ `git config list` - view all settings; optional `--local` to see values set
+  locally
++ `git config set <key> <value>` - set an arbitrary pair; Git allows setting any
+  keys and values, and will simply ignore those that don't affect Git's behavior
++ `git config get <key>` - view the value of a single key
++ `git config unset <key>` - remove a specific key; pass `--all` to remove all
+  instances of a key, since Git strangely allows setting multiple with `set --append`
++ `git config remove-section <section>` - remove entire section
 + `git config --edit` - edit values in configured editor
 + `git config --unset <setting>` - remove a setting
 
@@ -156,9 +166,10 @@ conflicts)
 it is possible to have multiple gitignores in subdirectories, which will only
 apply to files inside that directory. `.git/info/exclude` file can be used to
 specify which files to ignore in current repository, without sharing it with
-remote.
+remote. [Docs](https://git-scm.com/docs/gitignore#_pattern_format).
 + start pattern with slash (/) to avoid recursivity
-	+ `/TODO` - only ignore TODO file in the current directory, not subdir/TODO
+	+ `/foo` - only ignore foo file in the directory containing gitignore, not
+      in subdir/foo
 + end pattern with slash (/) to specify a directory
 	+ `build/` - ignore all files in any directory named build
 + negate pattern by starting it with an exclamation point (!)
@@ -281,7 +292,10 @@ well with graph option.
 + `--name-status` - same as above with added/modified/deleted info as well
 + `--abbrev-commit` - abbreviated form for checksum
 + `--relative-date` - display date in relative format
-+ `--oneline` - shorthand for `--pretty=oneline` --abbrev-commit together
++ `--oneline` - shorthand for `--pretty=oneline` and `--abbrev-commit` together
+
+`git log --oneline --graph --all` - see a terminal graph; `--parent` option
+will show the ancestor commit hash, and 2 parent commits for merge commits.
 
 `git show <identifier>` - show `git log -p` output on specified commit
 through identifier
@@ -464,6 +478,9 @@ shows where you are on in the local repository.
 restore` (to work with fetching files from other revisions). Original
 `checkout` is still available though. [New switch and restore commands](https://www.infoq.com/news/2019/08/git-2-23-switch-restore/).
 
+`git switch -c <branch_name> <commit_hash>` - create a new branch from a
+specific commit instead of current one, and switch to it.
+
 ## Merging
 
 The setup for merging is usually the following - a branch was created from a
@@ -560,7 +577,8 @@ automatically.
 
 __git pull__ - is essentially `git fetch` followed by `git merge`.
 
-`git push <remote> --delete <branch>` - delete a remote branch.
+`git push <remote> --delete <branch>` - delete a remote branch; can also be done
+by pushing an _empty_ branch `git push origin :<remote_branch>`.
 
 ## Rebasing
 
@@ -963,7 +981,8 @@ anything has changed in a file, new _blob_ is created.
 
 __git cat-file__
 
-Show information on Git objects - one of `commit`, `tree`, `blob`, or `tag`.
+Show information on Git objects - one of `commit`, `tree` (directory), `blob`
+(file), or `tag`.
 
 + `-t` - show object type, f.e. `git cat-file -t master`
 + `-p` - pretty print the object, e.g `git cat-file -p <hash>`
