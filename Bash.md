@@ -1,5 +1,12 @@
 # Bash
 
+## Interesting commands
+
+```shell
+# expr <math expression>
+$ expr 2 + 3
+```
+
 ## User input
 
 [docs](https://tldp.org/LDP/Bash-Beginners-Guide/html/sect_08_02.html)
