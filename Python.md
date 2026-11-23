@@ -1,5 +1,92 @@
 # Contents
 
+https://docs.python.org/3/reference/compound_stmts.html#the-match-statement
+
+https://docs.python.org/3/reference/datamodel.html#emulating-numeric-types - operators for custom classes, also see about NotImplemented
+
+https://docs.python.org/3/library/functools.html#functools.lru_cache - lru_cache decorator to speed up arbitrary function that receives repeiting arguments
+
+dict can access a list of key, value pairs (as tuples), and convert them to dictionary automatically!
+
+Decorators are basically a syntactic suger for higher-order functions: the ones the accept a function, add some behavior before or after and returned a wrapper function.
+```python
+from collections.abc import Callable
+
+
+def vowel_counter(func_to_decorate: Callable[[str], None]) -> Callable[[str], None]:
+    vowel_count: int = 0
+
+    def wrapper(doc: str) -> None:
+        nonlocal vowel_count
+        vowels: str = "aeiou"
+        for char in doc:
+            if char.lower() in vowels:
+                vowel_count += 1
+        print(f"Vowel count: {vowel_count}")
+        func_to_decorate(doc)
+
+    return wrapper
+
+
+@vowel_counter
+def process_doc(doc: str) -> None:
+    print(f"Document: {doc}")
+
+
+process_doc("What")
+# Vowel count: 1
+# Document: What
+```
+Identical to:
+```python
+def process_doc(doc: str) -> None:
+    print(f"Document: {doc}")
+
+
+process_doc = vowel_counter(process_doc)
+process_doc("Something wicked this way comes")
+```
+
+https://docs.python.org/3/builtins/functions.html#zipg
+
+built-in map, filter functions, https://docs.python.org/3/library/functools.html#functools.reduce
+
+Functional programming:
+1. Expressions always yield a value, which makes them composable and easy to combine.
+2. Functional programming emphasizes using values and minimizing side effects, which expressions support.
+immutable variables (and chaining them) are preferred for inspection
+
+
+uv init --no-package --python 3.13 your-project-name
+uv venv
+source .venv/bin/activate
+uv add pygame==2.6.1
+
+https://stackoverflow.com/questions/3385317/private-variables-and-methods-in-python
+
+represent edge number so that it is easy to update in some search-like function
+float("inf")
+float("-inf")
+
+del list[index] - can also work with ranges
+
+del dict["key"] - for dictionary
+
+As of Python 3.7 dictionary keys are ordered
+
+set is like a list but with curly braces, use `add()` (instead of append()), adding duplicate doesnt raise an error, create empty set with set() function, sets are unordered, remove items with remove(item) method. some math operations can work with sets, for example subtracting sets so that only items in the first one and not in the second are left
+
+type hints: can be simple types, containers (dict[str, int], tuple[str, int] means 2 item tuple with respective types), also nested containers dict[str, list[str]]. containers can be wage, just list. if variable can have more that one type use | operator: bonus: int | None
+
+from collections.abc import Callable
+Callable[[int, int], int] - type hint for a variable that should hold a function, 2 ints as argument and int as return type.
+Callable[..., object] is the most general type hint for a function. It means "any function that takes any arguments and returns anything."
+
+sets are implemented via hash maps, thus, O(1) lookup time (smth in set)
+
+---
+---
+
 + [Text](#text)
 + [Files](#files)
 + [Network](#network)
@@ -18,6 +105,7 @@
 	+ [Attribute encapsulation](#attribute-encapsulation)
 	+ [Exceptions](#exceptions)
 	+ [Metaclass](#metaclass)
++ [Functional Programming](#functional-programming)
 + [Standardization](#standardization)
 + [GUI programming](#gui-programming)
 + [References](#references)
@@ -917,6 +1005,28 @@ class new_class(metaclass=new_meta):
 
 Metaclass can be used to make sure all classes are equipped with certain
 methods or attributes, thus, supplement to those, that don't have them.
+
+## Operator overloading
+
+Python has special methods, like `__add__(self, other)` that is defined
+add behavior for standart operators.
+
+Other methods that already have default (but not very useful):
+__str__ - what print would output if object is passed in; `__repr__` is
+similar, but is intended to be used for debugging.
+
+# Functional Programming
+
+Function currying is a specific kind of function transformation, where a single
+function that accepts multiple arguments is transfored into multiple functions
+that each accept a single argument.
+
+```python
+# "Normal" 3-argument function:
+box_volume(3, 4, 5)
+# "Curried" series of functions that do the same thing:
+box_volume(3)(4)(5)
+```
 
 # Standardization
 
