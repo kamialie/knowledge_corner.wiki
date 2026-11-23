@@ -33,6 +33,7 @@
 	+ [Affinity](#affinity)
 	+ [Taints and tolerations](#taints-and-tolerations)
 	+ [Node cordoning](#node-cordoning)
+    + [Pod priority and preemption](#pod-priority-and-preemption)
 + [Autoscaling](#autoscaling)
 	+ [HorizontalPodAutoscaler](#horizontalpodautoscaler)
 	+ [Vertical Pod Autoscaler](#vertical-pod-autoscaler)
@@ -65,6 +66,7 @@
 	+ [Admission controller](#admission-controller)
         + [Open Policy Agent](#open-policy-agent)
     + [Audit](#audit)
+    + [Data encryption](#data-encryption)
     + [Certificate authority](#certificate-authority)
 		+ [Certificates](#certificates)
 	+ [Service account](#service-account)
@@ -163,6 +165,8 @@ done by simply adding the node in Pod's object data.
 `pod-eviction-timeout` (default 5m) specifies a timeout after which Kubernetes
 should give up on a node and reschedule Pod(s) to a different node.
 
+[Scheduling](#scheduling)
+
 ---
 
 ### kube-controller-manager
@@ -174,6 +178,7 @@ are included in a single binary:
 + replication controller - maintaining correct number of Pods
 + endpoint controller - joins services and Pods together
 + service account and token controller - access management
++ etc
 
 Generally controllers use a _watch_ mechanism to be notified of changes, but
 also perform a re-list operations periodically to make sure they haven't missed
@@ -261,6 +266,15 @@ metadata:
   name: sandbox_runtime
 handler: custom_sandbox_runtime # references config in containerd
 ```
+
+Related tools:
++ [crictl](https://github.com/kubernetes-sigs/cri-tools) - developed by
+  Kubernetes project to interact with various CRI compatible runtimes mostly
+  for debugging purposes; also works with `kubelet` (Pod-aware)
++ [nerdctl](https://github.com/containerd/nerdctl) - developed by containerd
+  project as a human-friendly (docker-compatible) CLI for containerd; there is
+  also `ctr` that comes with containerd, but is mostly used for debugging and
+  has only limited set of features
 
 ---
 
@@ -488,6 +502,8 @@ that all Pods can use for intercommunication. Popular network add-ons:
 
 # Maintenance
 
++ [Disaster recovery](https://www.youtube.com/watch?v=qRPNuT080Hk)
+
 ## Node
 
 Node is an API object outside a cluster representing an virtual/physical
@@ -570,6 +586,7 @@ plane node.
 	```
 + drain Pods (from control plane for both)
 	```shell
+    # Implicitly cordons the node as well
 	$ kubectl drain <node_name> --ignore-daemonsets
 	```
 + view and apply node update
@@ -578,6 +595,7 @@ plane node.
 	$ sudo kubeadm upgrade plan
 	$ sudo kubeadm upgrade apply <version>
 	# worker (on the node)
+    # On worker node updates certificates and  kubelet configurion file
 	$ sudo kubeadm upgrade node
 	```
 + upgrade `kubelet` and `kubectl`
@@ -610,11 +628,12 @@ stored at `/var/lib/etcd`, which is backed by `hostPath` volume on the node.
 find out.
 
 ```shell
+# By default set to version 2
 $ export ETCDCTL_API=3
 
 $ etcdctl --endpoints=<host>:<port> <command> <args>
 # Running etcdctl on master node
-$ etcdctl --endpoints=http://127.0.0.1:2379
+$ etcdctl --endpoints=https://127.0.0.1:2379 \
 	--cacert=/etc/kubernetes/pki/etcd/ca.crt \
 	--cert=/etc/kubernetes/pki/etcd/server.crt \
 	--key=/etc/kubernetes/pki/etcd/server.key \
@@ -646,6 +665,12 @@ $ etcdctl snapshot restore <backup_file> --data-dir=/var/lib/etcd.custom
 # 3. path: /var/lib/etcd.custom (volumes, hostPath)
 # Updating manifest triggers Pod restart (also kube-controller-manager
 # and kube-scheduler
+```
+
+Offline raw file-level backup of the data directory:
+```shell
+# Copies the etcd backend database and WAL files to the target location
+$ etcdutl backup --data-dir /var/lib/etcd --backup-dir /backup/etcd-backup
 ```
 
 ## Troubleshooting
@@ -1013,18 +1038,26 @@ spec:
       command: ['sh', '-c', 'until ls /db/dir ; do sleep 5; done; ']
 ```
 
+If any init container fails, the entire Pod is restarted and all init
+containers are rerun from the beginning.
+
+Setting `restartPolicy` value to `Always` allows init container to continue
+running alongside main container - proper [side container](https://kubernetes.io/docs/concepts/workloads/pods/sidecar-containers/)
+(from Kubernetes v1.33). Helpful when startup order is important. Init
+container(s) are also terminated after the main container.
+
 ## Static Pod
 
 _Static_ Pod is managed directly by `kubelet` (not `apiserver`) on nodes.
 Pod's manifest is placed in a specific location on a node (`staticPodPath` in
-`kubelet`'s configuration file) that `kubelet` is continuously watching (files
-starting with dots are ignored). Default location is
-`/etc/kubernetes/manifests`.
+`kubelet`'s configuration file or `--pod-manifest-path` CLI option) that
+`kubelet` is continuously watching (files starting with dots are ignored).
+Default location is `/etc/kubernetes/manifests`.
 
 `kubelet` automatically creates a _mirror_ Pod for each _static_ Pod to make
-them visible in `apiserver`, but can not be controlled from there; deleting
-such Pod through `apiserver` will not affect it, and _mirror_ Pod will be
-recreated.
+them visible in `apiserver`, but these Pods can not be edited or deleted from
+there; if a Pod is deleted via container engine CLI, `kubelet` automatically
+recreates it.
 
 `kubelet` can also fetch [web-hosted static Pod manifest](https://kubernetes.io/docs/tasks/configure-pod-container/static-pod/#pods-created-via-http).
 
@@ -1138,7 +1171,7 @@ Configured CPU limits can be viewed directly in the container's filesystem:
 
 ### In-place resizing
 
-By default changing editing `resources` section of the Pod (or deployment, etc)
+By default, changing `resources` section of the Pod (or deployment, etc)
 triggers restart or redeployment of Pods. `InPlacePodVerticalScaling` feature
 allows changing resource requirement without restarts container/Pods. This
 feature adds a new spec, `spec.containers.resizePolicy` where the behavior can
@@ -1253,6 +1286,9 @@ the Pod's spec and also overridden, when deleting the Pod:
 $ kubectl delete pod foo --grace-period=5
 ```
 
+When any of the main containers fail, Kubernetes restarts entire Pod, not
+individual containers, which also includes init containers.
+
 Tip: the best way to to ensure orphaned data is not lost and migrated to
 remaining Pod(s) is to configure CronJob or continuously running Pod that will
 scan for such event and trigger/manage the migration of the data.
@@ -1283,7 +1319,7 @@ spec:
               - "echo postStart hook ran"
 ```
 
-Pre-stop hook executes immediately before container is terminated - first
+Pre-stop hook executes immediately before container is terminated - first,
 configured hook is run, then SIGTERM is sent, and lastly SIGKILL is sent, if
 unresponsive. Regardless of the status of pre-stop hook container will be
 terminated; on failure _FailedPreStartHook_ warning is written to Pod's events
@@ -1349,7 +1385,7 @@ Users can also create custom profiles, where individual system calls can be
 allowed or denied; example profile:
 ```json
 {
-    "defaultAction: "SCMP_ACT_ALLOW",
+    "defaultAction": "SCMP_ACT_ALLOW",
     "architectures": ["SCMP_ARCH_x86_64"],
     "syscalls: [
         {
@@ -1729,8 +1765,8 @@ CronJob also deletes all Pods.
 # Scheduling
 
 The job of a scheduler is to assign new Pods to nodes. Default is
-`kube-scheduler`, but a custom one can be written and set. Multiple schedulers
-can work in parallel.
+`kube-scheduler`, but a custom one can be assigned. Multiple schedulers can work
+in parallel.
 
 Node selection goes through 3 stages:
 + Filtering - remove nodes that can not run the Pod (apply hard constraints,
@@ -1749,12 +1785,6 @@ To manually schedule a Pod to a node (bypass scheduling process) specify
 `nodeName` (node must already exist); resource constraints still apply. This
 way a Pod can still run on a _cordoned_ node, since scheduling is basically
 disabled and node is assigned directly.
-
-Custom scheduler can be implemented; also multiple schedulers can run
-concurrently. Custom scheduler is packed and deployed as a system Pod. Default
-scheduler [code](https://github.com/kubernetes/kubernetes/tree/master/pkg/scheduler).
-Define which scheduler to use in Pod's spec, if none specified, default is
-used. If specified one isn't running, the Pod remains in __Pending__ state.
 
 ## Scheduling policy
 
@@ -1800,9 +1830,9 @@ one in Pods spec.
 ## Node selector
 
 Assign labels to nodes and use `nodeSelector` on Pods to place them on certain
-nodes. Simple key/value check based on _matchLabels_. Usually used to apply
-hardware specification (hard disk, GPU) or workload isolation. All selectors
-must be met, but node could have more labels.
+nodes. This is a simple key/value check based on _matchLabels_. Usually used to
+apply hardware specification (hard disk, GPU) or workload isolation. All
+selectors must be met, but node may have more labels.
 
 `nodeName` could be used to schedule a Pod to a specific single node.
 
@@ -1959,6 +1989,44 @@ spec:
   ...
 ```
 
+Global default value for priority value is 0. This can be overwritten by
+creating `PriorityClass` with `globalDefault` field set to true.
+
+`preemptionPolicy` setting of `PriorityClass` object specifies what should be
+done if there is no available resources to accommodate a higher priority Pod;
+value of `never` means such Pod will wait until resources are available again,
+`PreemtLowerPriority` (default) means lower priority Pods are evicted to free
+up resources.
+
+## Custom scheduler
+
+Custom scheduler can be implemented; also multiple schedulers can run
+concurrently. Custom scheduler is packed and deployed as a system Pod. Default
+scheduler [code](https://github.com/kubernetes/kubernetes/tree/master/pkg/scheduler).
+Define which scheduler to use in Pod's spec; if none specified, default is
+used. If specified one isn't running, the Pod remains in __Pending__ state.
+
+[_Scheduling Profile_](https://kubernetes.io/docs/reference/scheduling/config/#profiles)
+allows configuring different stages of scheduling process of the
+`kube-scheduler`. Each stage is exposed as an extension point; plugins implement
+one or more of these extension points. Custom and default plugins can be
+enabled/disabled in the scheduler config:
+```yaml
+apiVersion: kubescheduler.config.k8s.io/v1
+kind: KubeSchedulerConfiguration
+profiles:
+  - schedulerName: new-scheduler
+    plugins:
+      score:
+        enabled:
+          - name: CustomPlugin
+        disabled:
+          - name: TaintToleration
+```
+
++ [Scheduler code hierarchy overview](https://github.com/kubernetes/community/blob/main/contributors/devel/sig-scheduling/scheduling_code_hierarchy_overview.md)
++ [How Kubernetes scheduler works](https://jvns.ca/blog/2017/07/27/how-does-the-kubernetes-scheduler-work/)
+
 # Autoscaling
 
 ```shell
@@ -1974,12 +2042,13 @@ updating `replicas` field. Modification is made through Scale sub-resource,
 which is exposed for previously mentioned objects only (Autoscaler can operate
 on any resource that exposes Scale sub-resource).
 
-Custom metrics can also be used. If multiple metrics are specified, target Pod
-count is calculated for each, then highest value is used.
+CPU and memory usage metrics can be provided by metrics server, which needs to
+be deployed separately. Custom metrics can also be used. If multiple metrics are
+specified, target Pod count is calculated for each, then highest value is used.
 
 At most double of current number of Pods can be added in a single operation, if
 there are more than 2 currently running Pods. For less than 2 - max 4 Pods in a
-single step. Scale-up can happens at most once in 3 minutes, scale-down - once
+single step. Scale-up can happen at most once in 3 minutes, scale-down - once
 in 5 minutes.
 
 ```shell
@@ -1991,7 +2060,7 @@ $ kubectl autoscale deployment <name> \
 ```
 
 Autoscaling has a thrashing problem, that is when the target metric changes
-frequently, which results in frequent up/down scaling. Use
+frequently, which results in frequent up/down scaling actions. Use
 `--horizontal-pod-autoscaler-downscale-delay` option to control this behavior
 (by specifying a wait period before next down scale; default is 5 minute
 delay).
@@ -2050,7 +2119,48 @@ spec:
 ## Vertical Pod Autoscaler
 
 Runs as a separate deployment, adjusts the amount of CPU and memory requested
-by Pods. Refer to the [project](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler).
+by Pods.
+
+[Vertical Pod Autoscaler](https://github.com/kubernetes/autoscaler/tree/master/vertical-pod-autoscaler)
+project components:
++ Recommender - fetches metrics and provides recommendations based on
+  historical data; see recommendations with `kubectl describe vpa`
++ Updater - terminates (based on defined policy) Pods that do not comply with
+  recommendations; compares live data and data from Recommender
++ Admission Controller - applies values provided by Recommender to newly
+  created Pods
+
+Update modes:
++ Off - provide only recommendations
++ Initial - only apply changes on Pod creations
++ Recreate - terminate Pods if usage goes outside of range
++ Auto - currently behaves like Recreate, but In-Place update is planned to be
+  the default in the future
+
+```yaml
+apiVersion: autoscaling.k8s.io/v1
+kind: VerticalPodAutoscaler
+metadata:
+  name: example
+spec:
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: app
+  updatePolicy:
+    updateMode: Auto
+  resourcePolicy:
+    containerPolicies:
+      - containerName: app
+        minAllowed:
+          cpu: "250m"
+        maxAllowed:
+          cpu: "2"
+        controlledResources:
+          - cpu
+```
+
+VPA is best suited for stateful workloads and CPU/memory heavy applications.
 
 ## Cluster Autoscaler
 
@@ -2454,6 +2564,7 @@ Install Kubernetes dashboard (runs Pods in `kubernetes-dashboard` namespace):
 	```
 
 + [Comparing monitoring options](https://www.suse.com/c/rancher_blog/comparing-10-docker-container-monitoring-solutions-for-rancher/)
++ [Skooner - Kubernetes Dashboard](https://github.com/skooner-k8s/skooner)
 
 ## Events
 
@@ -2750,7 +2861,8 @@ spec:
               kubernetes.io/metadata.name: dev
 ```
 
-[Network policy recipes](https://github.com/ahmetb/kubernetes-network-policy-recipes).
++ [Network policy recipes](https://github.com/ahmetb/kubernetes-network-policy-recipes).
++ [Online network policy editor](https://editor.networkpolicy.io/)
 
 `nicolaka/netshoot` is a preconfigured container image with tools for network
 troubleshooting.
@@ -3276,7 +3388,7 @@ stored in etcd, by default, in unencrypted form (just base64).
 
 Values must be base64 encoded (when applying manifest, CLI automatically
 encodes data). The reason for base64 coding is that values could also be binary
-files. `stringData` field allows passing data without encoding, however, it is
+data. `stringData` field allows passing data without encoding, however, it is
 automatically merged with `data` field (`stringData` overrides preexisting
 field). When reading Secret's data in a Pod, both through volumes or
 environment variables, actual value is automatically decoded.
@@ -3591,9 +3703,9 @@ subjects:
 API request flow from admission point of view:
 1. API handler
 2. Authentication
-3. Mutating admission (webhook)
+3. Mutating admission (built-in and webhook)
 3. Schema validation
-5. Validating admission (webhook)
+5. Validating admission (built-in and webhook)
 
 If an API request is trying to create, modify, or delete a resource, it is sent
 to [admission controller](https://kubernetes.io/docs/reference/access-authn-authz/admission-controllers/).
@@ -4136,6 +4248,46 @@ metadata:
     pod-security.kubernetes.io/audit: restricted
 ```
 
+Pod Security admission controller can also be configured with defaults; these
+are set in admission configuration file of `apiserver`:
+```yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: AdmissionConfiguration
+plugins:
+  - name: PodSecurity
+    configuration:
+      apiVersion: pod-security.admission.config.k8s.io/v1
+      kind: PodSecurityConfiguration
+      defaults:
+        enforce: baseline
+        enforce-version: latest
+        audit: restricted
+        audit-version: latest
+        warn: restricted
+        warn-version: latest
+      exemptions:
+        usernames: []
+        runtimeClassNames: []
+        apiVersion: admissionregistration.k8s.io/v1
+        kind: AdmissionConfiguration
+        plugins:
+          - name: PodSecurity
+              configuration:
+                apiVersion: pod-security.admission.config.k8s.io/v1
+                kind: PodSecurityConfiguration
+                defaults:
+                  enforce: baseline
+                  enforce-version: latest
+                  audit: restricted
+                  audit-version: latest
+                  warn: restricted
+                  warn-version: latest
+                  exemptions:
+                    usernames: []
+                    runtimeClassNames: []
+                    namespaces: [my-namespace]
+```
+
 ## Security automation tools
 
 + [Kubescape](https://github.com/kubescape/kubescape) - can scan everything,
@@ -4288,6 +4440,7 @@ $ echo "$(cat <check_sum_file>) <path_to_binary>" | sha256 --check
 
 + [cheatsheet](https://kubernetes.io/docs/reference/kubectl/cheatsheet/)
 + [kubectl docs](https://kubectl.docs.kubernetes.io/)
++ [kubectl conventions](https://kubernetes.io/docs/reference/kubectl/conventions/)
 + [auto-complete](https://kubernetes.io/docs/tasks/tools/install-kubectl/#enabling-shell-autocompletion)
 
 `kubectl [command] [type] [Name] [flag]`
@@ -4299,7 +4452,8 @@ Common commands:
 + apply/create - create resources
 + run - start a pod from an image
 + explain - built-in documentation of object or resource, can also pass
-  object's properties via dot notation, e.g. `pod.spec.containers`
+  object's properties via dot notation, e.g. `pod.spec.containers`; add
+  `--recursive` to see all nested properties
 + delete - delete resources
 + get - list resources, `get all` shows all Pods and controller objects
 + describe - detailed information on a given resource
