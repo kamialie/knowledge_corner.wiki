@@ -1,5 +1,17 @@
 # Bash
 
+shebang format:
+```shell
+#! interpeter optional_args
+#!/usr/bin/python3
+
+#!/usr/bin/env bash - ask env to find bash (argument) in the PATH
+```
+
+Output redirects:
++ `2>` - redirect stderr
++ `<` redirect file into stdin
+
 ## Interesting commands
 
 ```shell
