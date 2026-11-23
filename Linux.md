@@ -43,35 +43,129 @@ directory contains more files with settings.
 
 ## Security
 
-### AppArmor
+Linux Security Modules (LSM) API implements hooks to all security-critical
+points within the kernel. This allows different security modules to be plugged
+into the kernel-typically access control frameworks. In most cases only one LSM
+module can run at a time (best practice) - more than one can be used, but
+nothing tracks which one is denying an action.
++ [AppArmor](#apparmor)
++ SELinux - implements Mandatory Access Control (MAC)
++ Smack - Simplified Mandatory Access Control Kernel
++ TOMOYO - MAC implementation and system analysis
 
-A Linux security kernel module (Ubuntu) that provides granular access control
-for programs.
+Security scanning:
++ [Tracee](https://github.com/aquasecurity/tracee) - real-time monitoring and
+  tracing of system calls and kernel events.
 
-An AppArmor profile is a set of rules that define what a program
-can do. Profile below denies writing data to disk:
+Tools:
++ perf
++ ftrace
+
+### SELinux
+
+Originally developed by NSA with Red Hat being an early partner. At the core is
+a set of security rules that determine which processes can access which files,
+directories, ports, and other items on the system.
+
+Conceptual quantities:
++ Context - labels to files, processes, ports; SELinux User, Role, Type (most
+  commonly used, and Level. Label conventions are `*_u`, `*_r`, `_*t`
+  respectively (can see with `ls -Z`, Z option is supported in other tools as
+  well, such as `ps axZ`)
++ Rules - access control in terms of contexts, processes, files, etc; rules are
+  permissive, as default policy is deny
++ Policies - set of rules that describe system-wide access control
+
+[SELinux User's and Administrator's Guide](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/7/html/selinux_users_and_administrators_guide/index).
+
+Enforcement modes are selected and explained in either at
+`/etc/sysconfig/selinux` (or linked from there). `getenforce` and `setenforece`
+commends get and set enforcement mode respectively. `sestatus` utility can display the
+current mode and policy.
++ Enforcing - all rules are enforced, with some violation also being logged.
+  Can be switched to Permissive dynamically.
++ Permissive - violations only generate warnings
++ Disabled - SELinux is completely disabled. Entering or leaving this mode can
+  only be done via reboot.
+    + add `SELINUX=disabled` in the config file (location is specified above);
+      default and suggested method
+    + set `selinux=0` in the Kernel parameter list
+
+SELinux policies are placed under `/etc/selinux/` directory. Multiple policies
+are allowed, but only one can be active; changing policy may require a reboot
+and time-consuming re-labeling of filesystem contents. Default policies:
++ targeted - user and init processes are not targeted, while network service
+  processes are. Memory restrictions are imposed on all processes.
++ minimum - targeted policy, but applied only to specific processes
++ Multi-Level Security (MLS) - all processes are placed in fine-grained security
+  domains with particular policies
+
+Moving or copying files preserves original context. `restorecon -Rv <dir>`
+recursively resets the default label.
+
+### Seccomp
+
+Secure computing mode is a mechanism which restricts access to system call by
+processes. The idea is to limit attack vector by allowing processes to enter
+only system calls they need.
+
+Check if current kernel supports seccomp:
+```shell
+# Looks for CONFIG_SECCOMP=y
+$ grep -i seccomp /boot/config-$(uname -r)
 ```
-#include <tunables/global>
-profile k8s-deny-write flags=(attach_disconnected) {
-    #include <abstractions/base>
-    file,
-    # Deny all file writes.
-    deny /** w,
+
+Modes:
+```shell
+# Get seccomp mode for a process
+grep Seccomp /proc/<pid>/status
+```
++ 0 - disabled
++ 1 - strict (only read, write, exit and sigreturn are allowed)
++ 2 - filtering (based on custom profile)
+
+Default deny with a whitelist:
+```json
+{
+    "defaultAction: "SCMP_ACT_ERRNO",
+    "architectures": ["SCMP_ARCH_x86_64"],
+    "syscalls: [
+        {
+            "names": [
+                "<syscall-1>",
+                "<syscall-2>",
+            ],
+            "action": "SCMP_ACT_AllOW"
+        }
+    ]
 }
 ```
 
-AppArmor profiles are loaded at a server level and activated in one of the
-following modes:
-+ complain - simply generate a report on what the program is doing; usefull to
-  find out normal operations of a program 
-+ enforce - actively prevent the program from doing anything that profile
-  doesn't allow
+### Capabilities
+
+Since kernel version 2.2 processes can be assigned specific privileged
+capabilities. Prior to this processes used to be segragated into privileged
+(can do anything) and unprivileged ones.
+
+[Docs](https://man7.org/linux/man-pages/man7/capabilities.7.html).
 
 ```shell
-# Load AppArmor profile; by default enforce mode is applied, add -C for
-# complain mode.
-$ sudo apparmor_parser <path_to_file>
+# Check capabilities that are needed
+$ getcap <path_to_program>
+
+# Check capabilities of a process
+getpcaps <pid>
 ```
 
-AppArmor automatically loads (on server restart) profiles located at
-`/etc/apparmor.d/` directory.
+syslog - /var/log/syslog
+ls -l /proc/<pid>/exe # use your ID instead
+
+
+getfacl, setfacl
+https://www.geeksforgeeks.org/linux-unix/linux-setfacl-command-with-example/, https://man7.org/linux/man-pages/man5/acl.5.html
+
+comm - select or reject lines common in 2 files
+https://www.geeksforgeeks.org/linux-unix/run-levels-linux/
+https://en.wikipedia.org/wiki/Runlevel
+
+sudo timedatectl set-timezone America/New_York
