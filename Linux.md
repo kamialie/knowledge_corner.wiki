@@ -1,5 +1,67 @@
 # Linux
 
+System info:
+```shell
+# OS system release
+$ uname -r
+```
+
+## User management
+
+User info:
+```shell
+# Info on current user
+$ id
+# Currently logged in users
+$ who
+# Historical summary of user access
+$ last
+```
+
+`/etc/passwd` contains a list of users with UID, GID, home directory and
+default shell. `/etc/shadow` also contains the password (hashed). `/etc/group`
+contains a list of groups and members.
+
+User can be disabled by setting its login shell to `/bin/nologin` (or
+`/sbin/nologin`):
+```shell
+$ usermod -s /bin/nologin <name>
+```
+
+```shell
+# Change user password (new one will be prompted)
+$ passwd <name>
+```
+
+`useradd` is native binary compiled with the system. `adduser` is a perl script
+which uses useradd binary in back-end.
+
+getent - Get entries from administrative database.
+## SSH
+
+`/etc/ssh/sshd_config` - configuration file for SSH service (on the server).
+
+## sudo
+
+`visudo` command can be used to manage users/permissions regarding usage of
+sude. User `sudo update-alternatives --config editor` to update default editor.
+
+`/etc/sudoers` persists all current rules. Entries have 3 fields:
+1. username or group (starts with `%`) the rule applies to
+2. the host, user and group the command can run as, `host=(user:group)` -
+  default ALL assume the localhost and all users and groups, e.g.
+  `ALL=(ALL:ALL)`
+3. command that can be run as root
+
+```
+# Allow to run any command
+admin ALL=(ALL:ALL) ALL
+# Allow to run a single command
+intern localhost=/usr/bin/shutdown -r now
+# Disable password prompt for running sudo command
+user1 ALL=(ALL:ALL) NOPASSWD:ALL
+```
+
 ## Linux Namespaces
 
 Each systems initially has one single namespace, where all system resources are
