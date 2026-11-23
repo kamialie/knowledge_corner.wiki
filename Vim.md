@@ -374,3 +374,32 @@ map ,w :call TermDebugSendCommand('where')<CR>
 + [wiki article in vim author](http://en.wikipedia.org/wiki/Bram_Moolenaar)
 + [vim adventures](https://vim-adventures.com/)
 + [vim ninjas!](https://www.vimgolf.com/)
+
+Practical Vim by Drew Neil, then Modern Vim
+
+Vi Improved - a book by creator
+
+- *Learn Vim Progressively*:
+  https://yannesposito.com/Scratch/en/blog/Learn-Vim-Progressively/
+- *Learning Vim in 2014*:
+  https://benmccormick.org/learning-vim-in-2014/
+- *Vimcasts*:
+  http://vimcasts.org/
+- *Vim Video-Tutorials by Derek Wyatt*:
+  http://derekwyatt.org/vim/tutorials/
+- *Learn Vimscript the Hard Way*:
+  https://learnvimscriptthehardway.stevelosh.com/
+- *7 Habits of Effective Text Editing*:
+  https://www.moolenaar.net/habits.html
+- *vim-galore*:
+  https://github.com/mhinz/vim-galore
+
+- "Practical Vim" by Drew Neil. Acclaimed for its focus on quickly learning
+  common editing tasks with Vim.
+- "Modern Vim" by Drew Neil. Explores new features in Nvim and Vim 8.
+- http://vimcasts.org
+- "Vim - Vi Improved" by Steve Oualline. This was the first book dedicated to
+  Vim.  Parts of it were included in the Vim user manual. |frombook|  ISBN:
+  0735710015
+- For more information see https://www.vim.org/iccf/click5.html
+- Vim FAQ: https://vimhelp.org/vim_faq.txt.html
